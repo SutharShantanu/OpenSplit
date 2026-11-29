@@ -290,9 +290,11 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 val currencySymbol = analyticsState.currency
                                 com.opensplit.ui.components.AnimatedAmountText(
@@ -308,8 +310,7 @@ fun AnalyticsScreen(
                                 if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME && mom != null && analyticsState.monthlySpendTotal > 0.009) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                                        modifier = Modifier.padding(bottom = 6.dp)
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),

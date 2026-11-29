@@ -51,7 +51,12 @@ data class ParsedExpense(
  * enforces the master and per-feature switches, counts usage, and never throws: a null
  * result means "use the fallback", and callers always have one.
  */
-class AiService(private val prefs: UserPreferencesRepository) {
+class AiService(
+    private val prefs: UserPreferencesRepository,
+    private val hasSignedInUser: () -> Boolean = {
+        runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null }.getOrDefault(false)
+    }
+) {
 
     val dailyQuotaRemaining = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val dailyQuotaLimit = kotlinx.coroutines.flow.MutableStateFlow<Int>(20)
@@ -59,18 +64,22 @@ class AiService(private val prefs: UserPreferencesRepository) {
     val isDailyQuotaExhausted = kotlinx.coroutines.flow.MutableStateFlow<Boolean>(false)
 
     init {
-        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { auth ->
-            if (auth.currentUser != null) {
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                    refreshDailyQuota()
+        runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { auth ->
+                if (auth.currentUser != null) {
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                        refreshDailyQuota()
+                    }
                 }
             }
         }
     }
 
+    private fun currentFirebaseUid(): String? =
+        runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+
     suspend fun updateUserPlan(newPlan: String, customLimit: Int? = null): Result<Unit> {
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val uid = auth.currentUser?.uid ?: return Result.failure(Exception("Not signed in"))
+        val uid = currentFirebaseUid() ?: return Result.failure(Exception("Not signed in"))
         return withContext(Dispatchers.IO) {
             runCatching {
                 val updates = mutableMapOf<String, Any>("plan" to newPlan.lowercase())
@@ -94,8 +103,7 @@ class AiService(private val prefs: UserPreferencesRepository) {
     }
 
     suspend fun refreshDailyQuota() {
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val uid = auth.currentUser?.uid ?: return
+        val uid = currentFirebaseUid() ?: return
         withContext(Dispatchers.IO) {
             // Fast path: check Firestore user doc directly for plan and custom limits
             runCatching {
@@ -143,8 +151,7 @@ class AiService(private val prefs: UserPreferencesRepository) {
 
     suspend fun configFor(providerId: String, keyOverride: String? = null, modelOverride: String? = null, baseUrlOverride: String? = null): AiConfig? {
         if (providerId == CLOUD_FREE_PROVIDER_ID) {
-            val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-            if (auth.currentUser == null) return null
+            if (!hasSignedInUser()) return null
             return AiConfig(CLOUD_FREE_PROVIDER_ID, "cloud_proxy", "gemini-2.5-flash", "cloud_functions")
         }
         val info = AI_PROVIDERS_CATALOG.firstOrNull { it.id == providerId } ?: return null
@@ -164,8 +171,7 @@ class AiService(private val prefs: UserPreferencesRepository) {
     }
 
     private fun hasAnyKey(activeProvider: String, keys: Map<String, String>): Boolean {
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val isCloudFreeAvailable = auth.currentUser != null
+        val isCloudFreeAvailable = hasSignedInUser()
         return isCloudFreeAvailable || activeProvider == "custom" || keys.any { (id, k) -> id != "custom" && k.isNotBlank() }
     }
 
@@ -176,8 +182,7 @@ class AiService(private val prefs: UserPreferencesRepository) {
     suspend fun fallbackOrder(): List<String> {
         val active = prefs.aiProviderFlow.first()
         val keys = prefs.providerApiKeysFlow.first()
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val hasCloudFree = auth.currentUser != null
+        val hasCloudFree = hasSignedInUser()
 
         val list = mutableListOf<String>()
         if (active == CLOUD_FREE_PROVIDER_ID && hasCloudFree) {
@@ -284,8 +289,7 @@ class AiService(private val prefs: UserPreferencesRepository) {
      */
     suspend fun testKey(providerId: String, key: String, baseUrl: String?, model: String?): Result<AiTestResult> {
         if (providerId == CLOUD_FREE_PROVIDER_ID) {
-            val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-            return if (auth.currentUser != null) {
+            return if (hasSignedInUser()) {
                 Result.success(AiTestResult("gemini-2.5-flash", "OpenSplit Cloud Function active ($dailyQuotaLimit requests/day)."))
             } else {
                 Result.failure(AiException("Please sign in with Google to use AI features."))

@@ -699,9 +699,10 @@ fun AccountOverviewScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Row(
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     // Auth badge
                                     Surface(
@@ -732,6 +733,8 @@ fun AccountOverviewScreen(
                                                 text = "${data.authProvider} connected",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
@@ -771,6 +774,8 @@ fun AccountOverviewScreen(
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 color = if (isDailyQuotaExhausted && !hasCustomKey) {
                                                     MaterialTheme.colorScheme.onErrorContainer
                                                 } else {
