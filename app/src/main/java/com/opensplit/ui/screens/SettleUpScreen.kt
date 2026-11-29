@@ -217,7 +217,7 @@ fun SettleUpScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
@@ -333,7 +333,7 @@ fun SettleUpScreen(
                         }
 
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
                         // Amount Input Section
@@ -454,7 +454,7 @@ fun SettleUpScreen(
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -520,7 +520,7 @@ fun SettleUpScreen(
                             val isSelected = if (isFrom) m.uid == fromUid else m.uid == toUid
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(androidx.compose.material3.MaterialTheme.shapes.small)
@@ -568,7 +568,7 @@ fun SettleUpScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { memberPickerTarget = null }) {
+                    TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { memberPickerTarget = null }) {
                         Text("Close")
                     }
                 }

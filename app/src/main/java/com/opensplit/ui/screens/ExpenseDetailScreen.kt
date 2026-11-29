@@ -105,7 +105,7 @@ fun ExpenseDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.large,
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            tonalElevation = 2.dp
+                            tonalElevation = 0.dp
                         ) {
                             Column(modifier = Modifier.padding(24.dp)) {
                                 Row(
@@ -220,7 +220,7 @@ fun ExpenseDetailScreen(
 
                                 if (exp.splits.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     Spacer(modifier = Modifier.height(12.dp))
 
                                     Text(
@@ -360,7 +360,7 @@ fun ExpenseDetailScreen(
                     symbol = OpenSplitIcons.DeleteForever,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             },
             title = {
@@ -378,7 +378,7 @@ fun ExpenseDetailScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             },
-            shape = MaterialTheme.shapes.large,
+            shape = MaterialTheme.shapes.extraLarge,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             confirmButton = {
                 Button(

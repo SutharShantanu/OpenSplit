@@ -59,7 +59,7 @@ fun ExpressiveEmptyState(
             Surface(
                 shape = ShapeCache.expressiveHero,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                tonalElevation = 2.dp
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier.size(64.dp),
@@ -120,7 +120,7 @@ fun ExpressiveEmptyState(
                 Spacer(modifier = Modifier.height(4.dp))
                 FilledTonalButton(
                     onClick = onActionClick,
-                    shape = CircleShape,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer

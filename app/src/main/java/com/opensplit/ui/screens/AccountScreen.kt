@@ -480,13 +480,13 @@ fun AccountOverviewScreen(
                         }
                         showEditNameDialog = false
                     },
-                    shape = MaterialTheme.shapes.extraSmall
+                    shapes = com.opensplit.ui.theme.appButtonShapes()
                 ) {
                     Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditNameDialog = false }) {
+                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { showEditNameDialog = false }) {
                     Text("Cancel")
                 }
             }
@@ -509,7 +509,8 @@ fun AccountOverviewScreen(
                 title = {
                     Text(
                         text = "Settings",
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineLargeEmphasized,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 },
@@ -785,7 +786,7 @@ fun AccountOverviewScreen(
 
                             FilledTonalButton(
                                 onClick = { showEditNameDialog = true },
-                                shape = MaterialTheme.shapes.extraSmall,
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             ) {
@@ -795,7 +796,7 @@ fun AccountOverviewScreen(
 
                         // Subtle divider separating profile header from AI token/quota progress bar
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            color = MaterialTheme.colorScheme.outlineVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
 
@@ -857,10 +858,7 @@ fun AccountOverviewScreen(
 
                             LinearWavyProgressIndicator(
                                 progress = { quotaFraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(CircleShape),
+                                modifier = Modifier.fillMaxWidth(),
                                 color = if (remaining <= 3 && !hasCustomKey) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -1046,7 +1044,7 @@ fun AccountOverviewScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(5.dp))
                                             } else if (cat == AccountCategory.SYNC && isSyncingNow) {
-                                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(14.dp), color = MaterialTheme.colorScheme.primary)
+                                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                                                 Spacer(modifier = Modifier.width(5.dp))
                                             }
                                             Text(
@@ -1085,7 +1083,7 @@ fun AccountOverviewScreen(
 
                 OutlinedButton(
                     onClick = onSignOutClick,
-                    shape = MaterialTheme.shapes.small,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error
                     ),
@@ -1200,7 +1198,8 @@ private fun CloudSyncBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -1208,6 +1207,7 @@ private fun CloudSyncBottomSheet(
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1243,7 +1243,7 @@ private fun CloudSyncBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onDismiss) {
                     SymbolIcon(OpenSplitIcons.Close, contentDescription = "Close")
                 }
             }
@@ -1301,7 +1301,7 @@ private fun CloudSyncBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1320,7 +1320,7 @@ private fun CloudSyncBottomSheet(
                         )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1352,13 +1352,13 @@ private fun CloudSyncBottomSheet(
             FilledTonalButton(
                 onClick = onSyncNow,
                 enabled = !isSyncing,
-                shape = MaterialTheme.shapes.small,
+                shapes = com.opensplit.ui.theme.appButtonShapes(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
                 if (isSyncing) {
-                    com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary)
+                    com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Syncing with cloud...")
                 } else {
@@ -1390,7 +1390,8 @@ private fun DeviceStorageBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -1398,6 +1399,7 @@ private fun DeviceStorageBottomSheet(
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1433,7 +1435,7 @@ private fun DeviceStorageBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onDismiss) {
                     SymbolIcon(OpenSplitIcons.Close, contentDescription = "Close")
                 }
             }
@@ -1508,13 +1510,13 @@ private fun DeviceStorageBottomSheet(
             OutlinedButton(
                 onClick = onClearCache,
                 enabled = !isClearing && cacheBytes > 0,
-                shape = MaterialTheme.shapes.small,
+                shapes = com.opensplit.ui.theme.appButtonShapes(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
                 if (isClearing) {
-                    com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary)
+                    com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Clearing cache...")
                 } else {

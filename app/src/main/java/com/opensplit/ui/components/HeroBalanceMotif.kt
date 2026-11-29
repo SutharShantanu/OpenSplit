@@ -54,9 +54,11 @@ fun AnimatedAmountText(
     textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.displayLarge,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
     val animatedAmount by animateFloatAsState(
         targetValue = amount.toFloat(),
-        animationSpec = spring(stiffness = 300f),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
+        else MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "AmountAnimation"
     )
 
@@ -137,7 +139,7 @@ fun HeroBalanceCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer
         ),
@@ -146,7 +148,7 @@ fun HeroBalanceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(22.dp)
+                .padding(20.dp)
         ) {
             // Label
             Text(
@@ -179,7 +181,7 @@ fun HeroBalanceCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(androidx.compose.material3.MaterialTheme.shapes.extraSmall)
+                        .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                         .clickable(
                             enabled = onOwedToYouClick != null,
                             role = Role.Button
@@ -221,7 +223,7 @@ fun HeroBalanceCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(androidx.compose.material3.MaterialTheme.shapes.extraSmall)
+                        .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                         .clickable(
                             enabled = onYouOweClick != null,
                             role = Role.Button
@@ -251,7 +253,7 @@ fun HeroBalanceCard(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontFamily = MoneyFontFamily,
-                            color = MaterialTheme.colorScheme.tertiary
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                 }
@@ -273,8 +275,8 @@ fun HeroBalanceCard(
                                 range = 0f..1f
                             )
                         },
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.tertiary
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f)
                 )
             } else if (!subtitle.isNullOrEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))

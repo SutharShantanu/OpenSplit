@@ -4,6 +4,8 @@ package com.opensplit.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensplit.ui.theme.OpenSplitIcons
@@ -40,8 +43,8 @@ fun FilterAndSortBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = com.opensplit.ui.theme.OpenSplitTokens.BottomSheetShape,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -49,6 +52,7 @@ fun FilterAndSortBottomSheet(
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXXL)
         ) {
@@ -98,13 +102,17 @@ fun FilterAndSortBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
-                        .clickable { selectedSort = sortOption }
+                        .selectable(
+                            selected = selectedSort == sortOption,
+                            role = Role.RadioButton,
+                            onClick = { selectedSort = sortOption }
+                        )
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RadioButton(
                         selected = selectedSort == sortOption,
-                        onClick = { selectedSort = sortOption },
+                        onClick = null,
                         colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                     )
                     Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceMD))
@@ -117,7 +125,7 @@ fun FilterAndSortBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
             // Filter Section
@@ -134,13 +142,17 @@ fun FilterAndSortBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable { paidByYouState = !paidByYouState }
+                    .toggleable(
+                        value = paidByYouState,
+                        role = Role.Checkbox,
+                        onValueChange = { paidByYouState = it }
+                    )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Checkbox(
                     checked = paidByYouState,
-                    onCheckedChange = { paidByYouState = it },
+                    onCheckedChange = null,
                     colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
                 )
                 Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceMD))
@@ -155,13 +167,17 @@ fun FilterAndSortBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable { involvedYouState = !involvedYouState }
+                    .toggleable(
+                        value = involvedYouState,
+                        role = Role.Checkbox,
+                        onValueChange = { involvedYouState = it }
+                    )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Checkbox(
                     checked = involvedYouState,
-                    onCheckedChange = { involvedYouState = it },
+                    onCheckedChange = null,
                     colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
                 )
                 Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceMD))

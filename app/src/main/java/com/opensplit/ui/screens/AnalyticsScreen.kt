@@ -188,7 +188,8 @@ fun AnalyticsScreen(
                             ) {
                                 IconButton(
                                     onClick = { viewModel.previousPeriod() },
-                                    modifier = Modifier.size(36.dp)
+                                    shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     SymbolIcon(
                                         symbol = OpenSplitIcons.ArrowBack,
@@ -200,10 +201,11 @@ fun AnalyticsScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { showPeriodPickerDialog = true }
+                                    onClick = { showPeriodPickerDialog = true },
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -231,7 +233,8 @@ fun AnalyticsScreen(
                                 IconButton(
                                     onClick = { viewModel.nextPeriod() },
                                     enabled = analyticsState.canGoForward,
-                                    modifier = Modifier.size(36.dp)
+                                    shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     SymbolIcon(
                                         symbol = OpenSplitIcons.ArrowForward,
@@ -273,7 +276,7 @@ fun AnalyticsScreen(
                                 .offset(x = 30.dp, y = (-30).dp)
                                 .size(140.dp)
                                 .blur(40.dp)
-                                .background(Color.White.copy(alpha = 0.15f), CircleShape)
+                                .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f), CircleShape)
                         )
 
                         Column(
@@ -305,7 +308,7 @@ fun AnalyticsScreen(
                                 if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME && mom != null && analyticsState.monthlySpendTotal > 0.009) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.2f),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                                         modifier = Modifier.padding(bottom = 6.dp)
                                     ) {
                                         Row(
@@ -708,7 +711,7 @@ fun AnalyticsScreen(
                                     )
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -770,7 +773,7 @@ fun CashFlowBarChart(
                         .fillMaxWidth()
                         .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
                         .heightIn(min = 4.dp)
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                         .background(if (v == maxVal) c.primary else if (v > 0.0) c.primary.copy(alpha = 0.5f) else c.surfaceContainerHighest)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -917,7 +920,7 @@ private fun AiInsightsCard(
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
                     Button(
                         onClick = onGenerate,
-                        shape = CircleShape
+                        shapes = com.opensplit.ui.theme.appButtonShapes()
                     ) {
                         Text("Generate insights")
                     }
@@ -925,7 +928,7 @@ private fun AiInsightsCard(
 
                 is InsightsState.Loading -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppLoadingIndicator(size = 18.dp)
+                        AppLoadingIndicator(size = 24.dp)
                         Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                         Text(
                             text = "Analyzing your spending...",
@@ -967,7 +970,7 @@ private fun AiInsightsCard(
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
                     Button(
                         onClick = onGenerate,
-                        shape = CircleShape
+                        shapes = com.opensplit.ui.theme.appButtonShapes()
                     ) {
                         Text("Try again")
                     }
@@ -1111,7 +1114,7 @@ private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doubl
                 listOf(state.periodLabel to state.monthlySpendTotal, "Last month" to state.previousPeriodTotal)
                     .forEachIndexed { i, (label, value) ->
                         Surface(
-                            shape = MaterialTheme.shapes.large,
+                            shape = MaterialTheme.shapes.small,
                             color = if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.weight(1f)
                         ) {

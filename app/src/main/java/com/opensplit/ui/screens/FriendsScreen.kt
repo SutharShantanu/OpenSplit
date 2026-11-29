@@ -95,7 +95,7 @@ fun FriendsScreen(
             ) {
                 Column {
                     incomingInvites.forEachIndexed { index, invite ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             headlineContent = { Text(invite.inviterName.ifBlank { "Someone" }, fontWeight = FontWeight.SemiBold) },
@@ -146,7 +146,7 @@ fun FriendsScreen(
                         )
                     }
                     openInvites.forEach { invite ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         InviteRow(invite = invite, onRevoke = {
                             viewModel.revokeFriendInvite(invite.id)
                             snackbar.showMessage(if (invite.expiresAt.seconds <= System.currentTimeMillis() / 1000) "Expired invite removed" else "Invite to ${invite.email} revoked")
@@ -339,7 +339,7 @@ fun FriendsScreen(
                                     }
                                 )
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
 

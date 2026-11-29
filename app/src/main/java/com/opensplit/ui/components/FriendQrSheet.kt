@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,10 +82,16 @@ fun InviteFriendSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
+        shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape
+    ) {
         Column(
             modifier = Modifier
                 .responsiveDialogWidth(maxWidth = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXL),
             horizontalAlignment = Alignment.CenterHorizontally

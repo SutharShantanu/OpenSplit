@@ -152,7 +152,7 @@ fun PersonBalanceScreen(
                                             if (gId != null) onNavigateToAddExpense?.invoke(gId) else snackbar.showMessage("Couldn't start a direct expense")
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -173,7 +173,7 @@ fun PersonBalanceScreen(
                                             viewModel.openDirectGroup { gId -> if (gId != null) onNavigateToSettleUp?.invoke(gId) }
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp),

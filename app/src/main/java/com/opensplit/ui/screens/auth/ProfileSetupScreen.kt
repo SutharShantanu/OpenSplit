@@ -89,7 +89,7 @@ fun ProfileSetupScreen(
                     progress = { 1.0f },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    trackColor = MaterialTheme.colorScheme.secondaryContainer
                 )
             }
         }

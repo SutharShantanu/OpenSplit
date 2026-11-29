@@ -149,7 +149,8 @@ fun GlobalSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
@@ -158,6 +159,7 @@ fun GlobalSearchSheet(
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 680.dp)
                 .fillMaxHeight(0.9f)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
         ) {
             // Header with Search TextField
@@ -176,7 +178,13 @@ fun GlobalSearchSheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {}),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -221,12 +229,10 @@ fun GlobalSearchSheet(
                                 "🍿 Movies" to "Movie"
                             )
                             suggestions.forEach { (label, keyword) ->
-                                FilterChip(
-                                    selected = false,
+                                SuggestionChip(
                                     onClick = { query = keyword },
                                     label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = FilterChipDefaults.filterChipColors(
+                                    colors = SuggestionChipDefaults.suggestionChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                                     )
                                 )
@@ -416,7 +422,15 @@ fun GlobalSearchSheet(
                             val gId = settlementGroupIds[st.id]
                             val gName = groups.find { it.id == gId }?.let { if (it.isDirect) "Direct" else it.name } ?: ""
                             ListItem(
-                                modifier = Modifier.clickable { if (gId != null) onNavigateToGroup(gId) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable {
+                                        if (gId != null) {
+                                            onDismiss()
+                                            onNavigateToGroup(gId)
+                                        }
+                                    },
                                 headlineContent = { Text("$from paid $to", fontWeight = FontWeight.SemiBold) },
                                 supportingContent = { Text("$gName • ${st.method.toDisplayName()}" + (st.note?.let { " • $it" } ?: ""), style = MaterialTheme.typography.bodySmall) },
                                 leadingContent = { SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },

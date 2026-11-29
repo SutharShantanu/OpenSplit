@@ -140,7 +140,7 @@ fun DataBackupSubScreen(
 
                         Button(
                             onClick = onExportClick,
-                            shape = MaterialTheme.shapes.small,
+                            shapes = com.opensplit.ui.theme.appButtonShapes(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             SymbolIcon(OpenSplitIcons.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -212,11 +212,11 @@ fun DataBackupSubScreen(
                                 }
                             },
                             enabled = !isClearing,
-                            shape = MaterialTheme.shapes.small,
+                            shapes = com.opensplit.ui.theme.appButtonShapes(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isClearing) {
-                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.primary)
+                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Clearing...")
                             } else {
@@ -283,7 +283,7 @@ private fun SettingsBackupCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { saveLauncher.launch("opensplit-settings.json") },
-                    shape = MaterialTheme.shapes.small,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     modifier = Modifier.weight(1f)
                 ) {
                     SymbolIcon(OpenSplitIcons.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -292,7 +292,7 @@ private fun SettingsBackupCard(
                 }
                 OutlinedButton(
                     onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    shape = MaterialTheme.shapes.small,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     modifier = Modifier.weight(1f)
                 ) {
                     SymbolIcon(OpenSplitIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))

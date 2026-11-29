@@ -38,18 +38,25 @@ fun SplashScreen(onTimeout: () -> Unit) {
     val scaleAnim = remember { Animatable(0.8f) }
     val alphaAnim = remember { Animatable(0f) }
 
-    LaunchedEffect(key1 = true) {
-        launch {
-            scaleAnim.animateTo(
-                targetValue = 1.0f,
-                animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
-            )
-        }
-        launch {
-            alphaAnim.animateTo(
-                targetValue = 1.0f,
-                animationSpec = tween(durationMillis = 400)
-            )
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+
+    LaunchedEffect(key1 = true, key2 = reduceMotion) {
+        if (reduceMotion) {
+            scaleAnim.snapTo(1.0f)
+            alphaAnim.snapTo(1.0f)
+        } else {
+            launch {
+                scaleAnim.animateTo(
+                    targetValue = 1.0f,
+                    animationSpec = tween(durationMillis = 500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing)
+                )
+            }
+            launch {
+                alphaAnim.animateTo(
+                    targetValue = 1.0f,
+                    animationSpec = tween(durationMillis = 350, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing)
+                )
+            }
         }
         delay(1500)
         onTimeout()

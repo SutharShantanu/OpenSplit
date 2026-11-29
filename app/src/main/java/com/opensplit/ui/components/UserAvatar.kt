@@ -47,7 +47,7 @@ fun UserAvatar(
             val name = displayName?.takeIf { it.isNotBlank() } ?: "User"
             val initial = name.trim().take(1).uppercase()
             val hue = abs(name.hashCode() % 360).toFloat()
-            val avatarColor = Color.hsv(hue, 0.6f, 0.75f)
+            val avatarColor = Color.hsv(hue, 0.55f, 0.45f)
 
             Box(
                 modifier = Modifier

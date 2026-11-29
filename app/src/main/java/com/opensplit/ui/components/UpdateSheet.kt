@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -79,8 +80,8 @@ fun UpdateSheet(updater: AppUpdater) {
     ModalBottomSheet(
         onDismissRequest = { if (!downloading) updater.dismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = OpenSplitTokens.ShapeBrandCard, topEnd = OpenSplitTokens.ShapeBrandCard)
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
@@ -203,8 +204,8 @@ fun WhatsNewSheet(updater: AppUpdater) {
     ModalBottomSheet(
         onDismissRequest = { updater.dismissWhatsNew() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = OpenSplitTokens.ShapeBrandCard, topEnd = OpenSplitTokens.ShapeBrandCard)
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier

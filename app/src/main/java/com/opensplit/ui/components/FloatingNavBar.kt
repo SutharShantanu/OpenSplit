@@ -106,8 +106,8 @@ fun FloatingNavBar(
         }
         AnimatedVisibility(
             visible = action != null,
-            enter = fadeIn() + expandHorizontally(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
-            exit = fadeOut() + shrinkHorizontally()
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
         ) { action?.invoke() }
     }
 }
@@ -116,7 +116,8 @@ fun FloatingNavBar(
 private fun RowScope.NavPill(item: FloatingNavItem, index: Int, totalCount: Int) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val container by animateColorAsState(
-        if (item.selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (item.selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "navPill"
     )
     val content = if (item.selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant

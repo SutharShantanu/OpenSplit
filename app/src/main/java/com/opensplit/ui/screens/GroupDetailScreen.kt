@@ -202,7 +202,7 @@ fun GroupDetailScreen(
                                             .padding(bottom = OpenSplitTokens.SpaceMD),
                                         shape = MaterialTheme.shapes.large,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -464,9 +464,10 @@ fun GroupDetailScreen(
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clip(androidx.compose.material3.MaterialTheme.shapes.extraSmall)
+                                                        .heightIn(min = 48.dp)
+                                                        .clip(MaterialTheme.shapes.small)
                                                         .clickable { onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null) }
-                                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                        .padding(vertical = 8.dp, horizontal = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
@@ -533,7 +534,7 @@ fun GroupDetailScreen(
                                         .padding(bottom = OpenSplitTokens.SpaceMD),
                                     shape = MaterialTheme.shapes.medium,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -635,7 +636,7 @@ fun GroupDetailScreen(
                                                     }
                                                 }
                                             )
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                         }
 
                                         if (data.formerMembers.isNotEmpty()) {
@@ -718,7 +719,7 @@ fun GroupDetailScreen(
                                                         }
                                                     }
                                                 )
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                             }
                                         }
                                     }
@@ -798,7 +799,9 @@ fun GroupDetailScreen(
 
             ModalBottomSheet(
                 onDismissRequest = { showSettings = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = BottomSheetDefaults.ContainerColor,
+                shape = BottomSheetDefaults.ExpandedShape
             ) {
                 Column(
                     modifier = Modifier
@@ -1026,7 +1029,9 @@ private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Dou
     val getsBack = balance > 0.01
     val color = if (getsBack) MaterialTheme.colorScheme.financialPositive else if (owes) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.financialNeutral
     val fraction by androidx.compose.animation.core.animateFloatAsState(
-        (kotlin.math.abs(balance) / maxAbs).toFloat().coerceIn(0f, 1f), label = "balanceBar"
+        targetValue = (kotlin.math.abs(balance) / maxAbs).toFloat().coerceIn(0f, 1f),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "balanceBar"
     )
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

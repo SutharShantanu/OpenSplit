@@ -160,8 +160,7 @@ fun ActivityScreen(
                                 onClick = { groupDropdownExpanded = true },
                                 label = { Text(currentGroupName) },
                                 leadingIcon = { SymbolIcon(OpenSplitIcons.Groups, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                shape = MaterialTheme.shapes.medium
+                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
 
                             DropdownMenu(
@@ -206,8 +205,7 @@ fun ActivityScreen(
                                 onClick = { sortDropdownExpanded = true },
                                 label = { Text(uiState.sortOrder.label) },
                                 leadingIcon = { SymbolIcon(uiState.sortOrder.icon(), contentDescription = "Sort order", modifier = Modifier.size(16.dp)) },
-                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                shape = MaterialTheme.shapes.medium
+                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
 
                             DropdownMenu(
@@ -273,8 +271,7 @@ fun ActivityScreen(
                                 onClick = { dateDropdownExpanded = true },
                                 label = { Text(if (datePreset == DateRangePreset.CUSTOM && customRangeLabel != null) customRangeLabel!! else datePreset.label) },
                                 leadingIcon = { SymbolIcon(datePreset.icon(), contentDescription = "Date range", modifier = Modifier.size(16.dp)) },
-                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                shape = MaterialTheme.shapes.medium
+                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
 
                             DropdownMenu(
@@ -304,8 +301,7 @@ fun ActivityScreen(
                                 onClick = { actorDropdownExpanded = true },
                                 label = { Text(uiState.actorFilter.label) },
                                 leadingIcon = { SymbolIcon(uiState.actorFilter.icon(), contentDescription = "Who", modifier = Modifier.size(16.dp)) },
-                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                shape = MaterialTheme.shapes.medium
+                                trailingIcon = { SymbolIcon(OpenSplitIcons.Dropdown, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
                             DropdownMenu(expanded = actorDropdownExpanded, onDismissRequest = { actorDropdownExpanded = false }, shape = MaterialTheme.shapes.large) {
                                 com.opensplit.ui.viewmodel.ActivityActorFilter.values().forEach { who ->
@@ -324,8 +320,7 @@ fun ActivityScreen(
                             selected = uiState.unreadOnly,
                             onClick = { viewModel.setUnreadOnly(!uiState.unreadOnly) },
                             label = { Text("Unread") },
-                            leadingIcon = { SymbolIcon(if (uiState.unreadOnly) OpenSplitIcons.Notifications else OpenSplitIcons.Notification, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            shape = MaterialTheme.shapes.medium
+                            leadingIcon = { SymbolIcon(if (uiState.unreadOnly) OpenSplitIcons.Notifications else OpenSplitIcons.Notification, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         )
 
                         // Reset, only when something is active
@@ -333,8 +328,7 @@ fun ActivityScreen(
                             AssistChip(
                                 onClick = { viewModel.clearFilters(); datePreset = DateRangePreset.ALL_TIME },
                                 label = { Text("Reset") },
-                                leadingIcon = { SymbolIcon(OpenSplitIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                shape = MaterialTheme.shapes.medium
+                                leadingIcon = { SymbolIcon(OpenSplitIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
                         }
 
@@ -396,8 +390,7 @@ fun ActivityScreen(
                                 selected = uiState.selectedTypeFilter == filter,
                                 onClick = { viewModel.setTypeFilter(filter) },
                                 label = { Text(filter.label, maxLines = 1) },
-                                leadingIcon = if (icon != null) ({ SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
-                                shape = MaterialTheme.shapes.extraLarge
+                                leadingIcon = if (icon != null) ({ SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null
                             )
                         }
                     }

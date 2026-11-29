@@ -23,10 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -51,16 +53,21 @@ fun DismissUndoBar(
     durationMillis: Long = 4000L
 ) {
     val progress = remember { Animatable(1f) }
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
 
-    LaunchedEffect(key1 = message) {
+    LaunchedEffect(key1 = message, key2 = reduceMotion) {
         progress.snapTo(1f)
-        progress.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(
-                durationMillis = durationMillis.toInt(),
-                easing = LinearEasing
+        if (reduceMotion) {
+            kotlinx.coroutines.delay(durationMillis)
+        } else {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = durationMillis.toInt(),
+                    easing = LinearEasing
+                )
             )
-        )
+        }
         onClose()
     }
 
@@ -70,9 +77,10 @@ fun DismissUndoBar(
             .height(56.dp)
             .padding(horizontal = 16.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 4.dp,
-        tonalElevation = 3.dp
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shadowElevation = 6.dp,
+        tonalElevation = 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Animated progress countdown background
@@ -82,7 +90,7 @@ fun DismissUndoBar(
                     .fillMaxWidth(fraction = progress.value.coerceIn(0f, 1f))
                     .fillMaxHeight()
                     .background(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                        color = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.22f),
                         shape = CircleShape
                     )
             )
@@ -90,7 +98,7 @@ fun DismissUndoBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -98,45 +106,44 @@ fun DismissUndoBar(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 6.dp, end = 8.dp)
+                        .padding(end = 8.dp)
                 )
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Button(
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.primary
+                    TextButton(
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.inversePrimary
                         ),
                         onClick = onUndo,
-                        shape = CircleShape
+                        shapes = com.opensplit.ui.theme.appButtonShapes()
                     ) {
                         Text(
                             text = "Undo",
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLargeEmphasized,
                             maxLines = 1
                         )
                     }
 
-                    FilledIconButton(
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    IconButton(
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface
                         ),
+                        shapes = com.opensplit.ui.theme.appIconButtonShapes(),
                         onClick = onClose,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         SymbolIcon(
                             symbol = OpenSplitIcons.Close,
                             contentDescription = "Dismiss",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

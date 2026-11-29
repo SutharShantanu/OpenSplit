@@ -432,7 +432,7 @@ fun GroupsScreen(
                                     }
                                     FilterChip(
                                         selected = isSelected,
-                                        onClick = { showFilterSheet = true },
+                                        onClick = { if (isSelected) selectedCurrencyFilter = null else showFilterSheet = true },
                                         label = {
                                             Text(
                                                 text = if (isSelected) "Currency: $currencyLabel" else "Currency",
@@ -449,19 +449,11 @@ fun GroupsScreen(
                                         },
                                         trailingIcon = {
                                             if (isSelected) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable { selectedCurrencyFilter = null },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    SymbolIcon(
-                                                        symbol = OpenSplitIcons.Close,
-                                                        contentDescription = "Clear currency filter",
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
+                                                SymbolIcon(
+                                                    symbol = OpenSplitIcons.Close,
+                                                    contentDescription = "Clear currency filter",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
                                             } else {
                                                 SymbolIcon(
                                                     symbol = OpenSplitIcons.Dropdown,
@@ -678,11 +670,15 @@ fun GroupsScreen(
     if (showSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BottomSheetDefaults.ContainerColor,
+            shape = BottomSheetDefaults.ExpandedShape,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
                 modifier = Modifier
                     .responsiveDialogWidth(maxWidth = 560.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceSM)
             ) {
                 Row(
@@ -801,11 +797,15 @@ fun GroupsScreen(
         }
         ModalBottomSheet(
             onDismissRequest = { showFilterSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BottomSheetDefaults.ContainerColor,
+            shape = BottomSheetDefaults.ExpandedShape,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
                 modifier = Modifier
                     .responsiveDialogWidth(maxWidth = 560.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceSM)
             ) {
                 Row(

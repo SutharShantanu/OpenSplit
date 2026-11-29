@@ -181,8 +181,8 @@ fun AccountSecuritySubScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onDeleteAccountClick,
-                    shape = MaterialTheme.shapes.small,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.error),
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     SymbolIcon(OpenSplitIcons.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))

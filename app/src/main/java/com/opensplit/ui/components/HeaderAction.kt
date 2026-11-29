@@ -69,7 +69,7 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
                             pressedShape = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonPressShape
                         )
                         else -> androidx.compose.material3.IconButtonShapes(
-                            shape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonPressShape,
+                            shape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes().shape,
                             pressedShape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonPressShape
                         )
                     }
@@ -93,8 +93,8 @@ fun RoundBackButton(onClick: () -> Unit) {
 
 /** Shape of row [index] of [count] in a segmented list: large outer corners, tight between rows. */
 fun segmentShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
-    val top = if (index == 0) 28.dp else 6.dp
-    val bottom = if (index == count - 1) 28.dp else 6.dp
+    val top = if (index == 0) 28.dp else 4.dp
+    val bottom = if (index == count - 1) 28.dp else 4.dp
     return androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)
 }
 

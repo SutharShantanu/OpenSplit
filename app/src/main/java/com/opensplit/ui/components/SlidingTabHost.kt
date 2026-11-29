@@ -40,13 +40,18 @@ fun <T> SlidingTabHost(
     var shown by remember { mutableStateOf(selected) }
     var leaving by remember { mutableStateOf<T?>(null) }
     val progress = remember { Animatable(1f) }
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
 
     LaunchedEffect(selected) {
         if (selected == shown) return@LaunchedEffect
         leaving = shown
         shown = selected
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(durationMs, easing = LinearEasing))
+        if (reduceMotion) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMs, easing = LinearEasing))
+        }
         leaving = null
     }
 
@@ -84,7 +89,7 @@ fun <T> SlidingTabHost(
         val height = placeables.maxOfOrNull { it.second.height } ?: constraints.minHeight
         layout(width, height) {
             val t = progress.value
-            val eased = FastOutSlowInEasing.transform(t)
+            val eased = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing.transform(t)
             val from = leaving
             val dir = if (from != null && tabs.indexOf(shown) < tabs.indexOf(from)) -1 else 1
             val slidePx = width * 0.2f

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Text
@@ -46,6 +47,13 @@ fun <T> ExpressiveSplitButton(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
+        val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+        val chevronRotation by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
+            else androidx.compose.material3.MotionScheme.standard().fastSpatialSpec(),
+            label = "splitChevronRotation"
+        )
         SplitButtonLayout(
             leadingButton = {
                 SplitButtonDefaults.LeadingButton(onClick = onPrimaryClick) {
@@ -53,21 +61,25 @@ fun <T> ExpressiveSplitButton(
                         SymbolIcon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text(leadingText, fontWeight = FontWeight.Bold)
+                    Text(leadingText, style = MaterialTheme.typography.labelLargeEmphasized)
                 }
             },
             trailingButton = {
                 SplitButtonDefaults.TrailingButton(
                     checked = expanded,
                     onCheckedChange = { expanded = it },
-                    modifier = Modifier.semantics { contentDescription = trailingDescription }
+                    modifier = Modifier.semantics {
+                        contentDescription = trailingDescription
+                        this[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] =
+                            if (expanded) "Expanded" else "Collapsed"
+                    }
                 ) {
                     SymbolIcon(
                         OpenSplitIcons.Dropdown,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer { rotationZ = if (expanded) 180f else 0f }
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = chevronRotation }
                     )
                 }
             }

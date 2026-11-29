@@ -121,7 +121,8 @@ fun AddExpenseScreen(
     ModalBottomSheet(
         onDismissRequest = onNavigateBack,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         // Inline state handling (StateLayout fills the whole sheet, which forced it full-height).
         when (val st = uiState) {
@@ -472,8 +473,12 @@ fun AddExpenseScreen(
             }
             var showReceiptSource by remember { mutableStateOf(false) }
             if (showReceiptSource) {
-                androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showReceiptSource = false }) {
-                    Column(modifier = Modifier.responsiveDialogWidth(maxWidth = 520.dp)) {
+                androidx.compose.material3.ModalBottomSheet(
+                    onDismissRequest = { showReceiptSource = false },
+                    containerColor = BottomSheetDefaults.ContainerColor,
+                    shape = BottomSheetDefaults.ExpandedShape
+                ) {
+                    Column(modifier = Modifier.responsiveDialogWidth(maxWidth = 520.dp).navigationBarsPadding()) {
                         Text("Add receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                         listOf(
                             Triple(OpenSplitIcons.CameraAlt, "Take a photo", {
@@ -584,7 +589,8 @@ fun AddExpenseScreen(
                     .wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD),
+                    .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
             ) {
                 // Header Row
@@ -699,16 +705,18 @@ fun AddExpenseScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.padding(top = 2.dp)
                                         ) {
+                                            val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
                                             val dotTransition = rememberInfiniteTransition(label = "live_dot")
-                                            val dotAlpha by dotTransition.animateFloat(
+                                            val dotAlphaRaw by dotTransition.animateFloat(
                                                 initialValue = 0.35f,
                                                 targetValue = 1f,
                                                 animationSpec = infiniteRepeatable(
-                                                    animation = tween(400, easing = FastOutSlowInEasing),
+                                                    animation = tween(400, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
                                                     repeatMode = RepeatMode.Reverse
                                                 ),
                                                 label = "dot_alpha"
                                             )
+                                            val dotAlpha = if (reduceMotion) 1f else dotAlphaRaw
                                             Box(
                                                 modifier = Modifier
                                                     .size(8.dp)
@@ -733,7 +741,7 @@ fun AddExpenseScreen(
                                 shape = MaterialTheme.shapes.small,
                                 trailingIcon = if (aiNaturalInput.isNotBlank()) {
                                     {
-                                        IconButton(onClick = { aiNaturalInput = "" }) {
+                                        IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = { aiNaturalInput = "" }) {
                                             SymbolIcon(OpenSplitIcons.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                                         }
                                     }
@@ -905,7 +913,7 @@ fun AddExpenseScreen(
                         )
                     ) {
                         if (isParsingText || isScanning) {
-                            AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                         } else {
                             SymbolIcon(OpenSplitIcons.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
@@ -1288,8 +1296,7 @@ fun AddExpenseScreen(
                                         else -> null
                                     }
                                     icon?.let { SymbolIcon(it, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                },
-                                shape = MaterialTheme.shapes.medium
+                                }
                             )
                         }
                     }
@@ -1401,7 +1408,7 @@ fun AddExpenseScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (isScanning) {
-                                    AppLoadingIndicator(size = 16.dp)
+                                    AppLoadingIndicator(size = 24.dp)
                                     Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                                     Text("Scanning receipt...")
                                 } else {
@@ -1642,7 +1649,7 @@ fun AddExpenseScreen(
                     enabled = isFormValid || isSaving
                 ) {
                     if (isSaving) {
-                        AppLoadingIndicator(size = 22.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                         Text(if (isEditing) "Updating…" else "Saving…", fontWeight = FontWeight.Bold)
                     } else {
@@ -1784,8 +1791,9 @@ private fun VoiceVisualizerIconButton(
     val containerIdle = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
     val containerActive = MaterialTheme.colorScheme.primaryContainer
 
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "voice_visualizer")
-    val phase by infiniteTransition.animateFloat(
+    val phaseRaw by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1794,20 +1802,23 @@ private fun VoiceVisualizerIconButton(
         ),
         label = "phase"
     )
+    val phase = if (reduceMotion) 0f else phaseRaw
 
-    val pulseScale by infiniteTransition.animateFloat(
+    val pulseScaleRaw by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.07f,
+        targetValue = if (reduceMotion) 1f else 1.07f,
         animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = FastOutSlowInEasing),
+            animation = tween(500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_scale"
     )
+    val pulseScale = if (reduceMotion) 1f else pulseScaleRaw
 
     val animatedRms by animateFloatAsState(
         targetValue = rmsLevel.coerceIn(0f, 10f),
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
+        else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "rms"
     )
 

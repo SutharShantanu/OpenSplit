@@ -45,7 +45,7 @@ fun AccountDropdownMenu(
         modifier = Modifier.width(280.dp),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
+        tonalElevation = 3.dp,
         shadowElevation = 3.dp
     ) {
         // 1. Identity header row (non-clickable)

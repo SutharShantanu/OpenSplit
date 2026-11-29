@@ -88,7 +88,7 @@ fun PaymentDetectionScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        OutlinedButton(onClick = { runCatching { context.startActivity(PaymentDetector.accessSettingsIntent(context)) } }) {
+                        OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { runCatching { context.startActivity(PaymentDetector.accessSettingsIntent(context)) } }) {
                             Text(if (hasAccess) "Notification access settings" else "Allow notification access")
                         }
                     }
@@ -127,7 +127,7 @@ fun PaymentDetectionScreen(
             }
             if (items.isNotEmpty()) {
                 item {
-                    TextButton(onClick = { confirmClear = true }) {
+                    TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { confirmClear = true }) {
                         Text("Clear detected history", color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -140,8 +140,8 @@ fun PaymentDetectionScreen(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear detected history?") },
             text = { Text("Removes every detected payment from this phone. Expenses you already added stay.") },
-            confirmButton = { TextButton(onClick = { store.clear(); confirmClear = false }) { Text("Clear") } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+            confirmButton = { TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { store.clear(); confirmClear = false }) { Text("Clear") } },
+            dismissButton = { TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { confirmClear = false }) { Text("Cancel") } }
         )
     }
 }
@@ -187,9 +187,9 @@ private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, on
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                Button(onClick = onAddExpense) { Text("Add expense") }
-                OutlinedButton(onClick = onSettle) { Text("Settle up") }
-                TextButton(onClick = onIgnore) { Text("Ignore") }
+                Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onAddExpense) { Text("Add expense") }
+                OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onSettle) { Text("Settle up") }
+                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onIgnore) { Text("Ignore") }
             }
         }
     }

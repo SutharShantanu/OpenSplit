@@ -62,12 +62,12 @@ fun BusyPill(controller: BusyController, modifier: Modifier = Modifier) {
         Surface(
             shape = OpenSplitTokens.PillShape,
             color = MaterialTheme.colorScheme.inverseSurface,
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.inversePrimary)
+                AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.inversePrimary)
                 Spacer(Modifier.width(10.dp))
                 Text(label ?: "", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.inverseOnSurface)
             }
@@ -79,7 +79,7 @@ fun BusyPill(controller: BusyController, modifier: Modifier = Modifier) {
 @Composable
 fun InlineBusy(text: String, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        AppLoadingIndicator(size = 18.dp)
+        AppLoadingIndicator(size = 24.dp)
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

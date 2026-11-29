@@ -149,7 +149,7 @@ fun GoogleSignInButton(
         )
     ) {
         if (loading) {
-            AppLoadingIndicator(size = 22.dp)
+            AppLoadingIndicator(size = 24.dp)
         } else {
             Icon(
                 painter = painterResource(id = R.drawable.ic_google_logo),

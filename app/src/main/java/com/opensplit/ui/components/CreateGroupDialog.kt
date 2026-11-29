@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,10 +98,16 @@ fun CreateGroupDialog(
         if (name.trim() == trimmed) aiService.suggestAvatarKey(trimmed, GroupAvatarPresets.all.map { it.key })?.let { avatarKey = it; avatarSuggested = true; avatarSource = aiService.lastSourceLabel() }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
+        shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape
+    ) {
         Column(
             modifier = Modifier
                 .responsiveDialogWidth(maxWidth = 580.dp)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXL),
@@ -167,8 +174,8 @@ fun CreateGroupDialog(
             // Type: one tap sets a sensible avatar too
             Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS)) {
                 Text("What's it for?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Expressive toggle buttons: one connected row that wraps on narrow widths.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween), verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
+                // Spaced toggle buttons that wrap cleanly across narrow widths.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM), verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
                     GROUP_TYPES.forEach { (label, key) ->
                         val preset = GroupAvatarPresets.all.firstOrNull { it.key == key }
                         androidx.compose.material3.ToggleButton(

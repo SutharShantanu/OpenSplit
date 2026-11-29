@@ -166,11 +166,9 @@ fun SetNewPasswordScreen(
                         Column {
                             androidx.compose.material3.LinearWavyProgressIndicator(
                                 progress = { fraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 color = barColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
                             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                             Text(
@@ -224,7 +222,7 @@ fun SetNewPasswordScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (isSubmitting) {
-                            AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                             Text("Updating...")
                         } else {

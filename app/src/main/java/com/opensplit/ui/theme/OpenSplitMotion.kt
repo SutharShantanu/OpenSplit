@@ -28,8 +28,8 @@ object OpenSplitMotion {
     /** Emphasized standard easing (0.2, 0.0, 0.0, 1.0) */
     val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-    /** Emphasized decelerate easing for incoming elements (0.2, 0.85, 0.7, 1.0) */
-    val EmphasizedDecelerateEasing = CubicBezierEasing(0.2f, 0.85f, 0.7f, 1f)
+    /** Emphasized decelerate easing for incoming elements (0.05, 0.7, 0.1, 1.0) */
+    val EmphasizedDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
     /** Emphasized accelerate easing for outgoing elements (0.3, 0.0, 0.8, 0.15) */
     val EmphasizedAccelerateEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
@@ -106,10 +106,10 @@ object OpenSplitMotion {
     }
 
     /**
-     * **Spring Spec (ME3)**: Stiffness 400, Damping 35, natural settle with ~3-5% overshoot.
+     * **Spring Spec (M3 Expressive Default Spatial)**: Damping ratio 0.8f, Stiffness 380f.
      */
     val ExpressiveSpring = androidx.compose.animation.core.spring<Float>(
-        dampingRatio = 0.85f,
-        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        dampingRatio = 0.8f,
+        stiffness = 380f
     )
 }

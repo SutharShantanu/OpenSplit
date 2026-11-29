@@ -80,7 +80,8 @@ fun rememberCategoryColors(category: String): Pair<Color, Color> {
             val lightened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.WHITE, 0.35f)
             base.copy(alpha = 0.28f) to Color(lightened)
         } else {
-            base.copy(alpha = 0.16f) to base
+            val darkened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.BLACK, 0.38f)
+            base.copy(alpha = 0.16f) to Color(darkened)
         }
     }
 }
@@ -144,8 +145,7 @@ fun CategoryChipRow(
                     contentDescription = "View categories grid",
                     modifier = Modifier.size(18.dp)
                 )
-            },
-            shape = CircleShape
+            }
         )
     }
 
@@ -171,8 +171,8 @@ fun CategoryGridSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = ShapeCache.smooth32
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
@@ -205,7 +205,7 @@ fun CategoryGridSheet(
                             onCategorySelected(category)
                             onDismiss()
                         },
-                        shape = ShapeCache.smooth16,
+                        shape = MaterialTheme.shapes.large,
                         color = if (isSelected) color.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = if (isSelected) BorderStroke(2.dp, color) else null,
                         modifier = Modifier.height(84.dp)

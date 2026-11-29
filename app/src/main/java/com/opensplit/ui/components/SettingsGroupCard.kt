@@ -33,7 +33,7 @@ fun SettingsGroupCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
         Column(
@@ -67,7 +67,7 @@ fun SettingsGroupCard(
 @Composable
 fun SettingsGroupDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        color = MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
     )
 }

@@ -69,7 +69,7 @@ fun SwipeActionRow(
     fun trayWidth(n: Int) = if (n == 0) 0.dp else buttonSize * n + gap * (n - 1) + sidePad * 2
     val startPx = with(density) { trayWidth(startActions.size).toPx() }
     val endPx = with(density) { trayWidth(endActions.size).toPx() }
-    val snapSpec = androidx.compose.animation.core.spring<Float>()
+    val snapSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val decaySpec = androidx.compose.animation.rememberSplineBasedDecay<Float>()
     val minThresholdPx = with(density) { 24.dp.toPx() }
     val state = remember(startPx, endPx) {

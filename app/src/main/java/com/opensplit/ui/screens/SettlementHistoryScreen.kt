@@ -183,8 +183,8 @@ fun SettlementHistoryScreen(
                     // Named 'Export' button using distinct M3 FilledTonalButton
                     FilledTonalButton(
                         onClick = { showExportBottomSheet = true },
+                        shapes = com.opensplit.ui.theme.appButtonShapes(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        shape = CircleShape,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -237,7 +237,7 @@ fun SettlementHistoryScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 2.dp
+                tonalElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -306,7 +306,7 @@ fun SettlementHistoryScreen(
                     )
 
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                         thickness = 1.dp
                     )
 
@@ -415,8 +415,7 @@ fun SettlementHistoryScreen(
                     FilterChip(
                         selected = selectedTypeFilter == null,
                         onClick = { selectedTypeFilter = null },
-                        label = { Text("All") },
-                        shape = CircleShape
+                        label = { Text("All") }
                     )
                 }
                 item {
@@ -428,8 +427,7 @@ fun SettlementHistoryScreen(
                         leadingIcon = if (selectedTypeFilter == "Paid") {
                             { SymbolIcon(OpenSplitIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
-                        label = { Text("Paid Out") },
-                        shape = CircleShape
+                        label = { Text("Paid Out") }
                     )
                 }
                 item {
@@ -441,8 +439,7 @@ fun SettlementHistoryScreen(
                         leadingIcon = if (selectedTypeFilter == "Received") {
                             { SymbolIcon(OpenSplitIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
-                        label = { Text("Received") },
-                        shape = CircleShape
+                        label = { Text("Received") }
                     )
                 }
                 item {
@@ -451,8 +448,7 @@ fun SettlementHistoryScreen(
                         onClick = {
                             selectedDateRange = if (selectedDateRange == "Last 30 days") "All" else "Last 30 days"
                         },
-                        label = { Text("30 Days") },
-                        shape = CircleShape
+                        label = { Text("30 Days") }
                     )
                 }
                 item {
@@ -461,8 +457,7 @@ fun SettlementHistoryScreen(
                         onClick = {
                             selectedDateRange = if (selectedDateRange == "Last 90 days") "All" else "Last 90 days"
                         },
-                        label = { Text("90 Days") },
-                        shape = CircleShape
+                        label = { Text("90 Days") }
                     )
                 }
                 // Payment Method chips
@@ -473,8 +468,7 @@ fun SettlementHistoryScreen(
                             onClick = {
                                 selectedMethodFilter = if (selectedMethodFilter == method) null else method
                             },
-                            label = { Text(method.toDisplayName()) },
-                            shape = CircleShape
+                            label = { Text(method.toDisplayName()) }
                         )
                     }
                 }
@@ -491,8 +485,7 @@ fun SettlementHistoryScreen(
                             label = { Text("Reset") },
                             leadingIcon = {
                                 SymbolIcon(OpenSplitIcons.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                            },
-                            shape = CircleShape
+                            }
                         )
                     }
                 }
@@ -593,7 +586,7 @@ fun SettlementHistoryScreen(
                                                 SymbolIcon(
                                                     symbol = if (isPaidByMe) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
                                                     contentDescription = null,
-                                                    tint = Color.White,
+                                                    tint = if (isPaidByMe) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.surface,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                             }
@@ -713,7 +706,7 @@ fun SettlementHistoryScreen(
                         color = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialPositive
                     )
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -755,7 +748,7 @@ fun SettlementHistoryScreen(
                 }
             },
             confirmButton = {
-                FilledTonalButton(onClick = { inspectSettlement = null }) {
+                FilledTonalButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { inspectSettlement = null }) {
                     Text("Close")
                 }
             }
@@ -836,14 +829,15 @@ fun SettlementReportBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = com.opensplit.ui.theme.OpenSplitTokens.BottomSheetShape
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 640.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
                 .then(Modifier.verticalScroll(rememberScrollState())),

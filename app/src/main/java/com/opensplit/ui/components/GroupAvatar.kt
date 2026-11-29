@@ -103,10 +103,15 @@ fun GroupAvatarPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
+    ) {
         Column(
             modifier = Modifier
                 .responsiveDialogWidth(maxWidth = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXL),
             verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)

@@ -100,13 +100,16 @@ fun GroupInviteSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXL),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -285,7 +288,7 @@ private fun GroupQrTab(
         // Direct Email Invite
         if (onSubmitEmail != null) {
             Spacer(Modifier.height(OpenSplitTokens.SpaceMD))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
 
             var emailInput by remember { mutableStateOf("") }
