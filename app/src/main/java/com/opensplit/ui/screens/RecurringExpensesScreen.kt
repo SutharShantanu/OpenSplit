@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +61,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Locale
 
 data class RecurringItem(val expense: Expense, val group: Group, val setUpByMe: Boolean)
 
@@ -109,7 +107,7 @@ fun RecurringExpensesScreen(
     val viewModel: RecurringExpensesViewModel = viewModel(factory = RecurringExpensesViewModel.Factory(appContainer))
     val items by viewModel.items.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarController.current
-    val dateFmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+    val dateFmt = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
 
     Scaffold(
         topBar = {
@@ -165,6 +163,7 @@ private fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = OpenSplitTokens.SpaceXS))
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecurringRow(
     item: RecurringItem,
@@ -183,9 +182,10 @@ private fun RecurringRow(
     ) {
         Column(modifier = Modifier.padding(OpenSplitTokens.SpaceLG)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = OpenSplitTokens.PillShape, color = getCategoryColor(exp.category).copy(alpha = 0.15f), modifier = Modifier.size(40.dp)) {
+                val (catBg, catFg) = com.opensplit.ui.components.rememberCategoryColors(exp.category)
+                Surface(shape = OpenSplitTokens.PillShape, color = catBg, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        SymbolIcon(getCategoryIcon(exp.category), contentDescription = null, tint = getCategoryColor(exp.category), modifier = Modifier.size(20.dp))
+                        SymbolIcon(getCategoryIcon(exp.category), contentDescription = null, tint = catFg, modifier = Modifier.size(20.dp))
                     }
                 }
                 Spacer(Modifier.width(OpenSplitTokens.SpaceMD))

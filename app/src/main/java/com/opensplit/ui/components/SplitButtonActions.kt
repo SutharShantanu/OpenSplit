@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.foundation.layout.Box
@@ -34,6 +32,7 @@ data class SplitOption<T>(val value: T, val label: String, val icon: Symbol? = n
  * Reusable Material 3 Expressive Split Button with primary leading action
  * and trailing dropdown menu for secondary selections.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ExpressiveSplitButton(
     leadingText: String,

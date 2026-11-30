@@ -137,7 +137,7 @@ private fun BalanceContent(data: WidgetBalanceData) {
                 Image(
                     ImageProvider(R.drawable.ic_widget_refresh), contentDescription = "Refresh balance",
                     colorFilter = ColorFilter.tint(c.onSurfaceVariant),
-                    modifier = GlanceModifier.size(32.dp).padding(6.dp).cornerRadius(16.dp)
+                    modifier = GlanceModifier.size(48.dp).padding(14.dp).cornerRadius(24.dp)
                         .clickable(actionRunCallback<RefreshBalanceAction>())
                 )
             }
@@ -160,11 +160,11 @@ private fun BalanceContent(data: WidgetBalanceData) {
         if (showActions) {
             Spacer(GlanceModifier.height(6.dp))
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                ActionPill(R.drawable.ic_widget_add, "Add", OpenSplitBalanceWidgetProvider.ACTION_ADD_EXPENSE, GlanceModifier.defaultWeight().height(44.dp))
+                ActionPill(R.drawable.ic_widget_add, "Add", OpenSplitBalanceWidgetProvider.ACTION_ADD_EXPENSE, GlanceModifier.defaultWeight().height(48.dp))
                 Spacer(GlanceModifier.width(8.dp))
-                ActionPill(R.drawable.ic_widget_settle, "Settle", OpenSplitBalanceWidgetProvider.ACTION_SETTLE_UP, GlanceModifier.defaultWeight().height(44.dp))
+                ActionPill(R.drawable.ic_widget_settle, "Settle", OpenSplitBalanceWidgetProvider.ACTION_SETTLE_UP, GlanceModifier.defaultWeight().height(48.dp))
                 Spacer(GlanceModifier.width(8.dp))
-                ActionPill(R.drawable.ic_widget_qr, "QR", OpenSplitBalanceWidgetProvider.ACTION_SCAN_QR, GlanceModifier.defaultWeight().height(44.dp))
+                ActionPill(R.drawable.ic_widget_qr, "QR", OpenSplitBalanceWidgetProvider.ACTION_SCAN_QR, GlanceModifier.defaultWeight().height(48.dp))
             }
         }
     }

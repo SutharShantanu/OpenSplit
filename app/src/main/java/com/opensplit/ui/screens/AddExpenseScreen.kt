@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.opensplit.ui.components.FilterChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.theme.Symbol
@@ -38,6 +37,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -600,7 +600,7 @@ fun AddExpenseScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isEditing) "Edit Expense" else "Add Expense",
+                        text = if (isEditing) "Edit expense" else "Add expense",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -612,7 +612,7 @@ fun AddExpenseScreen(
                 // AI Entry vs Manual Entry Segmented Tab Row
                 com.opensplit.ui.components.PillTabs(
                     selected = selectedEntryTab,
-                    labels = listOf("AI Entry", "Manual Entry"),
+                    labels = listOf("AI entry", "Manual entry"),
                     icons = listOf(OpenSplitIcons.AutoAwesome, OpenSplitIcons.EditExpense),
                     onSelect = { selectedEntryTab = it }
                 )
@@ -645,9 +645,8 @@ fun AddExpenseScreen(
                     // ---- AI ENTRY & SMART SPLIT COMPOSER ----
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -664,7 +663,7 @@ fun AddExpenseScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Explain Split (Type or Speak)",
+                                        text = "Explain split (type or speak)",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -706,17 +705,19 @@ fun AddExpenseScreen(
                                             modifier = Modifier.padding(top = 2.dp)
                                         ) {
                                             val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
-                                            val dotTransition = rememberInfiniteTransition(label = "live_dot")
-                                            val dotAlphaRaw by dotTransition.animateFloat(
-                                                initialValue = 0.35f,
-                                                targetValue = 1f,
-                                                animationSpec = infiniteRepeatable(
-                                                    animation = tween(400, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
-                                                    repeatMode = RepeatMode.Reverse
-                                                ),
-                                                label = "dot_alpha"
-                                            )
-                                            val dotAlpha = if (reduceMotion) 1f else dotAlphaRaw
+                                            val dotAlpha = if (reduceMotion) 1f else {
+                                                val dotTransition = rememberInfiniteTransition(label = "live_dot")
+                                                val dotAlphaRaw by dotTransition.animateFloat(
+                                                    initialValue = 0.35f,
+                                                    targetValue = 1f,
+                                                    animationSpec = infiniteRepeatable(
+                                                        animation = tween(1000, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
+                                                        repeatMode = RepeatMode.Reverse
+                                                    ),
+                                                    label = "dot_alpha"
+                                                )
+                                                dotAlphaRaw
+                                            }
                                             Box(
                                                 modifier = Modifier
                                                     .size(8.dp)
@@ -808,13 +809,8 @@ fun AddExpenseScreen(
                     Surface(
                         onClick = { showReceiptSource = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = androidx.compose.foundation.BorderStroke(
-                            width = if (pickedReceiptUri != null) 2.dp else 1.5.dp,
-                            color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        tonalElevation = 1.dp
+                        shape = MaterialTheme.shapes.large,
+                        color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
                             modifier = Modifier
@@ -1043,7 +1039,7 @@ fun AddExpenseScreen(
                     Spacer(modifier = Modifier.weight(1f))
                     OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { showDatePicker = true }) {
                         Text(
-                            java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+                            java.text.SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
                                 .format(java.util.Date(selectedDateMillis))
                         )
                     }
@@ -1136,7 +1132,13 @@ fun AddExpenseScreen(
                 // Paid By Selection (single payer, or split across multiple payers)
                 Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = multiplePayers,
+                                role = Role.Switch,
+                                onValueChange = { multiplePayers = it }
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -1147,7 +1149,7 @@ fun AddExpenseScreen(
                         Spacer(modifier = Modifier.weight(1f))
                         Text("Multiple", style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceXS))
-                        Switch(checked = multiplePayers, onCheckedChange = { multiplePayers = it })
+                        com.opensplit.ui.components.AppSwitch(checked = multiplePayers, onCheckedChange = null)
                     }
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                     if (!multiplePayers) {
@@ -1792,28 +1794,34 @@ private fun VoiceVisualizerIconButton(
     val containerActive = MaterialTheme.colorScheme.primaryContainer
 
     val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
-    val infiniteTransition = rememberInfiniteTransition(label = "voice_visualizer")
-    val phaseRaw by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-    val phase = if (reduceMotion) 0f else phaseRaw
-
-    val pulseScaleRaw by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (reduceMotion) 1f else 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-    val pulseScale = if (reduceMotion) 1f else pulseScaleRaw
+    val phase: Float
+    val pulseScale: Float
+    if (isListening && !reduceMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "voice_visualizer")
+        val phaseRaw by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        )
+        val pulseScaleRaw by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_scale"
+        )
+        phase = phaseRaw
+        pulseScale = pulseScaleRaw
+    } else {
+        phase = 0f
+        pulseScale = 1f
+    }
 
     val animatedRms by animateFloatAsState(
         targetValue = rmsLevel.coerceIn(0f, 10f),

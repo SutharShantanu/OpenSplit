@@ -51,12 +51,16 @@ val LocalBusy = staticCompositionLocalOf<BusyController> { BusyController() }
 
 /** The pill itself. Rendered once, by MainActivity, above the snackbar host. */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun BusyPill(controller: BusyController, modifier: Modifier = Modifier) {
     val label = controller.label
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     AnimatedVisibility(
         visible = label != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = if (reduceMotion) androidx.compose.animation.EnterTransition.None else fadeIn(effectsSpec) + slideInVertically(spatialSpec) { it / 2 },
+        exit = if (reduceMotion) androidx.compose.animation.ExitTransition.None else fadeOut(effectsSpec) + slideOutVertically(spatialSpec) { it / 2 },
         modifier = modifier
     ) {
         Surface(

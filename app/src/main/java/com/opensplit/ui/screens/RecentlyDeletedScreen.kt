@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +61,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Locale
 
 /** Soft-deleted expenses from the last 90 days across the user's groups. */
 class RecentlyDeletedViewModel(private val container: AppContainer) : ViewModel() {
@@ -100,7 +98,7 @@ class RecentlyDeletedViewModel(private val container: AppContainer) : ViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun RecentlyDeletedScreen(appContainer: AppContainer, onNavigateBack: () -> Unit) {
     val viewModel: RecentlyDeletedViewModel = viewModel(factory = RecentlyDeletedViewModel.Factory(appContainer))
@@ -108,7 +106,7 @@ fun RecentlyDeletedScreen(appContainer: AppContainer, onNavigateBack: () -> Unit
     val snackbar = LocalSnackbarController.current
     var pendingPurge by remember { mutableStateOf<Expense?>(null) }
     var showPurgeAllConfirm by remember { mutableStateOf(false) }
-    val dateFmt = SimpleDateFormat("MMM d", Locale.getDefault())
+    val dateFmt = SimpleDateFormat("MMM d", LocalConfiguration.current.locales[0])
 
     Scaffold(
         topBar = {

@@ -6,14 +6,8 @@ import androidx.compose.ui.unit.dp
 
 object OpenSplitTokens {
 
-    // Color semantics — ME3 v2.0 (WCAG 2.2 AA compliant defaults)
-    val OwedPositive   = Color(0xFF1B6C3A) // You are owed — positive green
-    val OwedNegative   = Color(0xFFBA1A1A) // You owe — negative red
-    val OwedNeutral    = Color(0xFF494551) // Settled / zero
-    val OnlineDot      = Color(0xFF4ADE80)
-    val AwayDot        = Color(0xFFFACC15)
-
-    // Category color palette (10 categories, consistent everywhere)
+    // Category seed hues — pass through categoryColors(category, isDark) / rememberCategoryColors()
+    // so foreground icons and chart marks meet WCAG AA contrast on both light and dark surfaces.
     val CategoryFood          = Color(0xFFFF6B35)
     val CategoryTransport     = Color(0xFF4A90E2)
     val CategoryBills         = Color(0xFFF5C518)

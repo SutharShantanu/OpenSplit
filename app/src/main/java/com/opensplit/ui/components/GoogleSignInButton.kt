@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +51,7 @@ fun GoogleSignInButton(
     val context = LocalContext.current
     val snackbar = LocalSnackbarController.current
     val scope = rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val loading = uiState is AuthUiState.Loading
 
     Button(shapes = com.opensplit.ui.theme.appButtonShapes(), 
@@ -61,10 +60,10 @@ fun GoogleSignInButton(
                 // Resolve the web client id the google-services plugin generates. Missing/blank
                 // means the build wasn't configured with a real Firebase web client.
                 val serverClientId = runCatching {
-                    val resId = context.resources.getIdentifier(
+                    val resId = resources.getIdentifier(
                         "default_web_client_id", "string", context.packageName
                     )
-                    if (resId == 0) null else context.getString(resId)
+                    if (resId == 0) null else resources.getString(resId)
                 }.getOrNull()
 
                 if (serverClientId.isNullOrBlank()) {

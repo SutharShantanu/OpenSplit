@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.components
 
 import android.content.Context
@@ -67,6 +65,7 @@ enum class ExpenseExportDocType(val title: String, val description: String, val 
  * - Live summary card with matching count & volume
  * - FilledTonalButton for export
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExportBottomSheet(
     scopeName: String,

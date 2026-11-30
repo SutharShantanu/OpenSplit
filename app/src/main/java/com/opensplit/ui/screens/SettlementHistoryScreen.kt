@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.verticalScroll
 import com.opensplit.ui.components.FilterChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,7 +49,6 @@ import com.opensplit.util.CurrencyFormatter
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 enum class SettlementReportBasis(val title: String, val subtitle: String) {
     CHRONOLOGICAL("Timeline", "Sequential log of all settlements"),
@@ -545,7 +543,7 @@ fun SettlementHistoryScreen(
 
                         val title = if (isPaidByMe) "Paid $otherUserName" else "Received from $otherUserName"
                         val methodLabel = settlement.method.toDisplayName()
-                        val dateStr = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(settlement.date.toDate())
+                        val dateStr = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0]).format(settlement.date.toDate())
 
                         Card(
                             modifier = Modifier
@@ -722,7 +720,7 @@ fun SettlementHistoryScreen(
                     ) {
                         Text("Date", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault()).format(item.date.toDate()),
+                            SimpleDateFormat("MMM d, yyyy HH:mm", LocalConfiguration.current.locales[0]).format(item.date.toDate()),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -774,7 +772,7 @@ fun SettlementHistoryScreen(
  * - Date Period: All Time, 30 Days, 90 Days, This Year
  * - Document Format: PDF, CSV, JSON
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettlementReportBottomSheet(
     settlements: List<Settlement>,

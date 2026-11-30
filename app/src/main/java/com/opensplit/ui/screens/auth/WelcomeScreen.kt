@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens.auth
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +63,7 @@ fun WelcomeScreen(viewModel: AuthViewModel) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OnboardingCarousel(
     onGetStarted: () -> Unit,
@@ -167,7 +166,7 @@ private fun OnboardingCarousel(
                     )
                 ) {
                     Text(
-                        text = if (pagerState.currentPage == 0) "Get Started" else "Continue",
+                        text = if (pagerState.currentPage == 0) "Get started" else "Continue",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -190,7 +189,7 @@ private fun OnboardingCarousel(
                         )
                     ) {
                         Text(
-                            text = "Create Account",
+                            text = "Create account",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -232,7 +231,7 @@ private fun OnboardingSlide1() {
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .height(280.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.secondaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -318,7 +317,7 @@ private fun OnboardingSlide2() {
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .height(280.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -355,7 +354,7 @@ private fun OnboardingSlide2() {
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Receipt parsed with AI ✨",
+                                text = "Receipt parsed with AI",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold
@@ -457,6 +456,7 @@ private fun OnboardingSlide3() {
 }
 
 /** SCREEN 05 — Login Screen */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LoginView(
     viewModel: AuthViewModel,
@@ -467,21 +467,35 @@ private fun LoginView(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        // Atmospheric blurred background blobs
+        // Soft radial atmospheric halos without bounded blur box seams
         Box(
             modifier = Modifier
-                .size(240.dp)
-                .offset(x = (-40).dp, y = (-20).dp)
-                .blur(100.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f), shape = CircleShape)
+                .size(280.dp)
+                .offset(x = (-60).dp, y = (-40).dp)
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape = CircleShape
+                )
         )
         Box(
             modifier = Modifier
-                .size(240.dp)
+                .size(280.dp)
                 .align(Alignment.BottomEnd)
-                .offset(x = 40.dp, y = 40.dp)
-                .blur(100.dp)
-                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f), shape = CircleShape)
+                .offset(x = 60.dp, y = 60.dp)
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape = CircleShape
+                )
         )
 
         Column(
@@ -552,7 +566,7 @@ private fun LoginView(
                     viewModel = viewModel,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

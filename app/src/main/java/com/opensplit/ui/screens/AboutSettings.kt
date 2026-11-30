@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +66,7 @@ import kotlinx.coroutines.launch
 /* =========================================================================================
  * 8. SUB-SCREEN: ABOUT & SUPPORT
  * ========================================================================================= */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AboutSupportSubScreen(
     onBack: () -> Unit

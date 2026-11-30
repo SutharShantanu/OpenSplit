@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import com.opensplit.ui.theme.Symbol
@@ -212,7 +210,7 @@ fun GlobalSearchSheet(
                 ) {
                     // 1. SEARCH SUGGESTIONS CHIPS
                     item {
-                        SectionHeader(title = "Search Suggestions")
+                        SectionHeader(title = "Search suggestions")
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
                             verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
@@ -221,16 +219,17 @@ fun GlobalSearchSheet(
                                 .padding(top = OpenSplitTokens.SpaceXS)
                         ) {
                             val suggestions = listOf(
-                                "🍔 Food & Dining" to "Food",
-                                "🏖️ Trip & Travel" to "Trip",
-                                "🏠 Rent & Bills" to "Rent",
-                                "🛒 Groceries" to "Grocery",
-                                "🚕 Transport" to "Transport",
-                                "🍿 Movies" to "Movie"
+                                Triple("Food & dining", "Food", OpenSplitIcons.CategoryFood),
+                                Triple("Trip & travel", "Trip", OpenSplitIcons.CategoryTravel),
+                                Triple("Rent & bills", "Rent", OpenSplitIcons.CategoryRent),
+                                Triple("Groceries", "Grocery", OpenSplitIcons.CategoryGroceries),
+                                Triple("Transport", "Transport", OpenSplitIcons.CategoryTransport),
+                                Triple("Movies", "Movie", OpenSplitIcons.CategoryEntertainment)
                             )
-                            suggestions.forEach { (label, keyword) ->
+                            suggestions.forEach { (label, keyword, icon) ->
                                 SuggestionChip(
                                     onClick = { query = keyword },
+                                    icon = { SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                     label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                     colors = SuggestionChipDefaults.suggestionChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh

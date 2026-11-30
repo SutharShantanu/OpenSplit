@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.theme.success
@@ -356,7 +354,7 @@ fun AccountScreen(
         AlertDialog(
             onDismissRequest = { showSignOutDialog = false },
             icon = { SymbolIcon(OpenSplitIcons.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Log Out?", fontWeight = FontWeight.Bold) },
+            title = { Text("Log out?", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to log out?") },
             confirmButton = {
                 Button(
@@ -367,7 +365,7 @@ fun AccountScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Log Out")
+                    Text("Log out")
                 }
             },
             dismissButton = {
@@ -382,7 +380,7 @@ fun AccountScreen(
         AlertDialog(
             onDismissRequest = { showDeleteAccountDialog = false },
             icon = { SymbolIcon(OpenSplitIcons.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Delete Account?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+            title = { Text("Delete account?", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
             text = { Text("This will permanently remove your account and all data. This cannot be undone.") },
             confirmButton = {
                 Button(
@@ -766,11 +764,11 @@ fun AccountOverviewScreen(
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = when {
-                                                    hasCustomKey -> "Custom Plan"
-                                                    userAiPlan.equals("ultra", ignoreCase = true) -> "Ultra Plan"
-                                                    userAiPlan.equals("pro", ignoreCase = true) -> "Pro Plan"
-                                                    userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank() -> "Standard Plan"
-                                                    else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} Plan"
+                                                    hasCustomKey -> "Custom plan"
+                                                    userAiPlan.equals("ultra", ignoreCase = true) -> "Ultra plan"
+                                                    userAiPlan.equals("pro", ignoreCase = true) -> "Pro plan"
+                                                    userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank() -> "Standard plan"
+                                                    else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
@@ -831,11 +829,11 @@ fun AccountOverviewScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (hasCustomKey) {
-                                            "Personal AI Key"
+                                            "Personal AI key"
                                         } else when (userAiPlan.lowercase()) {
-                                            "ultra" -> "Ultra AI Daily Quota"
-                                            "pro" -> "Pro AI Daily Quota"
-                                            else -> "Daily AI Quota"
+                                            "ultra" -> "Ultra AI daily quota"
+                                            "pro" -> "Pro AI daily quota"
+                                            else -> "Daily AI quota"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
@@ -895,7 +893,7 @@ fun AccountOverviewScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "AI Settings",
+                                        text = "AI settings",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -1095,7 +1093,7 @@ fun AccountOverviewScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     SymbolIcon(
                         symbol = OpenSplitIcons.Logout,
@@ -1105,7 +1103,7 @@ fun AccountOverviewScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Log Out",
+                        text = "Log out",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -1188,7 +1186,7 @@ fun AccountOverviewScreen(
 }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun CloudSyncBottomSheet(
     isSyncing: Boolean,
@@ -1360,7 +1358,7 @@ private fun CloudSyncBottomSheet(
                 shapes = com.opensplit.ui.theme.appButtonShapes(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 if (isSyncing) {
                     com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
@@ -1373,14 +1371,14 @@ private fun CloudSyncBottomSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sync Now", fontWeight = FontWeight.SemiBold)
+                    Text("Sync now", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun DeviceStorageBottomSheet(
     cacheBytes: Long,
@@ -1389,7 +1387,7 @@ private fun DeviceStorageBottomSheet(
     onDismiss: () -> Unit,
     onClearCache: () -> Unit
 ) {
-    val totalMb = String.format("%.1f", (cacheBytes + appDataBytes) / 1_048_576.0)
+    val totalFormatted = com.opensplit.util.StorageStats.formatMb(cacheBytes + appDataBytes)
     val storageRatio = ((cacheBytes + appDataBytes) / (100.0 * 1_048_576)).toFloat().coerceIn(0.05f, 1f)
 
     ModalBottomSheet(
@@ -1430,7 +1428,7 @@ private fun DeviceStorageBottomSheet(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Device Storage",
+                        text = "Device storage",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -1460,12 +1458,12 @@ private fun DeviceStorageBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Total App Storage",
+                            text = "Total app storage",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "$totalMb MB",
+                            text = totalFormatted,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1518,7 +1516,7 @@ private fun DeviceStorageBottomSheet(
                 shapes = com.opensplit.ui.theme.appButtonShapes(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 if (isClearing) {
                     com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
@@ -1532,7 +1530,7 @@ private fun DeviceStorageBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (cacheBytes > 0) "Clear Cache (${com.opensplit.util.StorageStats.formatMb(cacheBytes)})" else "Cache is Clean",
+                        text = if (cacheBytes > 0) "Clear cache (${com.opensplit.util.StorageStats.formatMb(cacheBytes)})" else "Cache is clean",
                         fontWeight = FontWeight.SemiBold
                     )
                 }

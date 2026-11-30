@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.foundation.layout.Box
@@ -35,7 +33,7 @@ import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
 
 /** Landing for a friend link: accepts immediately and jumps to the new friend's page. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AcceptFriendScreen(token: String, appContainer: AppContainer, onNavigateBack: () -> Unit, onAccepted: (uid: String) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }

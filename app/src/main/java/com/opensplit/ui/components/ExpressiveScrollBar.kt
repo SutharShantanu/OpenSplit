@@ -101,6 +101,7 @@ fun ExpressiveScrollBar(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
 
     BoxWithConstraints(
         modifier = modifier
@@ -151,7 +152,7 @@ fun ExpressiveScrollBar(
             // Draw thumb handle
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val thumbWidthPx = thumbWidth.toPx()
-                val x = size.width - thumbWidthPx - 4.dp.toPx()
+                val x = if (isRtl) 4.dp.toPx() else size.width - thumbWidthPx - 4.dp.toPx()
 
                 // Subtle track guide
                 drawLine(

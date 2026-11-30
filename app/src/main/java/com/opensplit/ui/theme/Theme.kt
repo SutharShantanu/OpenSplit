@@ -57,6 +57,8 @@ internal val SageLightColorScheme = lightColorScheme(
     surfaceBright = Color(0xFFF9FAEF), surfaceDim = Color(0xFFDADBD0),
     background = Color(0xFFF9FAEF), onBackground = Color(0xFF1A1C16),
     outline = Color(0xFF75796C), outlineVariant = Color(0xFFC5C8BA),
+    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
     inverseSurface = Color(0xFF2F312A), inverseOnSurface = Color(0xFFF1F2E6),
     inversePrimary = Color(0xFFB1D18A)
 )
@@ -76,6 +78,8 @@ internal val SageDarkColorScheme = darkColorScheme(
     surfaceBright = Color(0xFF383A32), surfaceDim = Color(0xFF12140E),
     background = Color(0xFF12140E), onBackground = Color(0xFFE2E3D8),
     outline = Color(0xFF8F9285), outlineVariant = Color(0xFF44483D),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
     inverseSurface = Color(0xFFE2E3D8), inverseOnSurface = Color(0xFF2F312A),
     inversePrimary = Color(0xFF4C662B)
 )
@@ -337,7 +341,7 @@ internal fun pickColorScheme(context: Context, dark: Boolean, dynamicColor: Bool
   } else null
   return when {
     dynamic != null && isColourful(dynamic.primary) -> dynamic
-    dynamicColor && wallpaper != null -> {
+    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && wallpaper != null -> {
       val primary = wallpaper.primaryColor.toArgb()
       val secondary = wallpaper.secondaryColor?.toArgb() ?: primary
       val tertiary = wallpaper.tertiaryColor?.toArgb() ?: secondary

@@ -40,9 +40,9 @@ fun FilterChip(
     enabled: Boolean = true,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
-    shape: Shape = MaterialTheme.shapes.small,
+    shape: Shape = CircleShape,
     colors: SelectableChipColors = pillChipColors(),
-    border: BorderStroke? = FilterChipDefaults.filterChipBorder(enabled = enabled, selected = selected)
+    border: BorderStroke? = null
 ) {
     androidx.compose.material3.FilterChip(
         selected = selected,

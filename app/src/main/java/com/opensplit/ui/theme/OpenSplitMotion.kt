@@ -4,10 +4,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -16,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.IntOffset
 
 /**
  * Material 3 Expressive transition patterns matching Google Pixel standards.
@@ -51,27 +49,15 @@ object OpenSplitMotion {
      */
     fun fadeThrough(reduced: Boolean = this.reduced): ContentTransform = if (reduced) none else
         (
-            fadeIn(
-                animationSpec = tween(
-                    durationMillis = DurationMs / 2,
-                    delayMillis = DurationMs / 4,
-                    easing = EmphasizedDecelerateEasing
-                )
-            ) + scaleIn(
+            fadeIn(animationSpec = ExpressiveEffectsSpring) + scaleIn(
                 initialScale = 0.94f,
-                animationSpec = tween(
-                    durationMillis = (DurationMs * 0.75f).toInt(),
-                    delayMillis = DurationMs / 4,
-                    easing = EmphasizedDecelerateEasing
-                )
+                animationSpec = ExpressiveSpring
             )
-        ) togetherWith fadeOut(
-            animationSpec = tween(durationMillis = DurationMs / 3, easing = EmphasizedAccelerateEasing)
-        )
+        ) togetherWith fadeOut(animationSpec = ExpressiveEffectsFastSpring)
 
     /**
      * **Shared axis (X)** — for hierarchical navigation with forward/backward flow.
-     * Incorporates layered horizontal translation and subtle scale zoom.
+     * Uses M3 Expressive spatial & effects springs with layered scale depth.
      */
     fun sharedAxisX(forward: Boolean = true, reduced: Boolean = this.reduced): ContentTransform {
         if (reduced) return none
@@ -82,34 +68,43 @@ object OpenSplitMotion {
 
         return (
             slideInHorizontally(
-                animationSpec = tween(DurationMs, easing = EmphasizedDecelerateEasing),
+                animationSpec = ExpressiveOffsetSpring,
                 initialOffsetX = { (it * enterOffsetMultiplier).toInt() }
             ) + scaleIn(
-                animationSpec = tween(DurationMs, easing = EmphasizedDecelerateEasing),
+                animationSpec = ExpressiveSpring,
                 initialScale = enterScale,
                 transformOrigin = TransformOrigin(0.5f, 0.5f)
-            ) + fadeIn(
-                animationSpec = tween(DurationMs / 2, easing = EmphasizedDecelerateEasing)
-            )
+            ) + fadeIn(animationSpec = ExpressiveEffectsSpring)
         ) togetherWith (
             slideOutHorizontally(
-                animationSpec = tween(DurationMs, easing = EmphasizedAccelerateEasing),
+                animationSpec = ExpressiveOffsetSpring,
                 targetOffsetX = { (it * exitOffsetMultiplier).toInt() }
             ) + scaleOut(
-                animationSpec = tween(DurationMs, easing = EmphasizedAccelerateEasing),
+                animationSpec = ExpressiveSpring,
                 targetScale = exitScale,
                 transformOrigin = TransformOrigin(0.5f, 0.5f)
-            ) + fadeOut(
-                animationSpec = tween(DurationMs / 2, easing = EmphasizedAccelerateEasing)
-            )
+            ) + fadeOut(animationSpec = ExpressiveEffectsFastSpring)
         )
     }
 
-    /**
-     * **Spring Spec (M3 Expressive Default Spatial)**: Damping ratio 0.8f, Stiffness 380f.
-     */
-    val ExpressiveSpring = androidx.compose.animation.core.spring<Float>(
+    /** Spatial spring matching M3 Expressive default spatial motion (damping 0.8, stiffness 380). */
+    val ExpressiveSpring = spring<Float>(
         dampingRatio = 0.8f,
         stiffness = 380f
+    )
+
+    private val ExpressiveOffsetSpring = spring<IntOffset>(
+        dampingRatio = 0.8f,
+        stiffness = 380f
+    )
+
+    private val ExpressiveEffectsSpring = spring<Float>(
+        dampingRatio = 1.0f,
+        stiffness = 800f
+    )
+
+    private val ExpressiveEffectsFastSpring = spring<Float>(
+        dampingRatio = 1.0f,
+        stiffness = 1600f
     )
 }

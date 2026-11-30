@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /** Landing screen for an invite link: shows the group, validates the link, joins on tap. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun JoinGroupScreen(
     token: String,

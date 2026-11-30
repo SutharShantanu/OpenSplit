@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.components.FilterChip
@@ -577,6 +575,7 @@ fun SettleUpScreen(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettlementSuccessOverlay(
     amount: Double,
@@ -726,6 +725,7 @@ private fun SettlementSuccessOverlay(
  * SCREEN 22 — Settlement Failed Overlay
  * Faithfully implemented from Stitch design `Settlement_Failed.html`.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettlementFailedOverlay(
     amount: Double,
@@ -799,8 +799,8 @@ fun SettlementFailedOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "ATTEMPTED PAYMENT",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Attempted payment",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -829,7 +829,7 @@ fun SettlementFailedOverlay(
             ) {
                 SymbolIcon(OpenSplitIcons.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Try Again", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Try again", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             }
 
             Spacer(modifier = Modifier.height(12.dp))

@@ -11,12 +11,14 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -88,10 +90,11 @@ fun FloatingNavBar(
         Surface(
             shape = androidx.compose.foundation.shape.CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.weight(1f).height(72.dp)
+            modifier = Modifier.weight(1f).heightIn(min = 72.dp)
         ) {
             Row(
                 modifier = Modifier
+                    .height(IntrinsicSize.Min)
                     .padding(8.dp)
                     .semantics {
                         collectionInfo = CollectionInfo(rowCount = 1, columnCount = items.size)
@@ -159,8 +162,8 @@ private fun RowScope.NavPill(item: FloatingNavItem, index: Int, totalCount: Int)
                     Text(
                         item.label,
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

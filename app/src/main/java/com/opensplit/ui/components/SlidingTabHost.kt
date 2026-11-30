@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 
 /**
@@ -41,6 +43,7 @@ fun <T> SlidingTabHost(
     var leaving by remember { mutableStateOf<T?>(null) }
     val progress = remember { Animatable(1f) }
     val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val slideSpec = androidx.compose.material3.MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     LaunchedEffect(selected) {
         if (selected == shown) return@LaunchedEffect
@@ -50,7 +53,7 @@ fun <T> SlidingTabHost(
             progress.snapTo(1f)
         } else {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(durationMs, easing = LinearEasing))
+            progress.animateTo(1f, slideSpec)
         }
         leaving = null
     }
@@ -71,6 +74,7 @@ fun <T> SlidingTabHost(
     val outgoingShare = 0.4f
     val incomingStart = 0.15f
 
+    val rtlSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     Layout(
         modifier = modifier,
         content = { composed.forEach { tab -> key(tab) { Box(Modifier.layoutId(TabId(tab))) { content(tab) } } } }
@@ -89,9 +93,9 @@ fun <T> SlidingTabHost(
         val height = placeables.maxOfOrNull { it.second.height } ?: constraints.minHeight
         layout(width, height) {
             val t = progress.value
-            val eased = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing.transform(t)
+            val eased = t
             val from = leaving
-            val dir = if (from != null && tabs.indexOf(shown) < tabs.indexOf(from)) -1 else 1
+            val dir = (if (from != null && tabs.indexOf(shown) < tabs.indexOf(from)) -1 else 1) * rtlSign
             val slidePx = width * 0.2f
             placeables.forEach { (tab, placeable) ->
                 placeable.placeWithLayer(0, 0) {

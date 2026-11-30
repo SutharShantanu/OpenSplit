@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import android.content.ClipData
@@ -53,6 +51,7 @@ private val FREQUENCIES = listOf("Every time", "Sometimes", "Only once")
  * A short form that fills a structured email (summary, steps, expected vs actual, frequency,
  * device) and hands it to the user's mail app with up to five screenshots or videos attached.
  * ========================================================================================= */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BugReportSubScreen(onBack: () -> Unit) {
     val context = LocalContext.current

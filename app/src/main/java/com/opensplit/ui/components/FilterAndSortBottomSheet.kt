@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.foundation.clickable
@@ -25,7 +23,7 @@ enum class ExpenseSortOrder(val label: String) {
     CATEGORY("Category")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilterAndSortBottomSheet(
     currentSort: ExpenseSortOrder,

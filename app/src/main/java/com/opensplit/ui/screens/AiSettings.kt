@@ -1,10 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.screens
 
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -142,7 +144,17 @@ fun AiProvidersSubScreen(
             androidx.compose.material3.TopAppBar(
                 title = { Text("AI", fontWeight = FontWeight.Bold) },
                 navigationIcon = { com.opensplit.ui.components.RoundBackButton(onClick = onBack) },
-                actions = { Switch(checked = aiEnabled, onCheckedChange = onToggleAi, modifier = Modifier.padding(end = 12.dp)) },
+                actions = {
+                    com.opensplit.ui.components.AppSwitch(
+                        checked = aiEnabled,
+                        onCheckedChange = onToggleAi,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .semantics {
+                                contentDescription = "Enable OpenSplit AI"
+                            }
+                    )
+                },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
             LazyColumn(
@@ -159,7 +171,7 @@ fun AiProvidersSubScreen(
                     "pro" -> "OpenSplit Pro AI"
                     else -> "OpenSplit AI"
                 }
-                val tierLabel = if (userAiPlan.equals("free", ignoreCase = true)) "Standard Plan" else "${userAiPlan.replaceFirstChar { it.uppercase() }} Plan"
+                val tierLabel = if (userAiPlan.equals("free", ignoreCase = true)) "Standard plan" else "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
                 SettingsGroupCard(title = planDisplayName, icon = OpenSplitIcons.AutoAwesome) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -185,7 +197,7 @@ fun AiProvidersSubScreen(
                                 contentColor = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                             ) {
                                 Text(
-                                    text = if (isDailyQuotaExhausted) "Daily Limit Reached" else "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining",
+                                    text = if (isDailyQuotaExhausted) "Daily limit reached" else "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -213,7 +225,7 @@ fun AiProvidersSubScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Current Plan",
+                                    text = "Current plan",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -232,7 +244,7 @@ fun AiProvidersSubScreen(
                                 shapes = com.opensplit.ui.theme.appButtonShapes(),
                                 onClick = { onSelectProvider(CLOUD_FREE_PROVIDER_ID) }
                             ) {
-                                Text("Use Built-in AI Proxy")
+                                Text("Use built-in AI proxy")
                             }
                         }
                     }
@@ -240,7 +252,7 @@ fun AiProvidersSubScreen(
             }
 
             item {
-                SettingsGroupCard(title = "Custom API Keys (Optional)", icon = OpenSplitIcons.Key) {
+                SettingsGroupCard(title = "Custom API keys (optional)", icon = OpenSplitIcons.Key) {
                     Text(
                         if (saved.isEmpty()) "Want unlimited requests, or want to use Gemini Pro, Claude 3.5 Sonnet, or GPT-4o? You can connect your own developer API key from Google AI Studio, Anthropic, or OpenAI. Personal keys are stored encrypted on this device."
                         else "The active key answers first. If it fails (quota, outage, retired model) the next one is tried automatically.",
@@ -354,16 +366,36 @@ fun AiProvidersSubScreen(
 
             item {
                 SettingsGroupCard(title = "Features", icon = OpenSplitIcons.AutoAwesome) {
+                    if (!aiEnabled) {
+                        Text(
+                            text = "Turn on OpenSplit AI above to enable or configure AI features.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        SettingsGroupDivider()
+                    }
                     AiFeature.entries.forEachIndexed { index, feature ->
                         if (index > 0) SettingsGroupDivider()
                         val on = feature.name !in disabledFeatures
-                        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = on && aiEnabled,
+                                    enabled = aiEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { onToggleFeature(feature.name, it) }
+                                )
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(feature.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(feature.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(feature.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(checked = on && aiEnabled, enabled = aiEnabled, onCheckedChange = { onToggleFeature(feature.name, it) })
+                            com.opensplit.ui.components.AppSwitch(checked = on && aiEnabled, enabled = aiEnabled, onCheckedChange = null)
                         }
                     }
                 }

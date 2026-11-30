@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.theme.Symbol
@@ -22,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.ui.viewmodel.PermissionPrimerViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PermissionPrimerScreen(
     viewModel: PermissionPrimerViewModel,

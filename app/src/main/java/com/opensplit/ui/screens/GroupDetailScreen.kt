@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -13,6 +11,8 @@ import com.opensplit.ui.components.SymbolIcon
 import com.opensplit.ui.components.LocalSnackbarController
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,7 +122,7 @@ fun GroupDetailScreen(
                         expanded = isExpanded,
                         onClick = onNavigateToAddExpense,
                         icon = { SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = if (isExpanded) null else "Add expense") },
-                        text = { Text("Add Expense") },
+                        text = { Text("Add expense") },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -132,7 +132,7 @@ fun GroupDetailScreen(
                         expanded = true,
                         onClick = { showAddMember = true },
                         icon = { SymbolIcon(OpenSplitIcons.Invite, contentDescription = null) },
-                        text = { Text("Add Member") },
+                        text = { Text("Add member") },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -201,8 +201,7 @@ fun GroupDetailScreen(
                                             .animateContentSize()
                                             .padding(bottom = OpenSplitTokens.SpaceMD),
                                         shape = MaterialTheme.shapes.large,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -214,7 +213,7 @@ fun GroupDetailScreen(
                                             // Weighted so the button keeps its width and the text wraps at large font sizes.
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Group Total Spending",
+                                                    text = "Group total spending",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -237,7 +236,7 @@ fun GroupDetailScreen(
                                                 }
                                             }
                                             com.opensplit.ui.components.ExpressiveSplitButton(
-                                                leadingText = "Settle Up",
+                                                leadingText = "Settle up",
                                                 leadingIcon = OpenSplitIcons.Settle,
                                                 onPrimaryClick = { settle(null) },
                                                 options = listOf(
@@ -317,7 +316,7 @@ fun GroupDetailScreen(
                                         ) {
                                             items(filteredExpenses, key = { it.id }) { exp ->
                                                 val categoryIcon = getCategoryIcon(exp.category)
-                                                val categoryColor = getCategoryColor(exp.category)
+                                                val (categoryBg, categoryFg) = com.opensplit.ui.components.rememberCategoryColors(exp.category)
                                                 val dateStr = remember(exp.date) {
                                                     try {
                                                         SimpleDateFormat("MMM d", Locale.getDefault()).format(exp.date.toDate())
@@ -369,14 +368,14 @@ fun GroupDetailScreen(
                                                     leadingContent = {
                                                         Surface(
                                                             shape = CircleShape,
-                                                            color = categoryColor.copy(alpha = 0.15f),
+                                                            color = categoryBg,
                                                             modifier = Modifier.size(40.dp)
                                                         ) {
                                                             Box(contentAlignment = Alignment.Center) {
                                                                 SymbolIcon(
                                                                     symbol = categoryIcon,
                                                                     contentDescription = exp.category,
-                                                                    tint = categoryColor,
+                                                                    tint = categoryFg,
                                                                     modifier = Modifier.size(20.dp)
                                                                 )
                                                             }
@@ -442,7 +441,7 @@ fun GroupDetailScreen(
                                 ) {
                                     SymbolIcon(OpenSplitIcons.Settle, contentDescription = null)
                                     Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
-                                    Text("Settle Up")
+                                    Text("Settle up")
                                 }
                                 Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
                                 if (data.simplifiedSettlements.isNotEmpty()) {
@@ -532,13 +531,20 @@ fun GroupDetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = OpenSplitTokens.SpaceMD),
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    shape = MaterialTheme.shapes.large,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .toggleable(
+                                                value = data.group.simplifyDebts,
+                                                role = Role.Switch,
+                                                onValueChange = {
+                                                    viewModel.setSimplifyDebts(it)
+                                                    snackbar.showMessage(if (it) "Debt simplification enabled" else "Debt simplification disabled")
+                                                }
+                                            )
                                             .padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -555,7 +561,7 @@ fun GroupDetailScreen(
                                                 Box(contentAlignment = Alignment.Center) {
                                                     SymbolIcon(
                                                         symbol = OpenSplitIcons.AutoAwesome,
-                                                        contentDescription = "Simplify Debts",
+                                                        contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                         modifier = Modifier.size(20.dp)
                                                     )
@@ -564,7 +570,7 @@ fun GroupDetailScreen(
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column {
                                                 Text(
-                                                    text = "Simplify Debts",
+                                                    text = "Simplify debts",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface
@@ -576,12 +582,9 @@ fun GroupDetailScreen(
                                                 )
                                             }
                                         }
-                                        Switch(
+                                        com.opensplit.ui.components.AppSwitch(
                                             checked = data.group.simplifyDebts,
-                                            onCheckedChange = {
-                                                viewModel.setSimplifyDebts(it)
-                                                snackbar.showMessage(if (it) "Debt simplification enabled" else "Debt simplification disabled")
-                                            },
+                                            onCheckedChange = null,
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = MaterialTheme.colorScheme.surface,
                                                 checkedTrackColor = MaterialTheme.colorScheme.primary
@@ -900,6 +903,14 @@ fun GroupDetailScreen(
                             .padding(top = 8.dp)
                             .clip(MaterialTheme.shapes.large)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .toggleable(
+                                value = group.simplifyDebts,
+                                role = Role.Switch,
+                                onValueChange = {
+                                    viewModel.setSimplifyDebts(it)
+                                    snackbar.showMessage(if (it) "Simplify debts on" else "Simplify debts off")
+                                }
+                            )
                             .padding(16.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -910,10 +921,7 @@ fun GroupDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(checked = group.simplifyDebts, onCheckedChange = {
-                            viewModel.setSimplifyDebts(it)
-                            snackbar.showMessage(if (it) "Simplify debts on" else "Simplify debts off")
-                        })
+                        com.opensplit.ui.components.AppSwitch(checked = group.simplifyDebts, onCheckedChange = null)
                     }
 
                     // Members (remove; can't remove the creator)
@@ -1023,6 +1031,7 @@ fun GroupDetailScreen(
  * One member in the group balance summary: photo, name, signed amount, and a diverging bar —
  * left (red) for what they owe, right (green) for what they get back — scaled to [maxAbs].
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Double, maxAbs: Double, currency: String) {
     val owes = balance < -0.01
@@ -1058,14 +1067,14 @@ private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Dou
         val track = MaterialTheme.colorScheme.surfaceContainerHighest
         Row(modifier = Modifier.fillMaxWidth().height(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp)).background(track),
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(track),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 if (owes) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color))
             }
             Box(Modifier.width(2.dp).height(14.dp).background(MaterialTheme.colorScheme.outline))
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(track),
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(track),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (getsBack) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color))

@@ -34,11 +34,14 @@ import kotlinx.coroutines.launch
  * Spring scale animation from 0.8 to 1.0. Auto advances after 1.5s.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun SplashScreen(onTimeout: () -> Unit) {
     val scaleAnim = remember { Animatable(0.8f) }
     val alphaAnim = remember { Animatable(0f) }
 
     val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     LaunchedEffect(key1 = true, key2 = reduceMotion) {
         if (reduceMotion) {
@@ -48,17 +51,17 @@ fun SplashScreen(onTimeout: () -> Unit) {
             launch {
                 scaleAnim.animateTo(
                     targetValue = 1.0f,
-                    animationSpec = tween(durationMillis = 500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing)
+                    animationSpec = spatialSpec
                 )
             }
             launch {
                 alphaAnim.animateTo(
                     targetValue = 1.0f,
-                    animationSpec = tween(durationMillis = 350, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing)
+                    animationSpec = effectsSpec
                 )
             }
+            delay(650)
         }
-        delay(1500)
         onTimeout()
     }
 

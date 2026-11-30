@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.theme.Symbol
@@ -206,7 +204,7 @@ fun DataBackupSubScreen(
                                     clearedResult = null
                                     coroutineScope.launch {
                                         val freed = onClearCache()
-                                        clearedResult = "✓ Cleared ${com.opensplit.util.StorageStats.formatMb(freed)}"
+                                        clearedResult = "Cleared ${com.opensplit.util.StorageStats.formatMb(freed)}"
                                         isClearing = false
                                     }
                                 }
@@ -222,7 +220,7 @@ fun DataBackupSubScreen(
                             } else {
                                 SymbolIcon(OpenSplitIcons.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Clear Cache")
+                                Text("Clear cache")
                             }
                         }
                     }
@@ -235,6 +233,7 @@ fun DataBackupSubScreen(
 
 
 /** Save / restore app settings (theme, currency, notifications, budgets, pins...) as a JSON file. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsBackupCard(
     onBackupSettings: suspend () -> String,

@@ -3,9 +3,9 @@ package com.opensplit.ui.theme
 /**
  * A Material Symbols Rounded glyph. [codepoint] indexes the variable font in
  * res/font/material_symbols_rounded.ttf (subset by scripts/subset_material_symbols.py);
- * [filled] selects the FILL=1 axis instance. Render with SymbolIcon.
+ * [filled] selects the FILL=1 axis instance and [autoMirrored] mirrors horizontally in RTL.
  */
-data class Symbol(val codepoint: Int, val filled: Boolean = false)
+data class Symbol(val codepoint: Int, val filled: Boolean = false, val autoMirrored: Boolean = false)
 
 object OpenSplitIcons {
     // Navigation
@@ -64,16 +64,16 @@ object OpenSplitIcons {
     val Contacts               = Symbol(0xe0ba) // contacts
     val Close                  = Symbol(0xe5cd) // close
     val Check                  = Symbol(0xe668) // check
-    val Back                   = Symbol(0xe5c4) // arrow_back
-    val ChevronRight           = Symbol(0xe5cc) // chevron_right
+    val Back                   = Symbol(0xe5c4, autoMirrored = true) // arrow_back
+    val ChevronRight           = Symbol(0xe5cc, autoMirrored = true) // chevron_right
     val Invite                 = Symbol(0xea4d) // person_add
-    val Leave                  = Symbol(0xe879) // exit_to_app
+    val Leave                  = Symbol(0xe879, autoMirrored = true) // exit_to_app
     val Dropdown               = Symbol(0xe5c5) // arrow_drop_down
     val Security               = Symbol(0xe899) // lock
     val Info                   = Symbol(0xe88e) // info
     val Theme                  = Symbol(0xe40a) // palette
     val Help                   = Symbol(0xe8fd) // help
-    val Logout                 = Symbol(0xe9ba) // logout
+    val Logout                 = Symbol(0xe9ba, autoMirrored = true) // logout
     val Person                 = Symbol(0xf0d3) // person
     val Edit                   = Symbol(0xf097) // edit
     val Download               = Symbol(0xf090) // file_download
@@ -126,7 +126,7 @@ object OpenSplitIcons {
     val PersonAdd              = Symbol(0xea4d) // person_add
     val Notification           = Symbol(0xe7f5) // notifications
     val Delete                 = Symbol(0xe92e) // delete
-    val ArrowBack              = Symbol(0xe5c4) // arrow_back
+    val ArrowBack              = Symbol(0xe5c4, autoMirrored = true) // arrow_back
     val History                = Symbol(0xe8b3) // history
 
     // Formerly direct material-icons references
@@ -134,9 +134,9 @@ object OpenSplitIcons {
     val ArrowDownward          = Symbol(0xe5db) // arrow_downward
     val ArrowUpward            = Symbol(0xe5d8) // arrow_upward
     val Add                    = Symbol(0xe145) // add
-    val Send                   = Symbol(0xe163) // send
-    val ArrowForward           = Symbol(0xe5c8) // arrow_forward
-    val ArrowForwardIos        = Symbol(0xe5e1) // arrow_forward_ios
+    val Send                   = Symbol(0xe163, autoMirrored = true) // send
+    val ArrowForward           = Symbol(0xe5c8, autoMirrored = true) // arrow_forward
+    val ArrowForwardIos        = Symbol(0xe5e1, autoMirrored = true) // arrow_forward_ios
     val Widgets                = Symbol(0xe1bd) // widgets
     val VpnKey                 = Symbol(0xe0da) // vpn_key
     val Visibility             = Symbol(0xe8f4) // visibility

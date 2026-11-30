@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.components.SymbolIcon
 import androidx.compose.foundation.background
@@ -25,7 +24,6 @@ import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.viewmodel.ExpenseDetailViewModel
 import com.opensplit.util.CurrencyFormatter
 import java.text.SimpleDateFormat
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,7 +44,7 @@ fun ExpenseDetailScreen(
                 title = {
                     val exp = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.expense
                     Text(
-                        text = exp?.description?.ifBlank { "Expense Details" } ?: "Expense Details",
+                        text = exp?.description?.ifBlank { "Expense details" } ?: "Expense details",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge
                     )
@@ -58,14 +56,14 @@ fun ExpenseDetailScreen(
                     IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onNavigateToEdit) {
                         SymbolIcon(
                             symbol = OpenSplitIcons.Edit,
-                            contentDescription = "Edit Expense",
+                            contentDescription = "Edit expense",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = { showDeleteConfirmDialog = true }) {
                         SymbolIcon(
                             symbol = OpenSplitIcons.Delete,
-                            contentDescription = "Delete Expense",
+                            contentDescription = "Delete expense",
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -83,8 +81,9 @@ fun ExpenseDetailScreen(
                 if (exp == null) {
                     Text("Expense not found", modifier = Modifier.padding(16.dp))
                 } else {
-                    val dateFormatted = remember(exp.date) {
-                        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(exp.date.toDate())
+                    val locale = LocalConfiguration.current.locales[0]
+                    val dateFormatted = remember(exp.date, locale) {
+                        SimpleDateFormat("MMM d, yyyy", locale).format(exp.date.toDate())
                     }
                     val nameOf: (String) -> String = { uid ->
                         if (uid == viewModel.currentUserId) "You"
@@ -103,7 +102,7 @@ fun ExpenseDetailScreen(
                         // SCREEN 13 Hero Card (28dp corners in surface-container)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
+                            shape = MaterialTheme.shapes.extraLarge,
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             tonalElevation = 0.dp
                         ) {
@@ -180,7 +179,7 @@ fun ExpenseDetailScreen(
                         // Paid by & Split Among Section (28dp surface-container-low card)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
+                            shape = MaterialTheme.shapes.extraLarge,
                             color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
@@ -269,7 +268,7 @@ fun ExpenseDetailScreen(
                                     exp.history.takeLast(5).reversed().forEach { change ->
                                         val who = if (change.uid == viewModel.currentUserId) "You"
                                             else detailState.memberNames[change.uid]?.ifBlank { null } ?: "Someone"
-                                        val whenStr = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(change.timestamp.toDate())
+                                        val whenStr = SimpleDateFormat("MMM d, h:mm a", LocalConfiguration.current.locales[0]).format(change.timestamp.toDate())
                                         Text("$who · $whenStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         change.changes.forEach { line ->
                                             Text("• $line", style = MaterialTheme.typography.bodySmall)
@@ -302,7 +301,7 @@ fun ExpenseDetailScreen(
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        val time = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+                                        val time = SimpleDateFormat("MMM d, h:mm a", LocalConfiguration.current.locales[0])
                                             .format(comment.timestamp.toDate())
                                         Text(
                                             text = time,

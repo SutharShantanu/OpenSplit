@@ -1,8 +1,3 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
-)
-
 package com.opensplit.ui.components
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +52,7 @@ val LocalAppUpdater = staticCompositionLocalOf<AppUpdater> {
  * Modal bottom sheet shown whenever [AppUpdater.state] holds a release: offers to download and
  * install it, shows an expressive wavy progress bar while downloading, then an Install button.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateSheet(updater: AppUpdater) {
     val state by updater.state.collectAsStateWithLifecycle()
@@ -197,6 +193,7 @@ fun UpdateSheet(updater: AppUpdater) {
 }
 
 /** One-time "What's new" sheet after an update, fed by the installed version's release notes. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WhatsNewSheet(updater: AppUpdater) {
     val release by updater.whatsNew.collectAsStateWithLifecycle()
@@ -266,6 +263,7 @@ fun WhatsNewSheet(updater: AppUpdater) {
 }
 
 /** M3 Expressive loading indicator (determinate when [progress] is known) with a status label. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UpdateProgressRow(progress: Float?, label: String, detail: String? = null) {
     // Smooth the jumps between progress reports.

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.foundation.layout.*
@@ -146,6 +144,7 @@ fun PaymentDetectionScreen(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -158,10 +157,11 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        com.opensplit.ui.components.AppSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, onSettle: () -> Unit, onIgnore: () -> Unit) {
     val debit = p.direction == Direction.DEBIT
@@ -199,6 +199,7 @@ private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, on
  * Default build: the notification listener isn't declared (Play Protect blocks sideloading APKs
  * that declare one), so explain that and offer the payment-detection build from GitHub releases.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNavigateBack: () -> Unit) {
     val scope = rememberCoroutineScope()

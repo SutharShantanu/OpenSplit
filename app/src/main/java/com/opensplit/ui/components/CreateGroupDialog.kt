@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -48,6 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -124,21 +126,29 @@ fun CreateGroupDialog(
 
             // Avatar + name side by side
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)) {
-                Box(modifier = Modifier.size(76.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(CircleShape)
+                        .clickable { showAvatars = !showAvatars }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Choose group avatar"
+                        }
+                ) {
                     GroupAvatar(
                         name = name.ifBlank { "G" }, avatarKey = avatarKey, size = 72.dp,
-                        modifier = Modifier.align(Alignment.TopStart).clip(CircleShape).clickable { showAvatars = !showAvatars }
+                        modifier = Modifier.align(Alignment.TopStart)
                     )
-                    // Edit badge overlaps the avatar's corner; it is outside the avatar's clip so it never gets cut.
+                    // Decorative badge overlaid at the avatar corner; click is handled on the full 76dp target.
                     Surface(
-                        onClick = { showAvatars = !showAvatars },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
                         modifier = Modifier.size(28.dp).align(Alignment.BottomEnd)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            SymbolIcon(OpenSplitIcons.Edit, contentDescription = "Choose avatar", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                            SymbolIcon(OpenSplitIcons.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -155,17 +165,24 @@ fun CreateGroupDialog(
             }
 
             AnimatedVisibility(visible = showAvatars) {
+                val isDark = androidx.compose.foundation.isSystemInDarkTheme()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupAvatarPresets.all.forEach { preset ->
                         val selected = preset.key == avatarKey
                         Surface(
                             onClick = { avatarKey = preset.key; avatarPickedByHand = true; avatarSuggested = false; showAvatars = false },
                             shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else preset.color.copy(alpha = 0.15f),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else preset.color.copy(alpha = if (isDark) 0.28f else 0.16f),
                             border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) { Text(preset.emoji, style = MaterialTheme.typography.titleMedium) }
+                            Box(contentAlignment = Alignment.Center) {
+                                SymbolIcon(
+                                    symbol = preset.symbol,
+                                    contentDescription = preset.key,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -185,7 +202,7 @@ fun CreateGroupDialog(
                                 if (!avatarPickedByHand) { avatarKey = key; avatarSuggested = false }
                             }
                         ) {
-                            preset?.let { Text(it.emoji); Spacer(Modifier.width(6.dp)) }
+                            preset?.let { SymbolIcon(it.symbol, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
                             Text(label)
                         }
                     }

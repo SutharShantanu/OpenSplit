@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.components.FilterChip
@@ -165,7 +163,7 @@ fun FriendsScreen(
                     title = "No friends yet",
                     subtitle = "Add friends to split one-on-one expenses without creating a group.",
                     symbol = OpenSplitIcons.PersonAdd,
-                    actionLabel = "Add a Friend",
+                    actionLabel = "Add a friend",
                     onActionClick = onAddFriend
                 )
             } else {
@@ -233,7 +231,7 @@ fun FriendsScreen(
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
                     Text(
-                        text = "Your Friends",
+                        text = "Your friends",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -259,11 +257,15 @@ fun FriendsScreen(
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = friendsListState,
-                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(bottom = com.opensplit.ui.components.FloatingNavBarClearance),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(processedBalances, key = { it.user.uid }) { fb ->
+                            items(
+                                count = processedBalances.size,
+                                key = { processedBalances[it].user.uid }
+                            ) { index ->
+                                val fb = processedBalances[index]
                                 val lines = fb.nonZeroBalances
                                 val hasOwed = lines.any { it.second > 0.01 }
                                 val hasOwe = lines.any { it.second < -0.01 }
@@ -288,6 +290,7 @@ fun FriendsScreen(
                                         if (gId != null) go(gId) else snackbar.showMessage("Couldn't open a direct group with ${fb.user.displayName}")
                                     }
                                 }
+                                val tileShape = com.opensplit.ui.components.segmentShape(index, processedBalances.size)
                                 com.opensplit.ui.components.SwipeActionRow(
                                     modifier = Modifier.animateItem(),
                                     startAction = com.opensplit.ui.components.SwipeAction(
@@ -302,8 +305,10 @@ fun FriendsScreen(
                                     ) { openDirect("Opening…", onSettleUp) }
                                 ) {
                                 ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(tileShape)
                                         .clickable { onFriendClick(fb.user.uid) },
                                     headlineContent = {
                                         Text(
@@ -339,7 +344,6 @@ fun FriendsScreen(
                                     }
                                 )
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
 
@@ -362,6 +366,7 @@ fun FriendsScreen(
 
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InviteRow(invite: FriendInvite, onRevoke: () -> Unit) {
     ListItem(

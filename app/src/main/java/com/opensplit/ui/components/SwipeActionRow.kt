@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -29,7 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.opensplit.ui.theme.Symbol
 import kotlinx.coroutines.launch
@@ -53,6 +56,7 @@ private enum class Reveal { Start, Settled, End }
  * back. [startAction]/[endAction] keep single-action call sites working; [startActions]/[endActions]
  * take a full tray.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SwipeActionRow(
     startAction: SwipeAction? = null,
@@ -99,6 +103,7 @@ fun SwipeActionRow(
         }
     }
 
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
         val offset = state.requireOffset()
         // Trays sit under the row; only the one being uncovered is composed.
@@ -108,14 +113,26 @@ fun SwipeActionRow(
         if (offset < 0f && latestEnd.isNotEmpty()) {
             Tray(latestEnd, Modifier.align(Alignment.CenterEnd).padding(horizontal = sidePad), close)
         }
+        val a11yActions = remember(latestStart, latestEnd) {
+            (latestStart + latestEnd).map { act ->
+                CustomAccessibilityAction(act.label) {
+                    act.onAction()
+                    true
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .offset { IntOffset(offset.roundToInt(), 0) }
-                .anchoredDraggable(state, Orientation.Horizontal)
+                .anchoredDraggable(state = state, reverseDirection = isRtl, orientation = Orientation.Horizontal)
+                .semantics {
+                    if (a11yActions.isNotEmpty()) customActions = a11yActions
+                }
         ) { content() }
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Tray(actions: List<SwipeAction>, modifier: Modifier, close: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = modifier) {

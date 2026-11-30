@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +18,7 @@ import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.Symbol
 
 /** Round tonal 48dp icon button used in screen headers; each action gets its own container tint. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderAction(
     icon: Symbol,
@@ -44,6 +43,7 @@ data class MenuAction(val icon: Symbol, val label: String, val onClick: () -> Un
  * round outer ends and tight inner corners, each squeezing a little when pressed. All actions stay
  * visible, unlike a split button's menu.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) {
     androidx.compose.material3.ButtonGroup(

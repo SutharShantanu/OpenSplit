@@ -51,6 +51,7 @@ fun TabAnimation(
     var hasAnimatedSelectionChange by remember { mutableStateOf(false) }
 
     val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val rtlSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
     val animationSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val effectsSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
 
@@ -104,7 +105,7 @@ fun TabAnimation(
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .graphicsLayer {
                 scaleX = scale.value
-                translationX = offsetX.value
+                translationX = offsetX.value * rtlSign
                 this.transformOrigin = transformOrigin
             }
             .clip(CircleShape)

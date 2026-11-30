@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.components
 
 import android.content.ActivityNotFoundException
@@ -14,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +62,7 @@ fun rememberQrBitmap(text: String, size: Int): android.graphics.Bitmap? =
  * Tab 0: "Group QR & Link" with large QR code, copy pill, quick-share buttons, email/contact invite.
  * Tab 1: "Scan to Join" with CameraX QR scanner and link paste.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupInviteSheet(
     groupId: String,
@@ -153,6 +154,7 @@ fun GroupInviteSheet(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupQrTab(
     groupName: String,
@@ -265,7 +267,7 @@ private fun GroupQrTab(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("OpenSplit group invite", inviteLink.url))
                             }.onSuccess {
-                                snackbar.showMessage("✨ Invite link copied to clipboard!")
+                                snackbar.showMessage("Invite link copied to clipboard")
                             }.onFailure {
                                 snackbar.showMessage("Couldn't copy link")
                             }
@@ -391,10 +393,17 @@ private fun GroupQrTab(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = singleUse,
+                                role = Role.Switch,
+                                onValueChange = { singleUse = it }
+                            )
+                            .heightIn(min = 48.dp)
                     ) {
                         Text("Single use link", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Switch(checked = singleUse, onCheckedChange = { singleUse = it })
+                        AppSwitch(checked = singleUse, onCheckedChange = null)
                     }
                     Button(
                         shapes = com.opensplit.ui.theme.appButtonShapes(),
@@ -406,7 +415,7 @@ private fun GroupQrTab(
                     ) {
                         SymbolIcon(OpenSplitIcons.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Generate New Link")
+                        Text("Generate new link")
                     }
                 }
             }
@@ -414,6 +423,7 @@ private fun GroupQrTab(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupScanTab(
     onScanned: (String) -> Unit,

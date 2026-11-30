@@ -136,7 +136,7 @@ class ReadmeScreenshotsTest {
         compose.onNodeWithText("Track expenses together").assertIsDisplayed()
         captureDoc("onboarding_1.png")
 
-        compose.onNodeWithText("Get Started").performClick()
+        compose.onNodeWithText("Get started").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Splitting just got smarter").assertIsDisplayed()
         captureDoc("onboarding_2.png")
@@ -188,7 +188,7 @@ class ReadmeScreenshotsTest {
         compose.onNodeWithContentDescription("Settings", substring = true).performClick()
         compose.mainClock.advanceTimeBy(450)
         compose.waitForIdle()
-        compose.onNodeWithText("Daily AI Quota").assertIsDisplayed()
+        compose.onNodeWithText("Daily AI quota").assertIsDisplayed()
         captureDoc("settings.png")
     }
 
@@ -299,10 +299,10 @@ class ReadmeScreenshotsTest {
         }
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
-        compose.onNodeWithText("Manual Entry").performClick()
+        compose.onNodeWithText("Manual entry").performClick()
         compose.mainClock.advanceTimeBy(300)
         compose.waitForIdle()
-        compose.onNodeWithText("Add Expense").assertIsDisplayed()
+        compose.onNodeWithText("Add expense").assertIsDisplayed()
         compose.onNodeWithText("Food").assertIsDisplayed()
         captureScreenDoc("add_expense.png")
     }

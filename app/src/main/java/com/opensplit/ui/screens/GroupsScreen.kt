@@ -1,8 +1,3 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    androidx.compose.foundation.ExperimentalFoundationApi::class
-)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.components.FilterChip
@@ -72,7 +67,7 @@ enum class GroupStatusFilter(val label: String) {
     SETTLED("Settled")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(
     viewModel: MainViewModel,
@@ -1039,18 +1034,33 @@ private fun GroupRow(
             leadingContent = {
                 com.opensplit.ui.components.GroupAvatar(name = group.name, avatarKey = group.avatarKey)
             },
-            trailingContent = if (isPinned) {
-                {
-                    IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onTogglePin) {
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isPinned) {
+                        IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onTogglePin) {
+                            SymbolIcon(
+                                symbol = OpenSplitIcons.PinFilled,
+                                contentDescription = "Unpin group",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.rotate(45f)
+                            )
+                        }
+                    }
+                    IconButton(
+                        shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                        onClick = {
+                            internalMenuExpanded = true
+                            onShowOptions()
+                        }
+                    ) {
                         SymbolIcon(
-                            symbol = OpenSplitIcons.PinFilled,
-                            contentDescription = "Unpin group",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.rotate(45f)
+                            symbol = OpenSplitIcons.More,
+                            contentDescription = "Group options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            } else null
+            }
         )
 
         if (menuExpanded) {
@@ -1083,6 +1093,7 @@ private fun GroupRow(
 }
 
 /** "You owe ₹1,250" / "You are owed ₹1,200" / "Settled" as a tonal pill. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupBalanceChip(balance: Double, currency: String) {
     val amount = CurrencyFormatter.format(kotlin.math.abs(balance), currencyCode = currency, showSymbol = true)

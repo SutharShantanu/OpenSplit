@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import kotlin.math.roundToInt
@@ -33,6 +31,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensplit.ui.components.AppLoadingIndicator
@@ -104,7 +103,7 @@ fun AnalyticsScreen(
                             ChartBarsIllustration(size = 140.dp)
                             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXL))
                             Text(
-                                text = "No Analytics Yet",
+                                text = "No analytics yet",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -131,31 +130,25 @@ fun AnalyticsScreen(
                         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
                     ) {
 
-                // Scope tabs: "All Groups" followed by one tab per group
+                // Scope pills: "All groups" followed by one pill per group
                 val scopeIds: List<String?> = listOf(null) + analyticsState.groups.map { it.id }
                 val selectedScopeIndex = scopeIds.indexOf(analyticsState.selectedGroupId).coerceAtLeast(0)
 
-                androidx.compose.material3.PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedScopeIndex,
-                    edgePadding = 0.dp,
-                    containerColor = Color.Transparent,
-                    divider = {}
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    scopeIds.forEachIndexed { index, groupId ->
+                    items(scopeIds.size) { index ->
+                        val groupId = scopeIds[index]
                         val label = if (groupId == null) {
-                            "All Groups"
+                            "All groups"
                         } else {
                             analyticsState.groups.find { it.id == groupId }?.name ?: "Group"
                         }
-                        Tab(
+                        FilterChip(
                             selected = index == selectedScopeIndex,
                             onClick = { viewModel.selectGroupScope(groupId) },
-                            text = {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (index == selectedScopeIndex) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+                            label = { Text(label, maxLines = 1) }
                         )
                     }
                 }
@@ -269,14 +262,21 @@ fun AnalyticsScreen(
                     )
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // Ambient light glow effect
+                        // Soft radial ambient light glow without bounded blur edge clipping
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(x = 30.dp, y = (-30).dp)
-                                .size(140.dp)
-                                .blur(40.dp)
-                                .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f), CircleShape)
+                                .offset(x = 40.dp, y = (-40).dp)
+                                .size(200.dp)
+                                .background(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    shape = CircleShape
+                                )
                         )
 
                         Column(
@@ -364,7 +364,7 @@ fun AnalyticsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Cash Flow",
+                                text = "Cash flow",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -466,7 +466,7 @@ fun AnalyticsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 analyticsState.categoryBreakdown.forEach { cat ->
-                                    val catColor = getCategoryColor(cat.category)
+                                    val (_, catColor) = com.opensplit.ui.components.rememberCategoryColors(cat.category)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -552,10 +552,11 @@ fun AnalyticsScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
+                                val (_, catColor) = com.opensplit.ui.components.rememberCategoryColors(cat)
                                 androidx.compose.material3.LinearWavyProgressIndicator(
                                     progress = { frac },
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = if (spent > limit) MaterialTheme.colorScheme.error else getCategoryColor(cat),
+                                    color = if (spent > limit) MaterialTheme.colorScheme.error else catColor,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                                 )
                             }
@@ -654,23 +655,25 @@ fun AnalyticsScreen(
                 if (analyticsState.topExpenses.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Top Expenses",
+                            text = "Top expenses",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(bottom = 4.dp)
                         )
 
-                        analyticsState.topExpenses.forEach { exp ->
-                            val catColor = getCategoryColor(exp.category)
+                        analyticsState.topExpenses.forEachIndexed { idx, exp ->
+                            val (catBg, catFg) = com.opensplit.ui.components.rememberCategoryColors(exp.category)
                             val catIcon = getCategoryIcon(exp.category)
 
                             ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(com.opensplit.ui.components.segmentShape(idx, analyticsState.topExpenses.size))
                                     .clickable { onNavigateToExpenseDetail(exp.groupId, exp.id) },
                                 headlineContent = {
                                     Text(
@@ -689,14 +692,14 @@ fun AnalyticsScreen(
                                 leadingContent = {
                                     Surface(
                                         shape = CircleShape,
-                                        color = catColor.copy(alpha = 0.15f),
+                                        color = catBg,
                                         modifier = Modifier.size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             SymbolIcon(
                                                 symbol = catIcon,
                                                 contentDescription = null,
-                                                tint = catColor,
+                                                tint = catFg,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -712,7 +715,6 @@ fun AnalyticsScreen(
                                     )
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -774,7 +776,7 @@ fun CashFlowBarChart(
                         .fillMaxWidth()
                         .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
                         .heightIn(min = 4.dp)
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(if (v == maxVal) c.primary else if (v > 0.0) c.primary.copy(alpha = 0.5f) else c.surfaceContainerHighest)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -803,6 +805,7 @@ internal fun compactAmount(v: Double): String {
 @Composable
 fun DonutChart(categories: List<CategorySpend>, modifier: Modifier = Modifier) {
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val description = categories.joinToString(", ") { "${it.category} ${(it.percentage * 100).toInt()}%" }
     Canvas(modifier = modifier.size(130.dp).semantics { contentDescription = "Spending by category: $description" }) {
         val strokeWidth = 20.dp.toPx()
@@ -824,7 +827,7 @@ fun DonutChart(categories: List<CategorySpend>, modifier: Modifier = Modifier) {
         var startAngle = -90f
         categories.forEach { cat ->
             val sweepAngle = (cat.percentage * 360f).coerceAtLeast(0f)
-            val color = getCategoryColor(cat.category)
+            val (_, color) = com.opensplit.ui.components.categoryColors(cat.category, isDark)
             if (sweepAngle > 0f) {
                 drawArc(
                     color = color,
@@ -881,6 +884,7 @@ private fun AnalyticsStatCard(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AiInsightsCard(
     state: InsightsState,
@@ -981,6 +985,7 @@ private fun AiInsightsCard(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PeriodPickerDialog(
     periodType: AnalyticsPeriodType,
@@ -998,7 +1003,7 @@ private fun PeriodPickerDialog(
 
     val yearsToDisplay = remember(availableYears, selectedYear) {
         val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-        val set = (availableYears + listOf(currentYear, currentYear - 1, currentYear - 2, selectedYear)).toSortedSet().reversed()
+        val set = (availableYears + listOf(currentYear, currentYear - 1, currentYear - 2, selectedYear)).distinct().sortedDescending()
         set.toList()
     }
 
@@ -1100,6 +1105,7 @@ private fun PeriodPickerDialog(
  * Month summary: your share this month next to last month, the change, and how much of the
  * category budgets this month's spending has used.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Double>) {
     val symbol = state.currency

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
  * TalkBack always reads the final value. Pair with the mono money font so digits don't jitter.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun AnimatedAmountText(
     value: Double,
     format: (Double) -> String,
@@ -41,9 +42,10 @@ fun AnimatedAmountText(
 ) {
     val reduce = com.opensplit.ui.theme.LocalReduceMotion.current
     val animated = remember { androidx.compose.animation.core.Animatable(if (reduce) value.toFloat() else 0f) }
+    val spec = androidx.compose.material3.MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     LaunchedEffect(value, reduce) {
         if (reduce) animated.snapTo(value.toFloat())
-        else animated.animateTo(value.toFloat(), androidx.compose.animation.core.tween(300, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing))
+        else animated.animateTo(value.toFloat(), spec)
     }
     // Float steps are only for the roll; the resting text is the exact value.
     val shown = if (animated.isRunning) animated.value.toDouble() else value

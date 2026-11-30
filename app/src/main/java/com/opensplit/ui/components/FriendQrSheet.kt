@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.components
 
 import android.content.ActivityNotFoundException
@@ -60,6 +58,7 @@ import com.opensplit.ui.theme.Symbol
  * failure through the snackbar, and scanned links land on [onOpenLink] (AcceptFriendScreen shows
  * the outcome).
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun InviteFriendSheet(
     link: FriendLink?,
@@ -115,6 +114,7 @@ fun InviteFriendSheet(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MyInviteTab(link: FriendLink?, linkError: String?, onRetry: () -> Unit) {
     val context = LocalContext.current
@@ -155,6 +155,7 @@ private fun MyInviteTab(link: FriendLink?, linkError: String?, onRetry: () -> Un
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ScanTab(onScanned: (String) -> Unit, pasted: String, onPasted: (String) -> Unit, onContinue: () -> Unit) {
     // Live camera preview inside the sheet; decodes as soon as a QR is in view.

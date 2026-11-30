@@ -128,10 +128,10 @@ fun HeroBalanceCard(
     modifier: Modifier = Modifier
 ) {
     val cardTitle = title ?: when {
-        isSpendTotal -> "TOTAL EXPENDITURE"
-        amount > 0.01 -> "YOU ARE OWED IN TOTAL"
-        amount < -0.01 -> "YOU OWE IN TOTAL"
-        else -> "ALL SETTLED UP"
+        isSpendTotal -> "Total expenditure"
+        amount > 0.01 -> "You are owed in total"
+        amount < -0.01 -> "You owe in total"
+        else -> "All settled up"
     }
 
     val displayAmount = if (isSpendTotal) amount else abs(amount)
@@ -152,11 +152,10 @@ fun HeroBalanceCard(
         ) {
             // Label
             Text(
-                text = cardTitle.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(
+                text = cardTitle,
+                style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
             )
 

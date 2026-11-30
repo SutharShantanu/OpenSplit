@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -81,8 +79,9 @@ enum class DashboardTab(val label: String, val icon: Symbol) {
     SETTINGS("Settings", OpenSplitIcons.Settings)
 }
 
-/** Material 3 window-size breakpoint: medium and up gets a rail instead of a bar. */
+/** Material 3 window-size breakpoints: rail from Medium (600dp), 2-pane detail from Expanded (840dp). */
 internal fun useNavigationRail(screenWidthDp: Int): Boolean = screenWidthDp >= 600
+internal fun useTwoPaneDetail(screenWidthDp: Int): Boolean = screenWidthDp >= 840
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,7 +95,9 @@ fun MainDashboard(
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
-    val wide = useNavigationRail(LocalConfiguration.current.screenWidthDp)
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val wide = useNavigationRail(screenWidthDp)
+    val wideDetail = useTwoPaneDetail(screenWidthDp)
 
     val mainViewModel: MainViewModel = viewModel(factory = ViewModelFactory(appContainer))
     val homeViewModel: HomeViewModel = viewModel(factory = ViewModelFactory(appContainer))
@@ -239,7 +240,8 @@ fun MainDashboard(
         ) { SymbolIcon(OpenSplitIcons.PersonAdd, contentDescription = "Add friend") }
     }
     val fab: (@Composable () -> Unit)? = when (selectedTab) {
-        DashboardTab.GROUPS, DashboardTab.PEOPLE, DashboardTab.INSIGHTS -> groupsFab
+        DashboardTab.GROUPS -> groupsFab
+        DashboardTab.PEOPLE -> peopleFab
         else -> null
     }
 
@@ -379,12 +381,12 @@ fun MainDashboard(
                     if (tab != DashboardTab.SETTINGS) dashboardHeader(tab, headerScroll)
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                     when (tab) {
-                        DashboardTab.GROUPS -> ListDetail(wide = wide, detailKey = detailGroupId,
+                        DashboardTab.GROUPS -> ListDetail(wide = wideDetail, detailKey = detailGroupId,
                             list = {
                                 GroupsScreen(
                                     viewModel = mainViewModel,
                                     homeViewModel = homeViewModel,
-                                    onGroupClick = { if (wide) detailGroupId = it else rootNavController.navigate("group_detail/$it") },
+                                    onGroupClick = { if (wideDetail) detailGroupId = it else rootNavController.navigate("group_detail/$it") },
                                     onAddExpense = { rootNavController.navigate("add_expense/$it") },
                                     onSettleUp = { rootNavController.navigate("settle_up/$it") },
                                     onPersonClick = { rootNavController.navigate("person_balance/$it") }
@@ -417,12 +419,12 @@ fun MainDashboard(
                             },
                             placeholder = "Pick a group to see its expenses, balances and members here."
                         )
-                        DashboardTab.PEOPLE -> ListDetail(wide = wide, detailKey = detailFriendId,
+                        DashboardTab.PEOPLE -> ListDetail(wide = wideDetail, detailKey = detailFriendId,
                             list = {
                                 FriendsScreen(
                                     viewModel = mainViewModel,
                                     onAddFriend = { mainViewModel.ensureFriendLink(); showQrSheet = true },
-                                    onFriendClick = { if (wide) detailFriendId = it else rootNavController.navigate("person_balance/$it") },
+                                    onFriendClick = { if (wideDetail) detailFriendId = it else rootNavController.navigate("person_balance/$it") },
                                     onAddExpense = { rootNavController.navigate("add_expense/$it") },
                                     onSettleUp = { rootNavController.navigate("settle_up/$it") }
                                 )

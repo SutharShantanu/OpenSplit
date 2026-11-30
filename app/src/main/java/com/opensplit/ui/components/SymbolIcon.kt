@@ -8,7 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -19,6 +21,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opensplit.R
@@ -29,7 +32,7 @@ import com.opensplit.ui.theme.Symbol
  *
  * Drop-in for `Icon(imageVector, …)`: 24dp by default, the glyph scales to whatever size the
  * caller's [modifier] imposes, and [tint] follows [LocalContentColor]. [filled] overrides the
- * symbol's own fill (e.g. the active navigation destination).
+ * symbol's own fill (e.g. the active navigation destination). Directional glyphs flip in RTL.
  */
 @Composable
 fun SymbolIcon(
@@ -40,6 +43,7 @@ fun SymbolIcon(
     filled: Boolean = symbol.filled
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val mirror = symbol.autoMirrored && LocalLayoutDirection.current == LayoutDirection.Rtl
     val family = remember(filled, isDark) { symbolFontFamily(filled, isDark) }
     val measurer = rememberTextMeasurer()
     val text = remember(symbol) { String(Character.toChars(symbol.codepoint)) }
@@ -49,6 +53,7 @@ fun SymbolIcon(
     androidx.compose.foundation.layout.Box(
         modifier
             .then(Modifier.size(24.dp))
+            .then(if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier)
             .then(semantics)
             .drawWithCache {
                 val px = minOf(size.width, size.height)
