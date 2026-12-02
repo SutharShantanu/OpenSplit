@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -208,10 +209,10 @@ private const val CHANGELOG = "changelog"
 @Composable
 private fun OpenSourceLicenses(onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val libraries by com.mikepenz.aboutlibraries.ui.compose.produceLibraries {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            context.resources.openRawResource(com.opensplit.R.raw.aboutlibraries).bufferedReader().use { it.readText() }
+            resources.openRawResource(com.opensplit.R.raw.aboutlibraries).bufferedReader().use { it.readText() }
         }
     }
     Column(Modifier.fillMaxSize()) {

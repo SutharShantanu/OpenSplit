@@ -1171,14 +1171,17 @@ private fun PendingInviteRow(
     shape: androidx.compose.ui.graphics.Shape,
     onRevoke: () -> Unit
 ) {
-    val expiryStr = remember(invite.expiresAt) {
+    val datePattern = remember {
+        android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMdyyyy")
+    }
+    val expiryStr = remember(invite.expiresAt, datePattern) {
         runCatching {
-            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(invite.expiresAt.toDate())
+            SimpleDateFormat(datePattern, Locale.getDefault()).format(invite.expiresAt.toDate())
         }.getOrDefault("7 days")
     }
-    val invitedStr = remember(invite.createdAt) {
+    val invitedStr = remember(invite.createdAt, datePattern) {
         runCatching {
-            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(invite.createdAt.toDate())
+            SimpleDateFormat(datePattern, Locale.getDefault()).format(invite.createdAt.toDate())
         }.getOrDefault("today")
     }
     Row(
@@ -1236,13 +1239,20 @@ private fun InviteLinkRow(
 ) {
     val status = link.status(nowSeconds)
     val isActive = status == com.opensplit.domain.model.InviteLinkStatus.ACTIVE
-    val created = remember(link.createdAt) {
-        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(link.createdAt.toDate())
+    val context = LocalContext.current
+    val datePattern = remember(context) {
+        android.text.format.DateFormat.getBestDateTimePattern(
+            Locale.getDefault(),
+            if (android.text.format.DateFormat.is24HourFormat(context)) "MMMdHm" else "MMMdhm"
+        )
     }
-    val expiry = remember(link.expiresAt, status) {
+    val created = remember(link.createdAt, datePattern) {
+        SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMdyyyy"), Locale.getDefault()).format(link.createdAt.toDate())
+    }
+    val expiry = remember(link.expiresAt, status, datePattern) {
         link.expiresAt?.let {
             val prefix = if (status == com.opensplit.domain.model.InviteLinkStatus.EXPIRED) "expired " else "expires "
-            prefix + SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(it.toDate())
+            prefix + SimpleDateFormat(datePattern, Locale.getDefault()).format(it.toDate())
         } ?: "never expires"
     }
     val uses = when {

@@ -26,6 +26,10 @@ object OpenSplitTokens {
     val CategorySubscriptions = Color(0xFF26A69A)
     val CategoryPets          = Color(0xFFFFB300)
 
+    // Brand primary, for the few non-composable colour helpers that can't read MaterialTheme.
+    // Matches the light-scheme primary role.
+    val BrandPrimary          = Color(0xFF4C662B)
+
     // Shape tokens — Material Expressive 3 (ME3)
     val ShapeExtraSmall = 4.dp     // 4dp: text field internal radius, micro-elements
     val ShapeSmall      = 8.dp     // 8dp: badges, small chips

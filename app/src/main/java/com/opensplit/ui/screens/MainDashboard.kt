@@ -50,7 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,7 +96,9 @@ fun MainDashboard(
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val screenWidthDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
     val wide = useNavigationRail(screenWidthDp)
     val wideDetail = useTwoPaneDetail(screenWidthDp)
 

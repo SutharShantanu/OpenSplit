@@ -72,7 +72,7 @@ fun getCategoryIcon(category: String): Symbol {
 }
 
 fun categoryColors(category: String, isDark: Boolean): Pair<Color, Color> {
-    val base = if (category == "All") Color(0xFF4C662B) else getCategoryColor(category)
+    val base = if (category == "All") OpenSplitTokens.BrandPrimary else getCategoryColor(category)
     return if (isDark) {
         val lightened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.WHITE, 0.42f)
         base.copy(alpha = 0.28f) to Color(lightened)

@@ -26,12 +26,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -224,111 +227,73 @@ fun SettleUpScreen(
                             .padding(OpenSplitTokens.SpaceLG),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Payer -> Paying Arrow -> Payee
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Payer Block (Clickable)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(androidx.compose.material3.MaterialTheme.shapes.small)
-                                    .clickable { memberPickerTarget = "from" }
-                                    .padding(8.dp)
-                            ) {
-                                UserAvatar(
-                                    name = fromUser?.displayName ?: "Payer",
-                                    photoUrl = fromUser?.photoUrl,
-                                    size = 56
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = fromUser?.displayName + if (fromUser?.uid == currentUserId) " (You)" else "",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "Payer (tap to change)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        // Payer -> Paying Arrow -> Payee. Stacks vertically when the window is
+                        // narrow or text is scaled, so names never truncate to one letter.
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.4f
+                            val swap = {
+                                val temp = fromUid
+                                fromUid = toUid
+                                toUid = temp
                             }
-
-                            // Direction Indicator Pill ("Paying" with swap on tap)
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        role = androidx.compose.ui.semantics.Role.Button,
-                                        onClickLabel = "Swap Payer and Payee"
-                                    ) {
-                                        val temp = fromUid
-                                        fromUid = toUid
-                                        toUid = temp
-                                    }
-                            ) {
+                            if (stacked) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS)
+                                ) {
+                                    PartyBlock(
+                                        name = fromUser?.displayName ?: "Payer",
+                                        photoUrl = fromUser?.photoUrl,
+                                        isYou = fromUser?.uid == currentUserId,
+                                        onClickLabel = "Change payer",
+                                        onClick = { memberPickerTarget = "from" },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    PayingPill(vertical = true, onSwap = swap)
+                                    PartyBlock(
+                                        name = toUser?.displayName ?: "Recipient",
+                                        photoUrl = toUser?.photoUrl,
+                                        isYou = toUser?.uid == currentUserId,
+                                        onClickLabel = "Change recipient",
+                                        onClick = { memberPickerTarget = "to" },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            } else {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    SymbolIcon(
-                                        symbol = OpenSplitIcons.Sync,
-                                        contentDescription = "Swap Payer and Payee",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(16.dp)
+                                    PartyBlock(
+                                        name = fromUser?.displayName ?: "Payer",
+                                        photoUrl = fromUser?.photoUrl,
+                                        isYou = fromUser?.uid == currentUserId,
+                                        onClickLabel = "Change payer",
+                                        onClick = { memberPickerTarget = "from" },
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Paying",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    SymbolIcon(
-                                        symbol = OpenSplitIcons.ArrowForward,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(16.dp)
+                                    PayingPill(vertical = false, onSwap = swap)
+                                    PartyBlock(
+                                        name = toUser?.displayName ?: "Recipient",
+                                        photoUrl = toUser?.photoUrl,
+                                        isYou = toUser?.uid == currentUserId,
+                                        onClickLabel = "Change recipient",
+                                        onClick = { memberPickerTarget = "to" },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
-
-                            // Payee Block (Clickable)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(androidx.compose.material3.MaterialTheme.shapes.small)
-                                    .clickable { memberPickerTarget = "to" }
-                                    .padding(8.dp)
-                            ) {
-                                UserAvatar(
-                                    name = toUser?.displayName ?: "Recipient",
-                                    photoUrl = toUser?.photoUrl,
-                                    size = 56
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = toUser?.displayName + if (toUser?.uid == currentUserId) " (You)" else "",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "Recipient (tap to change)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
+
+                        Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                        Text(
+                            text = "Tap a person to change who pays whom.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -876,6 +841,83 @@ private fun UserAvatar(
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PartyBlock(
+    name: String,
+    photoUrl: String?,
+    isYou: Boolean,
+    onClickLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = onClickLabel,
+                onClick = onClick
+            )
+            .padding(8.dp)
+    ) {
+        UserAvatar(name = name, photoUrl = photoUrl, size = 56)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = name + if (isYou) " (You)" else "",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PayingPill(vertical: Boolean, onSwap: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(CircleShape)
+            .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = "Swap payer and recipient"
+            ) { onSwap() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SymbolIcon(
+                symbol = OpenSplitIcons.Sync,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Paying",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            SymbolIcon(
+                symbol = OpenSplitIcons.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = if (vertical) 90f else 0f }
+            )
         }
     }
 }
