@@ -118,6 +118,8 @@ interface InviteLinkRepository {
     /** Creates a link for [group]; [expiresInSeconds] null = never, [maxUses] 0 = unlimited. */
     suspend fun create(group: Group, createdBy: String, expiresInSeconds: Long?, maxUses: Int): Result<com.opensplit.domain.model.InviteLink>
     suspend fun get(token: String): com.opensplit.domain.model.InviteLink?
+    /** True when [uid] is already a member of [groupId] (i.e. the group is readable by them). */
+    suspend fun isMember(groupId: String, uid: String): Boolean
     fun linksForGroup(groupId: String): Flow<List<com.opensplit.domain.model.InviteLink>>
     suspend fun revoke(token: String): Result<Unit>
     /** Validates the link and adds [uid] to the group. Returns the group id on success. */

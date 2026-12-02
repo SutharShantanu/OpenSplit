@@ -78,10 +78,13 @@ fun GroupInviteSheet(
     var tab by remember { mutableStateOf(0) }
     var pasted by remember { mutableStateOf("") }
 
-    // Auto-generate invite link if missing
-    LaunchedEffect(inviteLink) {
-        if (inviteLink == null && onGenerateLink != null) {
-            onGenerateLink(null, 0)
+    // Auto-generate only after the link list has loaded and is genuinely empty. Key on a stable
+    // boolean instead of the lambda itself: the lambda is re-created on every recomposition and
+    // keying on it would fire this effect repeatedly and mint duplicate links.
+    val canGenerate = onGenerateLink != null
+    LaunchedEffect(inviteLink, canGenerate) {
+        if (inviteLink == null && canGenerate) {
+            onGenerateLink?.invoke(null, 0)
         }
     }
 
@@ -221,12 +224,17 @@ private fun GroupQrTab(
 
             Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
 
-            val expiryText = remember(inviteLink.expiresAt, inviteLink.maxUses) {
+            val expiryText = remember(inviteLink.createdAt, inviteLink.expiresAt, inviteLink.maxUses, inviteLink.uses) {
+                val createdPart = "Created " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(inviteLink.createdAt.toDate())
                 val expiryPart = inviteLink.expiresAt?.let {
-                    "Valid until " + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(it.toDate())
-                } ?: "Never expires"
-                val usePart = if (inviteLink.maxUses == 1) " · Single use" else ""
-                "$expiryPart$usePart"
+                    "valid until " + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(it.toDate())
+                } ?: "never expires"
+                val usePart = when {
+                    inviteLink.maxUses == 0 -> " · ${inviteLink.uses} uses"
+                    inviteLink.maxUses == 1 -> " · single use"
+                    else -> " · ${inviteLink.uses} of ${inviteLink.maxUses} uses"
+                }
+                "$createdPart · $expiryPart$usePart"
             }
             Text(
                 text = "Let them scan this code to join $groupName, or share the link.",

@@ -87,6 +87,8 @@ import com.opensplit.domain.logic.SplitCalculator
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.ExpenseItem
 import com.opensplit.domain.model.ExpenseSplit
+import com.opensplit.domain.model.InviteLinkStatus
+import com.opensplit.domain.model.status
 import com.opensplit.domain.model.RecurrenceFrequency
 import com.opensplit.domain.model.RecurrenceRule
 import com.opensplit.domain.model.SplitType
@@ -1699,17 +1701,17 @@ fun AddExpenseScreen(
                     com.opensplit.ui.components.GroupInviteSheet(
                         groupId = group.id,
                         groupName = group.name,
-                        inviteLink = links.firstOrNull(),
+                        inviteLink = links?.firstOrNull { it.status() == InviteLinkStatus.ACTIVE },
                         onDismiss = { showInvitePersonDialog = false },
                         onSubmitEmail = { email ->
                             viewModel.addMemberByEmail(email)
                             snackbar.showMessage("Invite sent — they'll appear as pending")
                         },
-                        onGenerateLink = { expires, maxUses ->
+                        onGenerateLink = if (links != null) { { expires, maxUses ->
                             viewModel.createInviteLink(expires, maxUses) { ok ->
                                 snackbar.showMessage(if (ok) "Invite link ready" else "Couldn't create link")
                             }
-                        }
+                        } } else null
                     )
                 }
             }

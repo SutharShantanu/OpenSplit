@@ -40,6 +40,7 @@ import com.opensplit.ui.theme.financialNeutral
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitMotion
 import com.opensplit.ui.theme.OpenSplitTokens
+import com.opensplit.domain.model.status
 import com.opensplit.ui.viewmodel.GroupDetailViewModel
 import com.opensplit.ui.viewmodel.ScreenState
 import dev.chrisbanes.haze.HazeState
@@ -59,6 +60,9 @@ fun GroupDetailScreen(
     onOpenLink: ((kind: String, token: String) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Keep this flow hot for the whole screen. Starting it only when the invite sheet opens
+    // used to look like "no link" on the first frame and silently mint a duplicate link.
+    val inviteLinksState by viewModel.inviteLinks.collectAsStateWithLifecycle()
     val busy = com.opensplit.ui.components.LocalBusy.current
     var showAddMember by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
@@ -600,6 +604,15 @@ fun GroupDetailScreen(
                                         symbol = OpenSplitIcons.GroupAdd
                                     )
                                 } else {
+                                    val nowSeconds = remember(data.pendingInvites) { System.currentTimeMillis() / 1000 }
+                                    val pendingGroups = remember(data.pendingInvites, nowSeconds) {
+                                        val activePending = data.pendingInvites.filter { it.expiresAt.seconds > nowSeconds }
+                                        val expiredPending = data.pendingInvites.filter { it.expiresAt.seconds <= nowSeconds }
+                                        listOf(
+                                            Triple("Active", activePending, true),
+                                            Triple("Expired", expiredPending, false)
+                                        ).filter { it.second.isNotEmpty() }
+                                    }
                                     LazyColumn(
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(bottom = 88.dp),
@@ -670,7 +683,7 @@ fun GroupDetailScreen(
                                             item {
                                                 Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
                                                 Text(
-                                                    text = "Pending Invites (${data.pendingInvites.size})",
+                                                    text = "Pending invites (${data.pendingInvites.size})",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.secondary,
@@ -678,51 +691,43 @@ fun GroupDetailScreen(
                                                 )
                                             }
 
-                                            items(data.pendingInvites, key = { it.id }) { invite ->
-                                                val expiryStr = remember(invite.expiresAt) {
-                                                    try {
-                                                        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(invite.expiresAt.toDate())
-                                                    } catch (e: Exception) { "7 days" }
-                                                }
-                                                ListItem(
-                                                    headlineContent = { Text(invite.email, fontWeight = FontWeight.Medium) },
-                                                    supportingContent = {
-                                                        Text(
-                                                            text = "Invite expires $expiryStr",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    },
-                                                    leadingContent = {
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                                            modifier = Modifier.size(40.dp)
-                                                        ) {
-                                                            Box(contentAlignment = Alignment.Center) {
-                                                                SymbolIcon(
-                                                                    OpenSplitIcons.Invite,
-                                                                    contentDescription = "Pending",
-                                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                                    modifier = Modifier.size(20.dp)
+                                            pendingGroups.forEach { (label, groupInvites, defaultExpanded) ->
+                                                val isExpiredGroup = !defaultExpanded
+                                                item(key = "pending_group_$label") {
+                                                    CollapsibleSection(
+                                                        title = label,
+                                                        count = groupInvites.size,
+                                                        initiallyExpanded = defaultExpanded,
+                                                        icon = if (isExpiredGroup) OpenSplitIcons.History else OpenSplitIcons.Pending,
+                                                        badgeContainerColor = if (isExpiredGroup) {
+                                                            MaterialTheme.colorScheme.errorContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.secondaryContainer
+                                                        },
+                                                        badgeContentColor = if (isExpiredGroup) {
+                                                            MaterialTheme.colorScheme.onErrorContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                                        },
+                                                        modifier = Modifier.padding(top = OpenSplitTokens.SpaceXS)
+                                                    ) {
+                                                        groupInvites.forEachIndexed { index, invite ->
+                                                            key(invite.id) {
+                                                                PendingInviteRow(
+                                                                    invite = invite,
+                                                                    isExpired = isExpiredGroup,
+                                                                    shape = com.opensplit.ui.components.segmentShape(index, groupInvites.size),
+                                                                    onRevoke = {
+                                                                        viewModel.revokeInvite(invite.id)
+                                                                        snackbar.showUndo("Invite revoked for ${invite.email}") {
+                                                                            viewModel.addMemberByEmail(invite.email)
+                                                                        }
+                                                                    }
                                                                 )
                                                             }
                                                         }
-                                                    },
-                                                    trailingContent = {
-                                                        TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), 
-                                                            onClick = {
-                                                                viewModel.revokeInvite(invite.id)
-                                                                snackbar.showUndo("Invite revoked for ${invite.email}") {
-                                                                    viewModel.addMemberByEmail(invite.email)
-                                                                }
-                                                            }
-                                                        ) {
-                                                            Text("Revoke", color = MaterialTheme.colorScheme.error)
-                                                        }
                                                     }
-                                                )
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                }
                                             }
                                         }
                                     }
@@ -767,26 +772,29 @@ fun GroupDetailScreen(
     }
 
     if (showAddMember) {
-        val links by viewModel.inviteLinks.collectAsStateWithLifecycle()
         val success = uiState as? ScreenState.Success
         val gName = success?.data?.group?.name ?: groupName
         val gId = success?.data?.group?.id ?: viewModel.groupId
+        val links = inviteLinksState
         GroupInviteSheet(
             groupId = gId,
             groupName = gName,
-            inviteLink = links.firstOrNull(),
+            // Never show an expired or used-up QR/link; let the sheet mint a fresh one instead.
+            inviteLink = links?.firstOrNull { it.status() == com.opensplit.domain.model.InviteLinkStatus.ACTIVE },
             onDismiss = { showAddMember = false },
             onSubmitEmail = { email ->
                 viewModel.addMemberByEmail(email)
                 snackbar.showMessage("Member / Invite added")
             },
-            onGenerateLink = { expires, maxUses ->
+            // Wait for the link list before generating, otherwise the initial empty frame creates
+            // a second link even when an active one already exists.
+            onGenerateLink = if (links != null) { { expires, maxUses ->
                 busy.show("Creating invite link…")
                 viewModel.createInviteLink(expires, maxUses) { ok ->
                     busy.hide()
                     snackbar.showMessage(if (ok) "Invite link ready" else "Couldn't create link")
                 }
-            },
+            } } else null,
             onOpenLink = onOpenLink
         )
     }
@@ -797,6 +805,7 @@ fun GroupDetailScreen(
             val group = success.data.group
             val members = success.data.members
             val currentUid = viewModel.currentUserId
+            val inviteLinks = inviteLinksState.orEmpty()
             var renameText by remember(group.name) { mutableStateOf(group.name) }
             val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "AUD", "CAD")
 
@@ -926,31 +935,102 @@ fun GroupDetailScreen(
 
                     // Members (remove; can't remove the creator)
                     section("Members")
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { members.forEachIndexed { i, m ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { members.forEachIndexed { i, m ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(com.opensplit.ui.components.segmentShape(i, members.size))
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .heightIn(min = 40.dp)
+                                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(m.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             if (m.uid != group.createdBy) {
-                                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                    viewModel.removeMember(m.uid)
-                                    snackbar.showUndo("Removed ${m.displayName}") {
-                                        viewModel.restoreMember(m.uid)
+                                IconButton(
+                                    shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                    onClick = {
+                                        viewModel.removeMember(m.uid)
+                                        snackbar.showUndo("Removed ${m.displayName}") {
+                                            viewModel.restoreMember(m.uid)
+                                        }
                                     }
-                                }) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                ) {
+                                    SymbolIcon(
+                                        OpenSplitIcons.PersonRemove,
+                                        contentDescription = "Remove ${m.displayName}",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             } else {
-                                Text("Owner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "Owner",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
                             }
                         }
                     } }
+
+                    // Shareable invite links: created/expiry dates, use count, effective status.
+                    section("Invite links")
+                    if (inviteLinks.isEmpty()) {
+                        Text(
+                            "No active invite links. Create one from Add member.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        val nowSeconds = remember(inviteLinks) { System.currentTimeMillis() / 1000 }
+                        val activeLinks = remember(inviteLinks, nowSeconds) {
+                            inviteLinks.filter { it.status(nowSeconds) == com.opensplit.domain.model.InviteLinkStatus.ACTIVE }
+                        }
+                        val expiredLinks = remember(inviteLinks, nowSeconds) {
+                            inviteLinks.filter { it.status(nowSeconds) != com.opensplit.domain.model.InviteLinkStatus.ACTIVE }
+                        }
+                        val linkGroups = listOf(
+                            Triple("Active", activeLinks, true),
+                            Triple("Expired", expiredLinks, false)
+                        ).filter { it.second.isNotEmpty() }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
+                            linkGroups.forEach { (label, groupLinks, defaultExpanded) ->
+                                val isExpiredGroup = !defaultExpanded
+                                CollapsibleSection(
+                                    title = label,
+                                    count = groupLinks.size,
+                                    initiallyExpanded = defaultExpanded,
+                                    icon = if (isExpiredGroup) OpenSplitIcons.History else OpenSplitIcons.Link,
+                                    badgeContainerColor = if (isExpiredGroup) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                    badgeContentColor = if (isExpiredGroup) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    }
+                                ) {
+                                    groupLinks.forEachIndexed { i, link ->
+                                        key(link.token) {
+                                            InviteLinkRow(
+                                                link = link,
+                                                nowSeconds = nowSeconds,
+                                                canRevoke = link.createdBy == currentUid,
+                                                shape = com.opensplit.ui.components.segmentShape(i, groupLinks.size),
+                                                onRevoke = {
+                                                    viewModel.revokeInviteLink(link.token)
+                                                    snackbar.showMessage("Invite link revoked")
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
@@ -1078,6 +1158,155 @@ private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Dou
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (getsBack) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color))
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PendingInviteRow(
+    invite: com.opensplit.domain.model.PendingInvite,
+    isExpired: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRevoke: () -> Unit
+) {
+    val expiryStr = remember(invite.expiresAt) {
+        runCatching {
+            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(invite.expiresAt.toDate())
+        }.getOrDefault("7 days")
+    }
+    val invitedStr = remember(invite.createdAt) {
+        runCatching {
+            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(invite.createdAt.toDate())
+        }.getOrDefault("today")
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (isExpired) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                SymbolIcon(
+                    if (isExpired) OpenSplitIcons.History else OpenSplitIcons.Invite,
+                    contentDescription = null,
+                    tint = if (isExpired) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(invite.email, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text(
+                text = "Invited $invitedStr · ${if (isExpired) "expired" else "expires"} $expiryStr",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(
+            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+            onClick = onRevoke
+        ) {
+            SymbolIcon(
+                OpenSplitIcons.DeleteOutline,
+                contentDescription = if (isExpired) "Remove expired invite for ${invite.email}" else "Revoke invite for ${invite.email}",
+                tint = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InviteLinkRow(
+    link: com.opensplit.domain.model.InviteLink,
+    nowSeconds: Long,
+    canRevoke: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRevoke: () -> Unit
+) {
+    val status = link.status(nowSeconds)
+    val isActive = status == com.opensplit.domain.model.InviteLinkStatus.ACTIVE
+    val created = remember(link.createdAt) {
+        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(link.createdAt.toDate())
+    }
+    val expiry = remember(link.expiresAt, status) {
+        link.expiresAt?.let {
+            val prefix = if (status == com.opensplit.domain.model.InviteLinkStatus.EXPIRED) "expired " else "expires "
+            prefix + SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(it.toDate())
+        } ?: "never expires"
+    }
+    val uses = when {
+        link.maxUses == 0 -> "${link.uses} use${if (link.uses == 1) "" else "s"} · unlimited"
+        link.maxUses == 1 -> "${link.uses} of 1 use"
+        else -> "${link.uses} of ${link.maxUses} uses"
+    }
+    val statusLabel = when (status) {
+        com.opensplit.domain.model.InviteLinkStatus.ACTIVE -> "Active"
+        com.opensplit.domain.model.InviteLinkStatus.EXPIRED -> "Expired"
+        com.opensplit.domain.model.InviteLinkStatus.USED_UP -> "Used up"
+        com.opensplit.domain.model.InviteLinkStatus.REVOKED -> "Revoked"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Invite link · ${link.token.take(4)}…${link.token.takeLast(4)}",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Surface(
+                    shape = OpenSplitTokens.PillShape,
+                    color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Text(
+                        statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                "Created $created · $expiry",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                uses,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (canRevoke) {
+            IconButton(
+                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                onClick = onRevoke
+            ) {
+                SymbolIcon(
+                    OpenSplitIcons.DeleteOutline,
+                    contentDescription = if (isActive) "Revoke invite link" else "Remove invite link",
+                    tint = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

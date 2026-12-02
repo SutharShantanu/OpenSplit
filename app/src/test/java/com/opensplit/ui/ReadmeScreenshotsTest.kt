@@ -733,6 +733,7 @@ private fun createSampleContainer(context: Context): AppContainer {
         override suspend fun create(group: Group, createdBy: String, expiresInSeconds: Long?, maxUses: Int) =
             Result.success(InviteLink(token = "joinToken123", groupId = group.id, groupName = group.name, createdBy = createdBy))
         override suspend fun get(token: String): InviteLink? = null
+        override suspend fun isMember(groupId: String, uid: String) = false
         override fun linksForGroup(groupId: String) = flowOf(emptyList<InviteLink>())
         override suspend fun revoke(token: String) = Result.success(Unit)
         override suspend fun join(token: String, uid: String) = Result.success("g_goa")

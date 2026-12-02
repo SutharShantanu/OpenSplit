@@ -55,6 +55,16 @@ enum class JoinError(val message: String) {
     ALREADY_MEMBER("You're already in this group.")
 }
 
+/** Effective state of a link for display; joins are blocked for everything except [ACTIVE]. */
+enum class InviteLinkStatus { ACTIVE, EXPIRED, USED_UP, REVOKED }
+
+fun InviteLink.status(nowSeconds: Long = System.currentTimeMillis() / 1000): InviteLinkStatus = when {
+    revoked -> InviteLinkStatus.REVOKED
+    expiresAt != null && expiresAt.seconds <= nowSeconds -> InviteLinkStatus.EXPIRED
+    maxUses > 0 && uses >= maxUses -> InviteLinkStatus.USED_UP
+    else -> InviteLinkStatus.ACTIVE
+}
+
 /** Pure validity check shared by the join screen and the repository. */
 fun InviteLink.validate(nowSeconds: Long, joinerUid: String, memberIds: List<String>): JoinError? = when {
     revoked -> JoinError.NOT_FOUND

@@ -51,9 +51,10 @@ class GroupDetailViewModel(
 ) : ViewModel() {
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val inviteLinks: StateFlow<List<com.opensplit.domain.model.InviteLink>> =
+    /** Null until the first snapshot arrives; an empty list means "loaded, none exist". */
+    val inviteLinks: StateFlow<List<com.opensplit.domain.model.InviteLink>?> =
         (inviteLinkRepository?.linksForGroup(groupId) ?: flowOf(emptyList()))
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun createInviteLink(expiresInSeconds: Long?, maxUses: Int, onResult: (Boolean) -> Unit = {}) {
         val g = currentGroup() ?: return
@@ -129,9 +130,22 @@ class GroupDetailViewModel(
         val currentUser = authRepository?.currentUser
         val currentUid = authRepository?.currentUserId
         return userIds.map { uid ->
-            (if (currentUid != null && currentUid == uid) User(uid = uid, displayName = currentUser?.displayName ?: "You", email = currentUser?.email ?: "", photoUrl = currentUser?.photoUrl?.toString()) else null)
-                ?: userRepository.getUser(uid)
-                ?: User(uid = uid, displayName = "Member", email = "")
+            // Prefer the stored profile: auth displayName can be blank/stale (e.g. test accounts),
+            // which used to render the owner's row in settings with no name at all.
+            val stored = userRepository.getUser(uid)
+            val user = stored ?: if (currentUid != null && currentUid == uid) {
+                User(
+                    uid = uid,
+                    displayName = currentUser?.displayName ?: "",
+                    email = currentUser?.email ?: "",
+                    photoUrl = currentUser?.photoUrl?.toString()
+                )
+            } else {
+                User(uid = uid, displayName = "Member", email = "")
+            }
+            if (user.displayName.isBlank()) {
+                user.copy(displayName = user.email.ifBlank { "Member" })
+            } else user
         }
     }
 
@@ -267,30 +281,22 @@ class GroupDetailViewModel(
             if (currentState !is ScreenState.Success) return@launch
 
             val users = userRepository.searchUsersByEmail(trimmedEmail).first()
-            var user = users.firstOrNull { it.email.equals(trimmedEmail, ignoreCase = true) }
+            val user = users.firstOrNull { it.email.equals(trimmedEmail, ignoreCase = true) }
             val actorUid = authRepository?.getCurrentUserId() ?: ""
             val currentGroup = currentState.data.group
 
             if (user == null) {
-                val newUid = "user_" + java.util.UUID.randomUUID().toString().take(8)
-                val displayName = trimmedEmail.substringBefore("@")
-                    .replace(".", " ")
-                    .split(" ")
-                    .joinToString(" ") { word -> word.replaceFirstChar { c -> c.uppercase() } }
-                val newUser = User(uid = newUid, displayName = displayName, email = trimmedEmail)
-                userRepository.saveUser(newUser)
-                user = newUser
-
+                // Not a registered user yet: keep this as a pending invite only. Adding a
+                // placeholder uid to memberIds would create a ghost member who can never sign in,
+                // and revoking the invite would leave them behind.
                 val alreadyInvited = currentState.data.pendingInvites
                     .any { it.email.equals(trimmedEmail, ignoreCase = true) }
                 if (!alreadyInvited) {
-                    val newInvite = PendingInvite(
-                        groupId = groupId,
-                        email = trimmedEmail,
-                        invitedBy = actorUid
+                    pendingInviteRepository.addInvite(
+                        PendingInvite(groupId = groupId, email = trimmedEmail, invitedBy = actorUid)
                     )
-                    pendingInviteRepository.addInvite(newInvite)
                 }
+                return@launch
             }
 
             if (!currentGroup.memberIds.contains(user.uid)) {

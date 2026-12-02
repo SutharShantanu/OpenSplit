@@ -64,7 +64,18 @@ fun JoinGroupScreen(
     LaunchedEffect(token) {
         val found = appContainer.inviteLinkRepository.get(token)
         link = found
-        error = found?.validate(System.currentTimeMillis() / 1000, uid, emptyList()) ?: JoinError.NOT_FOUND
+        // Group docs are only readable by members, so this tells us whether the invite should
+        // show "Open group" instead of letting an existing member re-join.
+        val alreadyMember = found != null && uid.isNotBlank() &&
+            appContainer.inviteLinkRepository.isMember(found.groupId, uid)
+        // validate() returns null for a valid link; only fall back to NOT_FOUND when the document
+        // is missing. (`found?.validate(...) ?: NOT_FOUND` rejected every valid invite.)
+        error = if (found == null) JoinError.NOT_FOUND
+        else found.validate(
+            System.currentTimeMillis() / 1000,
+            uid,
+            if (alreadyMember) listOf(uid) else emptyList()
+        )
         loading = false
     }
 
