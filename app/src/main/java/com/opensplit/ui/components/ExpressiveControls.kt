@@ -110,6 +110,12 @@ fun ChoiceToggleRow(options: List<String>, selectedIndex: Int, onSelect: (Int) -
             androidx.compose.material3.OutlinedToggleButton(
                 checked = i == selectedIndex,
                 onCheckedChange = { onSelect(i) },
+                colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier.semantics { role = Role.RadioButton; selected = i == selectedIndex }
             ) { Text(label) }
         }

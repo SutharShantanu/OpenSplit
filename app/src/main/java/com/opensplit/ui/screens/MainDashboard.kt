@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -96,9 +97,11 @@ fun MainDashboard(
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
-    val screenWidthDp = with(LocalDensity.current) {
+    val density = LocalDensity.current
+    val screenWidthDp = with(density) {
         LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
     }
+    val fontScale = density.fontScale
     val wide = useNavigationRail(screenWidthDp)
     val wideDetail = useTwoPaneDetail(screenWidthDp)
 
@@ -237,7 +240,7 @@ fun MainDashboard(
         FloatingActionButton(
             onClick = { mainViewModel.ensureFriendLink(); showQrSheet = true },
             shape = androidx.compose.foundation.shape.CircleShape,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(if (screenWidthDp < 360) 56.dp else 72.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) { SymbolIcon(OpenSplitIcons.PersonAdd, contentDescription = "Add friend") }
@@ -257,11 +260,24 @@ fun MainDashboard(
     // Title and actions share one row (a two-row bar left a blank strip beside the buttons); the
     // pinned scroll behavior tints the bar once the tab's list scrolls under it.
     val dashboardHeader: @Composable (DashboardTab, androidx.compose.material3.TopAppBarScrollBehavior) -> Unit = { tab, scroll ->
+        val titleStyle = when {
+            screenWidthDp < 360 && fontScale >= 1.4f -> MaterialTheme.typography.titleLarge
+            screenWidthDp < 360 || fontScale >= 1.4f -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.headlineLarge
+        }
         TopAppBar(
             expandedHeight = 88.dp,
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             scrollBehavior = scroll,
-            title = { Text(tab.label, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary) },
+            title = {
+                Text(
+                    text = tab.label,
+                    style = titleStyle,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 scrolledContainerColor = MaterialTheme.colorScheme.background

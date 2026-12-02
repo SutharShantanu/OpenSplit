@@ -23,7 +23,13 @@ fun AppSearchBar(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholderText) },
+        placeholder = {
+            Text(
+                text = placeholderText,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        },
         leadingIcon = {
             SymbolIcon(OpenSplitIcons.Search, contentDescription = "Search")
         },

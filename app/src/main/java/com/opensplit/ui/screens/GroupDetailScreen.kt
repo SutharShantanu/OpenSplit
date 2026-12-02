@@ -207,15 +207,16 @@ fun GroupDetailScreen(
                                         shape = MaterialTheme.shapes.large,
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(OpenSplitTokens.SpaceLG),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            // Weighted so the button keeps its width and the text wraps at large font sizes.
-                                            Column(modifier = Modifier.weight(1f)) {
+                                        val settle: (String?) -> Unit = { method ->
+                                            if (data.members.size > 1) {
+                                                val s = data.simplifiedSettlements.firstOrNull()
+                                                onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, method)
+                                            } else {
+                                                snackbar.showMessage("Add another member to this group before settling up")
+                                            }
+                                        }
+                                        val totalSummary: @Composable (Modifier) -> Unit = { colMod ->
+                                            Column(modifier = colMod) {
                                                 Text(
                                                     text = "Group total spending",
                                                     style = MaterialTheme.typography.titleMedium,
@@ -230,15 +231,9 @@ fun GroupDetailScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                        }
+                                        val settleButton: @Composable () -> Unit = {
                                             // M3 Expressive split button: settle, or pick how you'll pay from the menu.
-                                            val settle: (String?) -> Unit = { method ->
-                                                if (data.members.size > 1) {
-                                                    val s = data.simplifiedSettlements.firstOrNull()
-                                                    onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, method)
-                                                } else {
-                                                    snackbar.showMessage("Add another member to this group before settling up")
-                                                }
-                                            }
                                             com.opensplit.ui.components.ExpressiveSplitButton(
                                                 leadingText = "Settle up",
                                                 leadingIcon = OpenSplitIcons.Settle,
@@ -251,6 +246,32 @@ fun GroupDetailScreen(
                                                 onOptionSelected = { settle(it) },
                                                 trailingDescription = "Choose how to pay"
                                             )
+                                        }
+                                        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                                        BoxWithConstraints(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(OpenSplitTokens.SpaceLG)
+                                        ) {
+                                            if (maxWidth < 295.dp || fontScale >= 1.5f) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
+                                                ) {
+                                                    totalSummary(Modifier.fillMaxWidth())
+                                                    settleButton()
+                                                }
+                                            } else {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    // Weighted so the button keeps its width cleanly on standard+ widths.
+                                                    totalSummary(Modifier.weight(1f))
+                                                    settleButton()
+                                                }
+                                            }
                                         }
                                     }
 
@@ -1032,25 +1053,26 @@ fun GroupDetailScreen(
                         }
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FilledTonalButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
-                            onClick = {
-                                val myBalance = currentUid?.let { viewModel.balanceOf(it) } ?: 0.0
-                                if (kotlin.math.abs(myBalance) > 0.01) {
-                                    snackbar.showMessage("Settle up first: you still have a balance in this group.")
-                                } else {
-                                    viewModel.leaveGroup { showSettings = false; onNavigateBack() }
-                                    snackbar.showMessage("Left ${group.name}. Your past expenses stay in the history.")
-                                }
-                            },
-                            modifier = Modifier.weight(1f).heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
-                        ) { Text("Leave group", style = MaterialTheme.typography.titleSmall) }
-
-                        if (currentUid == group.createdBy) {
-                            Button(shapes = com.opensplit.ui.theme.appButtonShapes(), 
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackActions = maxWidth < 250.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+                        val leaveAction: @Composable (Modifier) -> Unit = { btnModifier ->
+                            FilledTonalButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = {
+                                    val myBalance = currentUid?.let { viewModel.balanceOf(it) } ?: 0.0
+                                    if (kotlin.math.abs(myBalance) > 0.01) {
+                                        snackbar.showMessage("Settle up first: you still have a balance in this group.")
+                                    } else {
+                                        viewModel.leaveGroup { showSettings = false; onNavigateBack() }
+                                        snackbar.showMessage("Left ${group.name}. Your past expenses stay in the history.")
+                                    }
+                                },
+                                modifier = btnModifier.heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
+                            ) { Text("Leave group", style = MaterialTheme.typography.titleSmall) }
+                        }
+                        val deleteAction: @Composable (Modifier) -> Unit = { btnModifier ->
+                            Button(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
                                 onClick = {
                                     showSettings = false
                                     confirmDelete = true
@@ -1059,8 +1081,27 @@ fun GroupDetailScreen(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 ),
-                                modifier = Modifier.weight(1f).heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
+                                modifier = btnModifier.heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
                             ) { Text("Delete group", style = MaterialTheme.typography.titleSmall) }
+                        }
+                        if (stackActions && currentUid == group.createdBy) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                leaveAction(Modifier.fillMaxWidth())
+                                deleteAction(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                            ) {
+                                leaveAction(Modifier.weight(1f).fillMaxHeight())
+                                if (currentUid == group.createdBy) {
+                                    deleteAction(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXXL))

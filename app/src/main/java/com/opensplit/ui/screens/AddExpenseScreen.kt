@@ -162,7 +162,16 @@ fun AddExpenseScreen(
                     aiService.suggestCategory(description)?.let { category = it; categoryFromAi = true; aiSource = aiService.lastSourceLabel() }
                 }
             }
-            var paidBy by remember { mutableStateOf(editingExpense?.paidBy ?: members.firstOrNull()?.uid ?: "") }
+            val currentUid = viewModel.currentUserId
+            val defaultPayerUid = remember(members, currentUid) {
+                defaultPayerUidFor(members, currentUid)
+            }
+            var paidBy by remember { mutableStateOf(editingExpense?.paidBy ?: defaultPayerUid) }
+            LaunchedEffect(defaultPayerUid) {
+                if (!isEditing && paidBy.isBlank() && defaultPayerUid.isNotBlank()) {
+                    paidBy = defaultPayerUid
+                }
+            }
             var isSaving by remember { mutableStateOf(false) }
             var saveError by remember { mutableStateOf<String?>(null) }
 
@@ -302,10 +311,7 @@ fun AddExpenseScreen(
                                 selectedSplitIndex = 4
                             }
                             receipt.paidByName?.let { n ->
-                                members.firstOrNull {
-                                    val mName = it.displayName.ifBlank { it.email }
-                                    mName.contains(n, ignoreCase = true) || n.contains(mName, ignoreCase = true)
-                                }?.let { paidBy = it.uid }
+                                resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it }
                             }
                             selectedEntryTab = 1
                             scanStatus = if (receipt.lowConfidence) "Low confidence: photo was hard to read. Review items."
@@ -883,7 +889,7 @@ fun AddExpenseScreen(
                                     description = parsed.description
                                     parsed.amount?.let { amountText = it.toString().removeSuffix(".0") }
                                     parsed.category?.let { category = it; categoryTouched = true; categoryFromAi = parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI }
-                                    parsed.paidByName?.let { n -> members.firstOrNull { it.displayName.ifBlank { it.email } == n }?.let { paidBy = it.uid } }
+                                    parsed.paidByName?.let { n -> resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it } }
                                     if (parsed.participantNames.isNotEmpty()) {
                                         val uids = members.filter { it.displayName.ifBlank { it.email } in parsed.participantNames }.map { it.uid }
                                         if (uids.isNotEmpty()) { selectedParticipants.clear(); selectedParticipants.addAll((uids + paidBy).distinct()) }
@@ -1608,7 +1614,7 @@ fun AddExpenseScreen(
                             busy.show(if (isEditing) "Updating expense…" else "Saving expense…")
                             val (sType, splitsList) = evaluated
                             val effectivePaidBy = if (multiplePayers) (payerMap?.keys?.firstOrNull() ?: paidBy) else paidBy
-                            val builtExpense = (editingExpense ?: Expense(groupId = group.id, createdBy = paidBy)).copy(
+                            val builtExpense = (editingExpense ?: Expense(groupId = group.id, createdBy = currentUid.ifBlank { effectivePaidBy })).copy(
                                 groupId = group.id,
                                 description = description.trim(),
                                 amount = totalAmount,
@@ -1931,4 +1937,31 @@ private fun VoiceVisualizerIconButton(
             )
         }
     }
+}
+
+/** Picks the signed-in user adding the expense when present in [members], falling back to the first member. */
+internal fun defaultPayerUidFor(
+    members: List<com.opensplit.domain.model.User>,
+    currentUid: String
+): String = currentUid.takeIf { uid -> uid.isNotBlank() && members.any { it.uid == uid } }
+    ?: members.firstOrNull()?.uid
+    ?: ""
+
+/** Resolves an AI/receipt payer name (including "I"/"me") to a member uid, or null if unmatched. */
+internal fun resolvePayerUid(
+    payerName: String,
+    members: List<com.opensplit.domain.model.User>,
+    defaultPayerUid: String
+): String? {
+    val trimmed = payerName.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.equals("me", ignoreCase = true) || trimmed.equals("i", ignoreCase = true)) {
+        return defaultPayerUid.takeIf { it.isNotBlank() }
+    }
+    return members.firstOrNull {
+        val mName = it.displayName.ifBlank { it.email }
+        mName.equals(trimmed, ignoreCase = true) ||
+            mName.contains(trimmed, ignoreCase = true) ||
+            trimmed.contains(mName, ignoreCase = true)
+    }?.uid
 }

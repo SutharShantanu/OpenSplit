@@ -72,254 +72,273 @@ fun FriendsScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        val openInvites = remember(friendInvites) {
+            friendInvites.filter { it.status != "accepted" && it.status != "declined" }
+        }
+        val nowSeconds = remember(openInvites) { System.currentTimeMillis() / 1000 }
+        val activeInvites = remember(openInvites, nowSeconds) {
+            openInvites.filter { it.expiresAt.seconds > nowSeconds }
+        }
+        val expiredInvites = remember(openInvites, nowSeconds) {
+            openInvites.filter { it.expiresAt.seconds <= nowSeconds }
+        }
+        val activeCount = activeInvites.size + if (myLink != null) 1 else 0
+
+        val friendsListState = rememberLazyListState()
+        Box(
             modifier = Modifier
                 .responsiveContentWidth(maxWidth = 860.dp)
                 .fillMaxHeight()
-                .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
         ) {
-        // Friend requests addressed to me
-        if (incomingInvites.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-            Text(
-                text = "Friend requests (${incomingInvites.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
-            ) {
-                Column {
-                    incomingInvites.forEachIndexed { index, invite ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                            headlineContent = { Text(invite.inviterName.ifBlank { "Someone" }, fontWeight = FontWeight.SemiBold) },
-                            supportingContent = { Text("wants to split expenses with you", style = MaterialTheme.typography.bodySmall) },
-                            trailingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                        viewModel.respondToFriendInvite(invite, accept = false) { snackbar.showMessage("Request ignored") }
-                                    }) { Text("Ignore") }
-                                    Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                        viewModel.respondToFriendInvite(invite, accept = true) { ok ->
-                                            snackbar.showMessage(if (ok) "You're now friends with ${invite.inviterName.ifBlank { "them" }}" else "Couldn't accept")
+            StateLayout(state = friendsState) { balances ->
+                val processedBalances = remember(balances, searchQuery, selectedFilter) {
+                    balances.filter { fb ->
+                        val matchesSearch = fb.user.displayName.contains(searchQuery, ignoreCase = true) ||
+                                fb.user.email.contains(searchQuery, ignoreCase = true)
+                        val matchesFilter = when (selectedFilter) {
+                            FriendFilterOption.ALL -> true
+                            FriendFilterOption.OWED_TO_YOU -> fb.owesYou
+                            FriendFilterOption.YOU_OWE -> fb.youOwe
+                            FriendFilterOption.SETTLED -> !fb.owesYou && !fb.youOwe
+                        }
+                        matchesSearch && matchesFilter
+                    }.sortedByDescending { it.maxMagnitude }
+                }
+                val headerItemCount =
+                    (if (incomingInvites.isNotEmpty()) 1 else 0) +
+                    (if (myLink != null || openInvites.isNotEmpty()) 1 else 0) +
+                    (if (balances.isNotEmpty()) 4 else 0)
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = friendsListState,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            start = OpenSplitTokens.SpaceLG,
+                            end = OpenSplitTokens.SpaceLG,
+                            top = OpenSplitTokens.SpaceMD,
+                            bottom = com.opensplit.ui.components.FloatingNavBarClearance
+                        ),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Friend requests addressed to me
+                        if (incomingInvites.isNotEmpty()) {
+                            item(key = "incoming_invites") {
+                                Column(modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)) {
+                                    Text(
+                                        text = "Friend requests (${incomingInvites.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                                    ) {
+                                        Column {
+                                            incomingInvites.forEachIndexed { index, invite ->
+                                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                ListItem(
+                                                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                                                    headlineContent = { Text(invite.inviterName.ifBlank { "Someone" }, fontWeight = FontWeight.SemiBold) },
+                                                    supportingContent = { Text("wants to split expenses with you", style = MaterialTheme.typography.bodySmall) },
+                                                    trailingContent = {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
+                                                                viewModel.respondToFriendInvite(invite, accept = false) { snackbar.showMessage("Request ignored") }
+                                                            }) { Text("Ignore") }
+                                                            Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
+                                                                viewModel.respondToFriendInvite(invite, accept = true) { ok ->
+                                                                    snackbar.showMessage(if (ok) "You're now friends with ${invite.inviterName.ifBlank { "them" }}" else "Couldn't accept")
+                                                                }
+                                                            }) { Text("Accept") }
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
-                                    }) { Text("Accept") }
+                                    }
                                 }
                             }
-                        )
-                    }
-                }
-            }
-        }
+                        }
 
-        // Invites you've sent: active (link + pending email invites) and expired grouped in collapsible sections.
-        val openInvites = friendInvites.filter { it.status != "accepted" && it.status != "declined" }
-        if (myLink != null || openInvites.isNotEmpty()) {
-            val nowSeconds = remember(openInvites) { System.currentTimeMillis() / 1000 }
-            val activeInvites = remember(openInvites, nowSeconds) {
-                openInvites.filter { it.expiresAt.seconds > nowSeconds }
-            }
-            val expiredInvites = remember(openInvites, nowSeconds) {
-                openInvites.filter { it.expiresAt.seconds <= nowSeconds }
-            }
-            val activeCount = activeInvites.size + if (myLink != null) 1 else 0
+                        // Invites you've sent: active (link + pending email invites) and expired grouped in collapsible sections.
+                        if (myLink != null || openInvites.isNotEmpty()) {
+                            item(key = "sent_invites") {
+                                Column(modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)) {
+                                    Text(
+                                        text = "Invites",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                                    Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
+                                        if (activeCount > 0) {
+                                            CollapsibleSection(
+                                                title = "Active",
+                                                count = activeCount,
+                                                initiallyExpanded = true,
+                                                icon = OpenSplitIcons.Pending,
+                                                badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ) {
+                                                var rowIndex = 0
+                                                myLink?.let { link ->
+                                                    val shape = segmentShape(rowIndex++, activeCount)
+                                                    ListItem(
+                                                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(shape)
+                                                            .clickable(onClick = onAddFriend),
+                                                        leadingContent = { SymbolIcon(OpenSplitIcons.QrCode, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                                                        headlineContent = { Text("Your invite link", fontWeight = FontWeight.Medium) },
+                                                        supportingContent = { Text(expiryLabel(link.expiresAt) + " · friends who join appear above", style = MaterialTheme.typography.bodySmall) },
+                                                        trailingContent = {
+                                                            IconButton(
+                                                                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                                                onClick = onAddFriend
+                                                            ) {
+                                                                SymbolIcon(
+                                                                    OpenSplitIcons.Share,
+                                                                    contentDescription = "Share invite link",
+                                                                    tint = MaterialTheme.colorScheme.primary
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                                activeInvites.forEach { invite ->
+                                                    val shape = segmentShape(rowIndex++, activeCount)
+                                                    InviteRow(
+                                                        invite = invite,
+                                                        expired = false,
+                                                        shape = shape,
+                                                        onRevoke = {
+                                                            viewModel.revokeFriendInvite(invite.id)
+                                                            snackbar.showMessage("Invite to ${invite.email} revoked")
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (expiredInvites.isNotEmpty()) {
+                                            CollapsibleSection(
+                                                title = "Expired",
+                                                count = expiredInvites.size,
+                                                initiallyExpanded = false,
+                                                icon = OpenSplitIcons.History,
+                                                badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                                badgeContentColor = MaterialTheme.colorScheme.onErrorContainer
+                                            ) {
+                                                expiredInvites.forEachIndexed { index, invite ->
+                                                    InviteRow(
+                                                        invite = invite,
+                                                        expired = true,
+                                                        shape = segmentShape(index, expiredInvites.size),
+                                                        onRevoke = {
+                                                            viewModel.revokeFriendInvite(invite.id)
+                                                            snackbar.showMessage("Expired invite removed")
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
-            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-            Text(
-                text = "Invites",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-            Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
-                if (activeCount > 0) {
-                    CollapsibleSection(
-                        title = "Active",
-                        count = activeCount,
-                        initiallyExpanded = true,
-                        icon = OpenSplitIcons.Pending,
-                        badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ) {
-                        var rowIndex = 0
-                        myLink?.let { link ->
-                            val shape = segmentShape(rowIndex++, activeCount)
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(shape)
-                                    .clickable(onClick = onAddFriend),
-                                leadingContent = { SymbolIcon(OpenSplitIcons.QrCode, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                headlineContent = { Text("Your invite link", fontWeight = FontWeight.Medium) },
-                                supportingContent = { Text(expiryLabel(link.expiresAt) + " · friends who join appear above", style = MaterialTheme.typography.bodySmall) },
-                                trailingContent = {
-                                    IconButton(
-                                        shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                                        onClick = onAddFriend
+                        if (balances.isEmpty()) {
+                            item(key = "empty_friends") {
+                                ExpressiveEmptyState(
+                                    title = "No friends yet",
+                                    subtitle = "Add friends to split one-on-one expenses without creating a group.",
+                                    symbol = OpenSplitIcons.PersonAdd,
+                                    actionLabel = "Add a friend",
+                                    onActionClick = onAddFriend
+                                )
+                            }
+                        } else {
+                            item(key = "search_friends") {
+                                AppSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    placeholderText = "Search friends...",
+                                    modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
+                                )
+                            }
+
+                            item(key = "total_balance_card") {
+                                val netTotal = remember(balances) {
+                                    balances.sumOf { fb ->
+                                        fb.nonZeroBalances.sumOf { it.second }
+                                    }
+                                }
+                                val formattedNet = remember(netTotal) {
+                                    val sign = if (netTotal > 0.01) "+" else if (netTotal < -0.01) "-" else ""
+                                    val absVal = com.opensplit.util.CurrencyFormatter.format(abs(netTotal), showSymbol = true)
+                                    "$sign$absVal"
+                                }
+
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = OpenSplitTokens.SpaceSM),
+                                    shape = MaterialTheme.shapes.large,
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(OpenSplitTokens.SpaceLG)
                                     ) {
-                                        SymbolIcon(
-                                            OpenSplitIcons.Share,
-                                            contentDescription = "Share invite link",
-                                            tint = MaterialTheme.colorScheme.primary
+                                        Text(
+                                            text = "Total Balance",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = formattedNet,
+                                            style = MaterialTheme.typography.displayMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (netTotal > 0.01) MaterialTheme.colorScheme.financialPositive else if (netTotal < -0.01) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = if (netTotal > 0.01) "You are owed in total" else if (netTotal < -0.01) "You owe in total" else "All settled up",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
                                         )
                                     }
                                 }
-                            )
-                        }
-                        activeInvites.forEach { invite ->
-                            val shape = segmentShape(rowIndex++, activeCount)
-                            InviteRow(
-                                invite = invite,
-                                expired = false,
-                                shape = shape,
-                                onRevoke = {
-                                    viewModel.revokeFriendInvite(invite.id)
-                                    snackbar.showMessage("Invite to ${invite.email} revoked")
-                                }
-                            )
-                        }
-                    }
-                }
-                if (expiredInvites.isNotEmpty()) {
-                    CollapsibleSection(
-                        title = "Expired",
-                        count = expiredInvites.size,
-                        initiallyExpanded = false,
-                        icon = OpenSplitIcons.History,
-                        badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
-                        badgeContentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ) {
-                        expiredInvites.forEachIndexed { index, invite ->
-                            InviteRow(
-                                invite = invite,
-                                expired = true,
-                                shape = segmentShape(index, expiredInvites.size),
-                                onRevoke = {
-                                    viewModel.revokeFriendInvite(invite.id)
-                                    snackbar.showMessage("Expired invite removed")
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-
-        StateLayout(state = friendsState) { balances ->
-            if (balances.isEmpty()) {
-                // No entrance animation of its own: the tab slide already brings it in.
-                ExpressiveEmptyState(
-                    title = "No friends yet",
-                    subtitle = "Add friends to split one-on-one expenses without creating a group.",
-                    symbol = OpenSplitIcons.PersonAdd,
-                    actionLabel = "Add a friend",
-                    onActionClick = onAddFriend
-                )
-            } else {
-                val friendsListState = rememberLazyListState()
-                Column(modifier = Modifier.fillMaxSize()) {
-                    AppSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholderText = "Search friends..."
-                    )
-
-                    // Overall Balance Summary Card
-                    val netTotal = remember(balances) {
-                        balances.sumOf { fb ->
-                            fb.nonZeroBalances.sumOf { it.second }
-                        }
-                    }
-                    val formattedNet = remember(netTotal) {
-                        val sign = if (netTotal > 0.01) "+" else if (netTotal < -0.01) "-" else ""
-                        val absVal = com.opensplit.util.CurrencyFormatter.format(abs(netTotal), showSymbol = true)
-                        "$sign$absVal"
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = OpenSplitTokens.SpaceMD),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(OpenSplitTokens.SpaceLG)
-                        ) {
-                            Text(
-                                text = "Total Balance",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = formattedNet,
-                                style = MaterialTheme.typography.displayMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (netTotal > 0.01) MaterialTheme.colorScheme.financialPositive else if (netTotal < -0.01) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (netTotal > 0.01) "You are owed in total" else if (netTotal < -0.01) "You owe in total" else "All settled up",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
-                            )
-                        }
-                    }
-
-                    com.opensplit.ui.components.ChoiceToggleRow(
-                        options = FriendFilterOption.entries.map { it.label },
-                        selectedIndex = selectedFilter.ordinal,
-                        onSelect = { selectedFilter = FriendFilterOption.entries[it] }
-                    )
-
-                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-
-                    Text(
-                        text = "Your friends",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-
-                    val processedBalances = remember(balances, searchQuery, selectedFilter) {
-                        balances.filter { fb ->
-                            val matchesSearch = fb.user.displayName.contains(searchQuery, ignoreCase = true) ||
-                                    fb.user.email.contains(searchQuery, ignoreCase = true)
-                            val matchesFilter = when (selectedFilter) {
-                                FriendFilterOption.ALL -> true
-                                FriendFilterOption.OWED_TO_YOU -> fb.owesYou
-                                FriendFilterOption.YOU_OWE -> fb.youOwe
-                                FriendFilterOption.SETTLED -> !fb.owesYou && !fb.youOwe
                             }
-                            matchesSearch && matchesFilter
-                        }.sortedByDescending { it.maxMagnitude }
-                    }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            state = friendsListState,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(bottom = com.opensplit.ui.components.FloatingNavBarClearance),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
+                            item(key = "filter_row") {
+                                com.opensplit.ui.components.ChoiceToggleRow(
+                                    options = FriendFilterOption.entries.map { it.label },
+                                    selectedIndex = selectedFilter.ordinal,
+                                    onSelect = { selectedFilter = FriendFilterOption.entries[it] },
+                                    modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
+                                )
+                            }
+
+                            item(key = "friends_header") {
+                                Text(
+                                    text = "Your friends",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                                )
+                            }
+
                             items(
                                 count = processedBalances.size,
                                 key = { processedBalances[it].user.uid }
@@ -363,64 +382,65 @@ fun FriendsScreen(
                                         onContainer = MaterialTheme.colorScheme.onTertiaryContainer
                                     ) { openDirect("Opening…", onSettleUp) }
                                 ) {
-                                ListItem(
-                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(tileShape)
-                                        .clickable { onFriendClick(fb.user.uid) },
-                                    headlineContent = {
-                                        Text(
-                                            text = fb.user.displayName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = fb.user.email,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    leadingContent = {
-                                        com.opensplit.ui.components.UserAvatar(fb.user.photoUrl, fb.user.displayName, size = 44.dp)
-                                    },
-                                    trailingContent = {
-                                        Text(
-                                            text = text,
-                                            color = color,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.End,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                    }
-                                )
+                                    ListItem(
+                                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(tileShape)
+                                            .clickable { onFriendClick(fb.user.uid) },
+                                        headlineContent = {
+                                            Text(
+                                                text = fb.user.displayName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = fb.user.email,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        leadingContent = {
+                                            com.opensplit.ui.components.UserAvatar(fb.user.photoUrl, fb.user.displayName, size = 44.dp)
+                                        },
+                                        trailingContent = {
+                                            Text(
+                                                text = text,
+                                                color = color,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.End,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    )
                                 }
                             }
                         }
+                    }
 
+                    if (processedBalances.isNotEmpty()) {
                         ExpressiveScrollBar(
                             listState = friendsListState,
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .padding(end = OpenSplitTokens.SpaceSM),
                             labelResolver = { index ->
-                                processedBalances.getOrNull(index)?.user?.displayName?.firstOrNull()?.uppercaseChar()?.toString()
+                                processedBalances.getOrNull(index - headerItemCount)?.user?.displayName?.firstOrNull()?.uppercaseChar()?.toString()
                             }
                         )
                     }
                 }
             }
         }
-    }
-
     }
 
 }

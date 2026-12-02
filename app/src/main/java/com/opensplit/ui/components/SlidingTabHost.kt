@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 
@@ -77,7 +78,20 @@ fun <T> SlidingTabHost(
     val rtlSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     Layout(
         modifier = modifier,
-        content = { composed.forEach { tab -> key(tab) { Box(Modifier.layoutId(TabId(tab))) { content(tab) } } } }
+        content = {
+            composed.forEach { tab ->
+                key(tab) {
+                    val active = tab == shown || tab == leaving
+                    // Hidden tabs stay warm in composition/measurement without exposing
+                    // ghost semantics to TalkBack or UI tests at (0, 0).
+                    Box(
+                        Modifier
+                            .layoutId(TabId(tab))
+                            .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                    ) { content(tab) }
+                }
+            }
+        }
     ) { measurables, constraints ->
         // Measure every composed tab, not just the visible ones: a hidden tab's first measure
         // (lists, text layout) otherwise lands in the first frame of the slide and stalls it.

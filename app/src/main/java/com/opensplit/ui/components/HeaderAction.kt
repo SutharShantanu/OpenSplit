@@ -79,7 +79,16 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
                         modifier = Modifier.size(width = 52.dp, height = 48.dp)
                     ) { SymbolIcon(action.icon, contentDescription = action.label) }
                 },
-                menuContent = {}
+                menuContent = { state ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(action.label) },
+                        leadingIcon = { SymbolIcon(action.icon, contentDescription = null) },
+                        onClick = {
+                            state.dismiss()
+                            action.onClick()
+                        }
+                    )
+                }
             )
         }
     }

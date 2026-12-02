@@ -872,10 +872,12 @@ fun AccountOverviewScreen(
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            Row(
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = if (hasCustomKey) {
@@ -888,7 +890,8 @@ fun AccountOverviewScreen(
                                         "Standard plan · Resets daily at 00:00 UTC"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 8.dp)
                                 )
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -896,7 +899,8 @@ fun AccountOverviewScreen(
                                         text = "AI settings",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
                                     )
                                     Spacer(modifier = Modifier.width(2.dp))
                                     SymbolIcon(

@@ -358,24 +358,22 @@ fun AnalyticsScreen(
                             .fillMaxWidth()
                             .padding(20.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                        val cashFlowTitle: @Composable () -> Unit = {
                             Text(
                                 text = "Cash flow",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-
+                        }
+                        val cashFlowControl: @Composable (Modifier) -> Unit = { mod ->
                             if (analyticsState.periodType == AnalyticsPeriodType.MONTH) {
                                 com.opensplit.ui.components.ConnectedChoiceGroup(
                                     options = listOf("Weekly", "Monthly"),
                                     selectedIndex = if (chartMode == "Weekly") 0 else 1,
                                     onSelect = { chartMode = if (it == 0) "Weekly" else "Monthly" },
-                                    modifier = Modifier.width(220.dp)
+                                    modifier = mod
                                 )
                             } else if (analyticsState.periodType == AnalyticsPeriodType.YEAR) {
                                 Surface(
@@ -389,6 +387,26 @@ fun AnalyticsScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
+                                }
+                            }
+                        }
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (maxWidth < 310.dp || fontScale >= 1.5f) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                                ) {
+                                    cashFlowTitle()
+                                    cashFlowControl(Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    cashFlowTitle()
+                                    cashFlowControl(Modifier.width(220.dp))
                                 }
                             }
                         }
@@ -1117,20 +1135,38 @@ private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doubl
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Month summary", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(state.periodLabel to state.monthlySpendTotal, "Last month" to state.previousPeriodTotal)
-                    .forEachIndexed { i, (label, value) ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                com.opensplit.ui.components.AnimatedAmountText(value = value, format = ::money, style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily))
-                            }
+            val summaryTile: @Composable (Int, String, Double, Modifier) -> Unit = { i, label, value, tileMod ->
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = tileMod
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        com.opensplit.ui.components.AnimatedAmountText(
+                            value = value,
+                            format = ::money,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily)
+                        )
+                    }
+                }
+            }
+            val summaryPairs = listOf(state.periodLabel to state.monthlySpendTotal, "Last month" to state.previousPeriodTotal)
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 280.dp || fontScale >= 1.5f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        summaryPairs.forEachIndexed { i, (label, value) ->
+                            summaryTile(i, label, value, Modifier.fillMaxWidth())
                         }
                     }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        summaryPairs.forEachIndexed { i, (label, value) ->
+                            summaryTile(i, label, value, Modifier.weight(1f))
+                        }
+                    }
+                }
             }
             val diff = state.monthlySpendTotal - state.previousPeriodTotal
             if (state.monthlySpendTotal <= 0.009) {
