@@ -4,7 +4,6 @@ import com.opensplit.domain.model.ExpenseItem
 import com.opensplit.domain.model.SplitType
 import com.opensplit.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -60,20 +59,8 @@ class AiService(
 
     val dailyQuotaRemaining = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val dailyQuotaLimit = kotlinx.coroutines.flow.MutableStateFlow<Int>(20)
-    val userAiPlan = kotlinx.coroutines.flow.MutableStateFlow<String>("standard")
+    val userAiPlan = kotlinx.coroutines.flow.MutableStateFlow<String>("open_source")
     val isDailyQuotaExhausted = kotlinx.coroutines.flow.MutableStateFlow<Boolean>(false)
-
-    init {
-        runCatching {
-            com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { auth ->
-                if (auth.currentUser != null) {
-                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                        refreshDailyQuota()
-                    }
-                }
-            }
-        }
-    }
 
     private fun currentFirebaseUid(): String? =
         runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
@@ -103,42 +90,10 @@ class AiService(
     }
 
     suspend fun refreshDailyQuota() {
-        val uid = currentFirebaseUid() ?: return
-        withContext(Dispatchers.IO) {
-            // Fast path: check Firestore user doc directly for plan and custom limits
-            runCatching {
-                val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                    .collection("users")
-                    .document(uid)
-                    .get()
-                    .await()
-                if (userDoc.exists()) {
-                    val rawPlan = userDoc.getString("plan")
-                        ?: if (userDoc.getBoolean("isPro") == true) "pro" else "standard"
-                    val customLimit = userDoc.getLong("dailyLimit")?.toInt()
-                    val planLimit = when (rawPlan.lowercase()) {
-                        "ultra" -> 500
-                        "pro" -> 100
-                        else -> 20
-                    }
-                    userAiPlan.value = rawPlan
-                    dailyQuotaLimit.value = customLimit ?: planLimit
-                }
-            }
-
-            // Real-time daily usage counting from Cloud Function
-            runCatching {
-                val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
-                val result = functions.getHttpsCallable("getDailyAiUsage").call().await()
-                val data = result.data as? Map<*, *> ?: return@runCatching
-                val remaining = (data["remainingToday"] as? Number)?.toInt()
-                val limit = (data["dailyLimit"] as? Number)?.toInt() ?: dailyQuotaLimit.value
-                val plan = (data["plan"] as? String) ?: userAiPlan.value
-                dailyQuotaRemaining.value = remaining
-                dailyQuotaLimit.value = limit
-                userAiPlan.value = plan
-                isDailyQuotaExhausted.value = (remaining ?: 1) <= 0
-            }
+        // Built-in AI runs on keyless open-source pre-hosted endpoints without a Google quota backend.
+        if (userAiPlan.value == "open_source") {
+            isDailyQuotaExhausted.value = false
+            return
         }
     }
 
@@ -151,8 +106,12 @@ class AiService(
 
     suspend fun configFor(providerId: String, keyOverride: String? = null, modelOverride: String? = null, baseUrlOverride: String? = null): AiConfig? {
         if (providerId == CLOUD_FREE_PROVIDER_ID) {
-            if (!hasSignedInUser()) return null
-            return AiConfig(CLOUD_FREE_PROVIDER_ID, "cloud_proxy", "gemini-2.5-flash", "cloud_functions")
+            return AiConfig(
+                CLOUD_FREE_PROVIDER_ID,
+                "",
+                modelOverride ?: CLOUD_FREE_PROVIDER_INFO.defaultModel,
+                baseUrlOverride ?: CLOUD_FREE_PROVIDER_INFO.defaultBaseUrl
+            )
         }
         val info = AI_PROVIDERS_CATALOG.firstOrNull { it.id == providerId } ?: return null
         val key = keyOverride ?: prefs.providerApiKeysFlow.first()[providerId].orEmpty()
@@ -171,7 +130,8 @@ class AiService(
     }
 
     private fun hasAnyKey(activeProvider: String, keys: Map<String, String>): Boolean {
-        val isCloudFreeAvailable = hasSignedInUser()
+        // Keyless open-source pre-hosted AI is always available without a personal key or Google account.
+        val isCloudFreeAvailable = true
         return isCloudFreeAvailable || activeProvider == "custom" || keys.any { (id, k) -> id != "custom" && k.isNotBlank() }
     }
 
@@ -182,7 +142,7 @@ class AiService(
     suspend fun fallbackOrder(): List<String> {
         val active = prefs.aiProviderFlow.first()
         val keys = prefs.providerApiKeysFlow.first()
-        val hasCloudFree = hasSignedInUser()
+        val hasCloudFree = true
 
         val list = mutableListOf<String>()
         if (active == CLOUD_FREE_PROVIDER_ID && hasCloudFree) {
@@ -238,7 +198,7 @@ class AiService(
                 return it.text
             }.onFailure { e ->
                 lastError = e.message
-                if (e.message?.contains("Daily AI limit reached") == true || e.message?.contains("Daily free AI limit reached") == true || (e as? AiException)?.status == 429) {
+                if (e.message?.contains("Daily AI limit reached") == true || e.message?.contains("Daily free AI limit reached") == true) {
                     isDailyQuotaExhausted.value = true
                     dailyQuotaRemaining.value = 0
                 }
@@ -289,10 +249,17 @@ class AiService(
      */
     suspend fun testKey(providerId: String, key: String, baseUrl: String?, model: String?): Result<AiTestResult> {
         if (providerId == CLOUD_FREE_PROVIDER_ID) {
-            return if (hasSignedInUser()) {
-                Result.success(AiTestResult("gemini-2.5-flash", "OpenSplit Cloud Function active ($dailyQuotaLimit requests/day)."))
-            } else {
-                Result.failure(AiException("Please sign in with Google to use AI features."))
+            val base = baseUrl ?: CLOUD_FREE_PROVIDER_INFO.defaultBaseUrl
+            val candidate = model?.takeIf { it.isNotBlank() } ?: CLOUD_FREE_PROVIDER_INFO.defaultModel
+            return withContext(Dispatchers.IO) {
+                runCatching {
+                    val reply = OpenSourcePreHostedProvider.complete(
+                        AiProvider.httpClient,
+                        AiConfig(CLOUD_FREE_PROVIDER_ID, "", candidate, base),
+                        AiRequest("Reply with the single word OK.", maxTokens = 64)
+                    )
+                    AiTestResult(candidate, reply.text.trim())
+                }
             }
         }
         val info = AI_PROVIDERS_CATALOG.firstOrNull { it.id == providerId }

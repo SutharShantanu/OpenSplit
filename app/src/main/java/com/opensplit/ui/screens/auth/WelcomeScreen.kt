@@ -446,7 +446,7 @@ private fun OnboardingSlide3() {
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "All splitting, settling, and group management features are unrestricted. Built-in Gemini AI is ready to use instantly.",
+            text = "All splitting, settling, and group management features are unrestricted. Built-in open-source AI is ready to use instantly.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

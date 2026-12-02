@@ -58,11 +58,31 @@ class AiProviderTest {
 
     @Test
     fun `provider registry routes openai-compatible ids together`() {
-        assertEquals(CloudFunctionAiProvider, AiProvider.forProvider(CLOUD_FREE_PROVIDER_ID))
+        assertEquals(OpenSourcePreHostedProvider, AiProvider.forProvider(CLOUD_FREE_PROVIDER_ID))
         assertEquals(OpenAiCompatibleProvider, AiProvider.forProvider("groq"))
         assertEquals(OpenAiCompatibleProvider, AiProvider.forProvider("custom"))
         assertEquals(AnthropicProvider, AiProvider.forProvider("anthropic"))
         assertEquals(GeminiProvider, AiProvider.forProvider("gemini"))
+    }
+
+    @Test
+    fun `open-source pre-hosted provider routes text and vision cleanly without a key`() {
+        val textEndpoints = OpenSourcePreHostedProvider.endpointsFor(AiRequest("Classify Coffee"))
+        assertTrue(textEndpoints.any { it.baseUrl.contains("pollinations") && it.model == "openai-fast" })
+        assertTrue(textEndpoints.any { it.baseUrl.contains("ovh.net") && it.model.contains("Llama") })
+
+        val visionEndpoints = OpenSourcePreHostedProvider.endpointsFor(AiRequest("Read receipt", img))
+        assertTrue(visionEndpoints.isNotEmpty())
+        assertTrue(visionEndpoints.all { it.model.contains("VL", ignoreCase = true) })
+
+        val cfg = AiConfig(CLOUD_FREE_PROVIDER_ID, "", "openai-fast", "https://text.pollinations.ai/openai")
+        assertTrue(OpenSourcePreHostedProvider.headers(cfg).isEmpty())
+        assertEquals("https://text.pollinations.ai/openai/chat/completions", OpenSourcePreHostedProvider.url(cfg))
+    }
+
+    @Test(expected = AiException::class)
+    fun `open-source pre-hosted provider treats blank content as failure so cascade continues`() {
+        OpenSourcePreHostedProvider.extractText(JSONObject("""{"choices":[{"message":{"role":"assistant","content":"   "}}]}"""))
     }
 
     @Test

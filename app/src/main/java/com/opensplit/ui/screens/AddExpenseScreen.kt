@@ -156,8 +156,11 @@ fun AddExpenseScreen(
                 if (categoryTouched || description.isBlank()) return@LaunchedEffect
                 kotlinx.coroutines.delay(500)
                 val local = AiHeuristics.categoryFor(description)
-                if (local != "Other") { category = local; categoryFromAi = false }
-                if (categorizeAvailable && description.length >= 3) {
+                if (local != "Other") {
+                    category = local
+                    categoryFromAi = false
+                } else if (categorizeAvailable && description.length >= 3) {
+                    // Only hit remote AI when local keywords didn't classify it, conserving free rate limits.
                     kotlinx.coroutines.delay(400)
                     aiService.suggestCategory(description)?.let { category = it; categoryFromAi = true; aiSource = aiService.lastSourceLabel() }
                 }
@@ -900,8 +903,9 @@ fun AddExpenseScreen(
                                     selectedEntryTab = 1
                                     snackbar.showMessage(
                                         if (parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI) "AI filled in the expense. Review and save."
-                                        else if (aiService.isDailyQuotaExhausted.value) "Daily AI limit reached. Filled in with offline parser."
-                                        else "Filled in what could be read offline. Connect an AI key in Settings for cloud models."
+                                        else if (aiService.lastError?.contains("limit", ignoreCase = true) == true || aiService.lastError?.contains("402") == true || aiService.lastError?.contains("429") == true)
+                                            "Open-source AI rate limit reached. Filled in offline — retry in ~45s or add your key in AI settings."
+                                        else "Filled in what could be read offline. Try again or add an AI key in Settings."
                                     )
                                 }
                             } else {

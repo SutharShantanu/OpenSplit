@@ -188,7 +188,7 @@ class ReadmeScreenshotsTest {
         compose.onNodeWithContentDescription("Settings", substring = true).performClick()
         compose.mainClock.advanceTimeBy(450)
         compose.waitForIdle()
-        compose.onNodeWithText("Daily AI quota").assertIsDisplayed()
+        compose.onNodeWithText("Open-Source AI").assertIsDisplayed()
         captureDoc("settings.png")
     }
 
@@ -745,7 +745,7 @@ private fun createSampleContainer(context: Context): AppContainer {
 
     val prefsRepo = InMemoryPreferencesRepository()
     val fakeAiService = AiService(prefs = prefsRepo, hasSignedInUser = { true }).apply {
-        userAiPlan.value = "standard"
+        userAiPlan.value = "open_source"
         dailyQuotaLimit.value = 20
         dailyQuotaRemaining.value = 18
         isDailyQuotaExhausted.value = false

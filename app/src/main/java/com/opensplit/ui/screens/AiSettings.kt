@@ -90,7 +90,7 @@ fun AiProvidersSubScreen(
     onTestKey: (providerId: String, key: String, endpoint: String?, model: String?, onResult: (Result<AiService.AiTestResult>) -> Unit) -> Unit,
     dailyQuotaRemaining: Int? = null,
     dailyQuotaLimit: Int = 20,
-    userAiPlan: String = "free",
+    userAiPlan: String = "open_source",
     isDailyQuotaExhausted: Boolean = false,
     onRefreshQuota: () -> Unit = {},
     onBack: () -> Unit
@@ -166,12 +166,17 @@ fun AiProvidersSubScreen(
                 LaunchedEffect(Unit) {
                     onRefreshQuota()
                 }
+                val isOpenSource = userAiPlan.equals("open_source", ignoreCase = true)
                 val planDisplayName = when (userAiPlan.lowercase()) {
                     "ultra" -> "OpenSplit Ultra AI"
                     "pro" -> "OpenSplit Pro AI"
                     else -> "OpenSplit AI"
                 }
-                val tierLabel = if (userAiPlan.equals("free", ignoreCase = true)) "Standard plan" else "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
+                val tierLabel = when {
+                    isOpenSource -> "Free · No key"
+                    userAiPlan.equals("free", ignoreCase = true) -> "Standard plan"
+                    else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
+                }
                 SettingsGroupCard(title = planDisplayName, icon = OpenSplitIcons.AutoAwesome) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -181,23 +186,27 @@ fun AiProvidersSubScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Google Gemini 2.5 Flash",
+                                    text = if (isOpenSource) "Open-Source Pre-Hosted AI" else "Google Gemini 2.5 Flash",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "$dailyQuotaLimit daily requests · $tierLabel",
+                                    text = if (isOpenSource) "gpt-oss-20b · Llama 3.3 · Qwen VL" else "$dailyQuotaLimit daily requests · $tierLabel",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                                color = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                             ) {
                                 Text(
-                                    text = if (isDailyQuotaExhausted) "Daily limit reached" else "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining",
+                                    text = when {
+                                        isOpenSource -> "Pre-hosted"
+                                        isDailyQuotaExhausted -> "Daily limit reached"
+                                        else -> "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -206,12 +215,13 @@ fun AiProvidersSubScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (isDailyQuotaExhausted)
-                                "You have used all $dailyQuotaLimit of your daily requests for your $tierLabel. Quota resets tomorrow at 00:00 UTC with zero pay-as-you-go. You can continue entering expenses manually or add your own custom API key below for unlimited requests."
-                            else
-                                "Provided by OpenSplit. Zero setup, no credit cards, and strictly no pay-as-you-go. Resets daily at 00:00 UTC.",
+                            text = when {
+                                isOpenSource -> "Pre-hosted open-source models (Pollinations & OVHcloud anonymous tiers) with offline on-device fallback. Works with zero API keys and no Google account."
+                                isDailyQuotaExhausted -> "You have used all $dailyQuotaLimit of your daily requests for your $tierLabel. Quota resets tomorrow at 00:00 UTC with zero pay-as-you-go. You can continue entering expenses manually or add your own custom API key below for unlimited requests."
+                                else -> "Provided by OpenSplit. Zero setup, no credit cards, and strictly no pay-as-you-go. Resets daily at 00:00 UTC."
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Surface(
@@ -225,7 +235,7 @@ fun AiProvidersSubScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Current plan",
+                                    text = if (isOpenSource) "Mode" else "Current plan",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -244,7 +254,7 @@ fun AiProvidersSubScreen(
                                 shapes = com.opensplit.ui.theme.appButtonShapes(),
                                 onClick = { onSelectProvider(CLOUD_FREE_PROVIDER_ID) }
                             ) {
-                                Text("Use built-in AI proxy")
+                                Text(if (isOpenSource) "Use built-in open-source AI" else "Use built-in AI proxy")
                             }
                         }
                     }
@@ -254,7 +264,7 @@ fun AiProvidersSubScreen(
             item {
                 SettingsGroupCard(title = "Custom API keys (optional)", icon = OpenSplitIcons.Key) {
                     Text(
-                        if (saved.isEmpty()) "Want unlimited requests, or want to use Gemini Pro, Claude 3.5 Sonnet, or GPT-4o? You can connect your own developer API key from Google AI Studio, Anthropic, or OpenAI. Personal keys are stored encrypted on this device."
+                        if (saved.isEmpty()) "Want higher rate limits or your own preferred model? You can connect an optional API key from Groq, Mistral, Google Gemini, Anthropic, OpenAI, or Ollama. Personal keys are stored encrypted on this device."
                         else "The active key answers first. If it fails (quota, outage, retired model) the next one is tried automatically.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)

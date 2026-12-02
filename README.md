@@ -101,10 +101,10 @@ adb install -r OpenSplit-v1.0.70.apk
 - **Category budgets:** Set monthly budgets per category and monitor usage with wavy progress indicators.
 - **Export & Settings Backup:** Export expenses to **CSV**, **JSON**, or **PDF**, inspect real-time Firestore **Cloud Sync** latency, clear cache, and **Back up / Restore** app preferences (theme, currency, notifications, budgets, pinned groups — excluding API keys) as `opensplit-settings.json`.
 
-### Built-in Gemini AI + Optional Bring Your Own Key (BYOK)
-OpenSplit includes built-in AI out of the box and optionally lets you connect your own keys for unlimited usage:
+### Built-in Open-Source AI + Optional Bring Your Own Key (BYOK)
+OpenSplit includes pre-hosted open-source AI out of the box (requiring no API key and no paid Google account) and optionally lets you connect your own keys for higher throughput:
 
-- **OpenSplit AI (Built-in):** Powered by **Google Gemini 2.5 Flash** via Firebase Cloud Functions (`callGeminiProxy` / `getDailyAiUsage`) with zero setup (`Standard: 20/day`, `Pro: 100/day`, `Ultra: 500/day`, UTC midnight reset, **strictly no pay-as-you-go**).
+- **OpenSplit AI (Built-in Open Source):** Uses pre-hosted keyless OpenAI-compatible open-weight models (**Pollinations `gpt-oss-20b`**, **OVHcloud `Meta-Llama-3_3-70B-Instruct`**, **`gpt-oss-120b`**, **`Mistral-Small-3.2`**, and **`Qwen2.5-VL` / `qwen3-vl`** for receipts) with instant on-device heuristic fallbacks.
 - **Optional BYOK (Unlimited):** Configure encrypted keys (`EncryptedSharedPreferences`) for **Anthropic Claude**, **OpenAI**, **Google Gemini**, **Groq**, **Mistral AI**, **DeepSeek**, or any **Custom / Local OpenAI-compatible** endpoint (e.g., Ollama, OpenRouter) with automatic fallback across saved keys and live model discovery + key testing.
 - **Where AI helps:**
   - **Describe an expense (Voice or Text):** Type plain sentences or tap the mic to speak splits with on-device speech recognition and a real-time audio visualizer (`VoiceVisualizerIconButton`).
@@ -154,7 +154,7 @@ flowchart TB
   DOM["domain/<br/>Models · Repository interfaces · SplitCalculator · DebtSimplifier"]
   DATA["data/<br/>Firestore + DataStore repositories · AI proxy/providers · PDF/CSV/JSON export"]
   FB[("Firebase Auth · Cloud Firestore<br/>Storage · FCM · Cloud Functions")]
-  AI[("Built-in Gemini 2.5 Flash<br/>or BYOK / Ollama")]
+  AI[("Built-in Open-Source AI<br/>(gpt-oss · Llama 3.3 · Qwen VL)<br/>or BYOK / Ollama")]
   WM["WorkManager + Glance<br/>Recurring bills · Reminders · Widgets"]
 
   UI --> DOM
@@ -260,7 +260,7 @@ Planned improvements — open an issue to vote or contribute:
 - [ ] **Localization:** Translations beyond English.
 - [ ] **F-Droid & Play Store:** Packaging and store metadata compliance.
 
-**Recently shipped:** Material 3 Expressive UI overhaul with Sage baseline theme and Google Sans Flex / JetBrains Mono typography, built-in Gemini 2.5 Flash Cloud Functions proxy with daily quota tracking, voice expense entry with live audio visualizer, itemized tax & tip proportional calculator, per-expense comments & edit history, UPI VPA settlement deep links, Payment Detection (`-pd`) build, settings JSON backup/restore, Glance home-screen widgets & Quick Settings tile, Baseline Profiles, crash report recovery dialog, and SHA-256 verified in-app updates.
+**Recently shipped:** Material 3 Expressive UI overhaul with Sage baseline theme and Google Sans Flex / JetBrains Mono typography, keyless pre-hosted open-source AI default (`gpt-oss-20b`, `Llama 3.3`, `Qwen VL`) with on-device fallback and optional BYOK, voice expense entry with live audio visualizer, itemized tax & tip proportional calculator, per-expense comments & edit history, UPI VPA settlement deep links, Payment Detection (`-pd`) build, settings JSON backup/restore, Glance home-screen widgets & Quick Settings tile, Baseline Profiles, crash report recovery dialog, and SHA-256 verified in-app updates.
 
 ---
 

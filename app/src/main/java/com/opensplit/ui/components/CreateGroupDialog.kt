@@ -95,9 +95,15 @@ fun CreateGroupDialog(
         if (avatarPickedByHand) return@LaunchedEffect
         val trimmed = name.trim()
         if (trimmed.isBlank()) { if (type == null) { avatarKey = null; avatarSuggested = false }; return@LaunchedEffect }
-        AiHeuristics.avatarKeyFor(trimmed)?.let { avatarKey = it; avatarSuggested = true; avatarSource = "On-device" }
-        delay(700)
-        if (name.trim() == trimmed) aiService.suggestAvatarKey(trimmed, GroupAvatarPresets.all.map { it.key })?.let { avatarKey = it; avatarSuggested = true; avatarSource = aiService.lastSourceLabel() }
+        val localKey = AiHeuristics.avatarKeyFor(trimmed)
+        if (localKey != null) {
+            avatarKey = localKey
+            avatarSuggested = true
+            avatarSource = "On-device"
+        } else {
+            delay(700)
+            if (name.trim() == trimmed) aiService.suggestAvatarKey(trimmed, GroupAvatarPresets.all.map { it.key })?.let { avatarKey = it; avatarSuggested = true; avatarSource = aiService.lastSourceLabel() }
+        }
     }
 
     ModalBottomSheet(

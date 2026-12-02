@@ -419,7 +419,7 @@ fun AccountOverviewScreen(
     isDailyQuotaExhausted: Boolean = false,
     dailyQuotaRemaining: Int? = null,
     dailyQuotaLimit: Int = 20,
-    userAiPlan: String = "free",
+    userAiPlan: String = "open_source",
     onSelectCategory: (AccountCategory) -> Unit,
     onSignOutClick: () -> Unit,
     onNavigateToHistory: () -> Unit,
@@ -597,9 +597,10 @@ fun AccountOverviewScreen(
             // ---------------------------------------------------------------------------------
             item {
                 val hasCustomKey = providerApiKeys[aiProvider]?.isNotBlank() == true
+                val isOpenSourcePlan = !hasCustomKey && userAiPlan.equals("open_source", ignoreCase = true)
                 val maxQuota = dailyQuotaLimit
                 val remaining = dailyQuotaRemaining ?: (if (isDailyQuotaExhausted) 0 else maxQuota)
-                val quotaFraction = if (hasCustomKey) 1f else (remaining.toFloat() / maxQuota.toFloat()).coerceIn(0f, 1f)
+                val quotaFraction = if (hasCustomKey || isOpenSourcePlan) 1f else (remaining.toFloat() / maxQuota.toFloat()).coerceIn(0f, 1f)
 
                 Card(
                     shape = MaterialTheme.shapes.large,
@@ -765,6 +766,7 @@ fun AccountOverviewScreen(
                                             Text(
                                                 text = when {
                                                     hasCustomKey -> "Custom plan"
+                                                    isOpenSourcePlan -> "Built-in · Free"
                                                     userAiPlan.equals("ultra", ignoreCase = true) -> "Ultra plan"
                                                     userAiPlan.equals("pro", ignoreCase = true) -> "Pro plan"
                                                     userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank() -> "Standard plan"
@@ -830,6 +832,8 @@ fun AccountOverviewScreen(
                                     Text(
                                         text = if (hasCustomKey) {
                                             "Personal AI key"
+                                        } else if (isOpenSourcePlan) {
+                                            "Open-Source AI"
                                         } else when (userAiPlan.lowercase()) {
                                             "ultra" -> "Ultra AI daily quota"
                                             "pro" -> "Pro AI daily quota"
@@ -842,14 +846,14 @@ fun AccountOverviewScreen(
                                 }
 
                                 Text(
-                                    text = if (hasCustomKey) {
-                                        "Unlimited"
-                                    } else {
-                                        "$remaining / $maxQuota left"
+                                    text = when {
+                                        hasCustomKey -> "Unlimited"
+                                        isOpenSourcePlan -> "Free · Keyless"
+                                        else -> "$remaining / $maxQuota left"
                                     },
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (remaining <= 3 && !hasCustomKey) {
+                                    color = if (remaining <= 3 && !hasCustomKey && !isOpenSourcePlan) {
                                         MaterialTheme.colorScheme.error
                                     } else {
                                         MaterialTheme.colorScheme.primary
@@ -880,14 +884,12 @@ fun AccountOverviewScreen(
                                 itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (hasCustomKey) {
-                                        "Unlimited requests with your key"
-                                    } else if (isDailyQuotaExhausted) {
-                                        "Limit reached · Resets at 00:00 UTC"
-                                    } else if (userAiPlan.lowercase() != "free") {
-                                        "${userAiPlan.replaceFirstChar { it.uppercase() }} plan · Resets daily at 00:00 UTC"
-                                    } else {
-                                        "Standard plan · Resets daily at 00:00 UTC"
+                                    text = when {
+                                        hasCustomKey -> "Unlimited requests with your key"
+                                        isOpenSourcePlan -> "gpt-oss-20b, Llama 3.3 & Qwen VL · No key needed"
+                                        isDailyQuotaExhausted -> "Limit reached · Resets at 00:00 UTC"
+                                        userAiPlan.lowercase() != "free" -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan · Resets daily at 00:00 UTC"
+                                        else -> "Standard plan · Resets daily at 00:00 UTC"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -975,8 +977,12 @@ fun AccountOverviewScreen(
                                     }
                                     AccountCategory.AI_PROVIDERS -> {
                                         if (aiProvider == com.opensplit.data.ai.CLOUD_FREE_PROVIDER_ID) {
-                                            val planName = if (userAiPlan.equals("free", ignoreCase = true)) "Standard" else userAiPlan.replaceFirstChar { it.uppercase() }
-                                            if (isDailyQuotaExhausted) "Limit reached" else "$planName (${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit)"
+                                            if (userAiPlan.equals("open_source", ignoreCase = true)) {
+                                                "Open Source"
+                                            } else {
+                                                val planName = if (userAiPlan.equals("free", ignoreCase = true)) "Standard" else userAiPlan.replaceFirstChar { it.uppercase() }
+                                                if (isDailyQuotaExhausted) "Limit reached" else "$planName (${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit)"
+                                            }
                                         } else {
                                             val hasKey = aiProvider == "custom" || !providerApiKeys[aiProvider].isNullOrBlank()
                                             if (!hasKey) "Off" else "${aiProvider.replaceFirstChar { it.uppercase() }} (Unlimited)"
