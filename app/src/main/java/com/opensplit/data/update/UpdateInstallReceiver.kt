@@ -18,15 +18,33 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 } else {
                     @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
-                confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                if (confirm != null) {
+                    runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { updater.onInstallConfirmationOpenFailed() }
+                } else {
+                    updater.onInstallConfirmationOpenFailed()
+                }
             }
             // On success the app process is replaced; nothing to do.
             PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.onInstallFailed("Update cancelled")
-            else -> updater.onInstallFailed(
-                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { "Install failed: $it" }
-                    ?: "Install failed (code $status)"
-            )
+            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.onInstallFailed("Installation was cancelled")
+            else -> {
+                val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.takeIf { it.isNotBlank() }
+                val fallback = when (status) {
+                    PackageInstaller.STATUS_FAILURE_BLOCKED ->
+                        "Install blocked by Play Protect or device security"
+                    PackageInstaller.STATUS_FAILURE_CONFLICT ->
+                        "Install conflicts with an existing app signature (INSTALL_FAILED_UPDATE_INCOMPATIBLE)"
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                        "This APK is not compatible with this device"
+                    PackageInstaller.STATUS_FAILURE_STORAGE ->
+                        "Not enough storage space to install this update"
+                    PackageInstaller.STATUS_FAILURE_INVALID ->
+                        "Downloaded APK package appears invalid"
+                    else -> "Install failed (code $status)"
+                }
+                updater.onInstallFailed(detail ?: fallback)
+            }
         }
     }
 }

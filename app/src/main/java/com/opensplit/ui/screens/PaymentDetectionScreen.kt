@@ -202,6 +202,7 @@ private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, on
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = com.opensplit.ui.components.LocalSnackbarController.current
     var checking by remember { mutableStateOf(false) }
@@ -238,8 +239,11 @@ private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNav
                             checking = true
                             scope.launch {
                                 updater.findPaymentDetectionBuild()
-                                    .onSuccess { r -> if (r != null) updater.offer(r) else snackbar.showMessage("No newer payment-detection build yet") }
-                                    .onFailure { snackbar.showMessage("Couldn't reach GitHub. Try again.") }
+                                    .onSuccess { r ->
+                                        if (r != null) updater.offer(r)
+                                        else snackbar.showMessage("No payment-detection release found yet")
+                                    }
+                                    .onFailure { snackbar.showMessage("Couldn't reach GitHub. Open releases in your browser below.") }
                                 checking = false
                             }
                         },
@@ -249,6 +253,22 @@ private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNav
                     ) {
                         if (checking) com.opensplit.ui.components.InlineLoadingIndicator(color = MaterialTheme.colorScheme.onPrimary)
                         else Text("Get the payment-detection build", style = ButtonDefaults.textStyleFor(height))
+                    }
+                    TextButton(
+                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://github.com/SutharShantanu/OpenSplit/releases")
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure { snackbar.showMessage("Couldn't open browser") }
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Open GitHub releases")
                     }
                 }
             }

@@ -1,8 +1,10 @@
 package com.opensplit.ui.components
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.opensplit.BuildConfig
 import com.opensplit.data.update.AppUpdater
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
@@ -61,8 +65,11 @@ fun UpdateSheet(updater: AppUpdater) {
         is AppUpdater.State.Downloading -> s.release
         is AppUpdater.State.Downloaded -> s.release
         is AppUpdater.State.Installing -> s.release
+        is AppUpdater.State.Failed -> s.release
         else -> null
     } ?: return
+    val isFailed = state is AppUpdater.State.Failed
+    val isDowngrade = updater.wouldDowngrade(release)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloading = state is AppUpdater.State.Downloading || state is AppUpdater.State.Installing
@@ -91,14 +98,26 @@ fun UpdateSheet(updater: AppUpdater) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = when {
+                        isFailed -> MaterialTheme.colorScheme.errorContainer
+                        isDowngrade -> MaterialTheme.colorScheme.secondaryContainer
+                        else -> MaterialTheme.colorScheme.primaryContainer
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         SymbolIcon(
-                            symbol = OpenSplitIcons.Download,
+                            symbol = when {
+                                isFailed -> OpenSplitIcons.ErrorIcon
+                                isDowngrade -> OpenSplitIcons.Info
+                                else -> OpenSplitIcons.Download
+                            },
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = when {
+                                isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                                isDowngrade -> MaterialTheme.colorScheme.onSecondaryContainer
+                                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -106,7 +125,11 @@ fun UpdateSheet(updater: AppUpdater) {
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(
-                        "Update available",
+                        when {
+                            isFailed -> "Install didn't finish"
+                            isDowngrade -> "Newer version installed"
+                            else -> "Update available"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -171,24 +194,94 @@ fun UpdateSheet(updater: AppUpdater) {
                         ) { Text("Install") }
                     }
                 }
-                else -> {
+                is AppUpdater.State.Failed -> {
+                    Surface(
+                        shape = RoundedCornerShape(OpenSplitTokens.ShapeLarge),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            s.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                    Button(
+                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                        onClick = { openExternalUrl(context, release.apkUrl ?: release.pageUrl) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight)
+                    ) { Text(if (release.apkUrl != null) "Download APK in browser" else "Open release on GitHub") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { updater.dismiss() }) { Text("Later") }
-                        Button(
+                        OutlinedButton(
                             shapes = com.opensplit.ui.theme.appButtonShapes(),
-                            onClick = { scope.launch { updater.downloadAndInstall(release) } },
+                            onClick = { updater.dismiss() },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Download & install") }
+                        ) { Text("Close") }
+                        if (!isDowngrade) {
+                            OutlinedButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = { scope.launch { updater.downloadAndInstall(release) } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Try again") }
+                        }
+                    }
+                }
+                else -> {
+                    if (isDowngrade) {
+                        Surface(
+                            shape = RoundedCornerShape(OpenSplitTokens.ShapeLarge),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                AppUpdater.friendlyInstallMessage("INSTALL_FAILED_VERSION_DOWNGRADE", release, BuildConfig.VERSION_NAME),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = { updater.dismiss() }
+                            ) { Text("Close") }
+                            Button(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = { openExternalUrl(context, release.apkUrl ?: release.pageUrl) },
+                                modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight)
+                            ) { Text("Download in browser") }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { updater.dismiss() }) { Text("Later") }
+                            Button(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = { scope.launch { updater.downloadAndInstall(release) } },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Download & install") }
+                        }
                     }
                 }
             }
 
             TextButton(
                 shapes = com.opensplit.ui.theme.appButtonShapes(),
-                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl))) },
+                onClick = { openExternalUrl(context, release.pageUrl) },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) { Text("View release on GitHub") }
         }
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, "Couldn't open browser", Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -37,7 +37,8 @@ class AppUpdater(
         data class Downloaded(val release: Release, val apk: java.io.File, val needsPermission: Boolean = false) : State
         /** Handed to PackageInstaller; [progress] 0..1 covers copying the APK in and Android installing it. */
         data class Installing(val release: Release, val progress: Float = 0f) : State
-        data class Failed(val message: String) : State
+        /** Failed to check, download, verify, or install. Keeps [release] when tied to a release sheet. */
+        data class Failed(val message: String, val release: Release? = null) : State
     }
 
     data class Release(
@@ -104,14 +105,22 @@ class AppUpdater(
      * only when the user asks for that build; payment-detection builds update from it.
      */
     private fun latestPaymentDetectionRelease(): Release? {
-        val request = Request.Builder().url("$RELEASES_URL?per_page=30").header("Accept", "application/vnd.github+json").build()
-        val list = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("GitHub HTTP ${response.code}")
-            org.json.JSONArray(response.body?.string().orEmpty())
+        for (page in 1..3) {
+            val request = Request.Builder()
+                .url("$RELEASES_URL?per_page=100&page=$page")
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            val list = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("GitHub HTTP ${response.code}")
+                org.json.JSONArray(response.body?.string().orEmpty())
+            }
+            val found = (0 until list.length()).map { list.getJSONObject(it) }
+                .firstOrNull { it.getString("tag_name").endsWith(PD_SUFFIX) && !it.optBoolean("draft") }
+                ?.let(::parseRelease)
+            if (found != null) return found
+            if (list.length() < 100) break
         }
-        return (0 until list.length()).map { list.getJSONObject(it) }
-            .firstOrNull { it.getString("tag_name").endsWith(PD_SUFFIX) && !it.optBoolean("draft") }
-            ?.let(::parseRelease)
+        return null
     }
 
     /**
@@ -135,6 +144,10 @@ class AppUpdater(
     fun offer(release: Release) {
         _state.value = State.Available(release)
     }
+
+    /** True when Android would reject in-place installation because an installed release is already >= [release]. */
+    fun wouldDowngrade(release: Release): Boolean =
+        wouldDowngrade(release.version, parseVersion(BuildConfig.VERSION_NAME), BuildConfig.VERSION_CODE)
 
     suspend fun check(): State = withContext(Dispatchers.IO) {
         _state.value = State.Checking
@@ -165,6 +178,13 @@ class AppUpdater(
 
     /** Downloads the APK into the app cache with progress, verifies it, then installs in-app. */
     suspend fun downloadAndInstall(release: Release) {
+        if (wouldDowngrade(release)) {
+            _state.value = State.Failed(
+                friendlyInstallMessage("INSTALL_FAILED_VERSION_DOWNGRADE", release, BuildConfig.VERSION_NAME),
+                release
+            )
+            return
+        }
         val url = release.apkUrl ?: run {
             // No APK asset on the release: fall back to the release page in the browser.
             open(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)))
@@ -173,12 +193,12 @@ class AppUpdater(
         _state.value = State.Downloading(release, null)
         val apk = runCatching { download(url, release) }.getOrElse {
             Log.w(TAG, "download failed", it)
-            _state.value = State.Failed("Download failed: check your connection")
+            _state.value = State.Failed("Download failed: check your connection", release)
             return
         }
         if (!verifyChecksum(release, Uri.fromFile(apk))) {
             apk.delete()
-            _state.value = State.Failed("Downloaded file failed its integrity check")
+            _state.value = State.Failed("Downloaded file failed its integrity check", release)
             return
         }
         _state.value = State.Downloaded(release, apk)
@@ -288,7 +308,7 @@ class AppUpdater(
                 }
             }.onFailure {
                 Log.w(TAG, "install failed", it)
-                _state.value = State.Failed("Couldn't start the installer")
+                _state.value = State.Failed("Couldn't start the installer", ready.release)
             }
         }
     }
@@ -303,7 +323,18 @@ class AppUpdater(
 
     /** Called by [UpdateInstallReceiver] when the session ends without installing. */
     internal fun onInstallFailed(message: String) {
-        _state.value = State.Failed(message)
+        val release = when (val cur = _state.value) {
+            is State.Available -> cur.release
+            is State.Installing -> cur.release
+            is State.Downloaded -> cur.release
+            is State.Failed -> cur.release
+            else -> null
+        }
+        _state.value = State.Failed(friendlyInstallMessage(message, release, BuildConfig.VERSION_NAME), release)
+    }
+
+    internal fun onInstallConfirmationOpenFailed() {
+        onInstallFailed("Couldn't open the Android installer prompt")
     }
 
     private fun open(intent: Intent) {
@@ -407,6 +438,33 @@ class AppUpdater(
             installedVersion: List<Int>
         ): Boolean =
             !paymentDetectionBuild || compareVersions(releaseVersion, installedVersion) > 0
+
+        /** Android forbids overwriting an installed versionCode with an equal or lower one. */
+        fun wouldDowngrade(
+            releaseVersion: List<Int>,
+            installedVersion: List<Int>,
+            installedVersionCode: Int
+        ): Boolean =
+            installedVersionCode > 1 && compareVersions(releaseVersion, installedVersion) <= 0
+
+        /** Maps raw PackageInstaller errors into clear user-facing guidance. */
+        fun friendlyInstallMessage(
+            rawMessage: String,
+            release: Release?,
+            installedVersionName: String
+        ): String = when {
+            rawMessage.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ||
+                rawMessage.contains("downgrade", ignoreCase = true) ->
+                "${release?.tag ?: "This release"} is older than your installed v$installedVersionName, so Android won't overwrite it in place. Download the APK in your browser (install after uninstalling, or via adb install -r -d) or wait for a newer build."
+            rawMessage.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ||
+                rawMessage.contains("signature", ignoreCase = true) ||
+                rawMessage.contains("conflicts with an existing", ignoreCase = true) ->
+                "This APK uses a different signing key than your installed app. Uninstall the existing app first or install via USB."
+            rawMessage.contains("Play Protect", ignoreCase = true) ||
+                rawMessage.contains("blocked", ignoreCase = true) ->
+                "Blocked by Play Protect or device security policy. You can download the APK in your browser and install via USB (adb install -r)."
+            else -> rawMessage
+        }
 
         /** Commit messages (oldest first, as GitHub returns them) to newest-first bullets. */
         fun commitNotes(messages: List<String>): String =
