@@ -26,7 +26,11 @@ class GroupRepositoryImpl(
                         trySend(emptyList())
                         return@addSnapshotListener
                     }
-                    val groups = snapshot?.documents?.mapNotNull { it.toObject(Group::class.java) } ?: emptyList()
+                    val groups = snapshot?.documents?.mapNotNull { doc ->
+                        // A CSV import publishes the group name after its last transaction.
+                        if (doc.id.startsWith("csv-") && doc.getString("name") == null) null
+                        else doc.toObject(Group::class.java)
+                    } ?: emptyList()
                     trySend(groups)
                 }
             awaitClose { listener.remove() }

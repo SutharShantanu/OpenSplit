@@ -97,7 +97,9 @@ class GroupDetailViewModel(
                         val balances = BalanceCalculator.netBalances(expList, settleList)
                         val suggestions = BalanceCalculator.settlementSuggestions(expList, settleList, g.simplifyDebts)
                         val resolvedMembers = members.map { member ->
-                            if (member.displayName == "Member" || member.email.isBlank()) {
+                            if (com.opensplit.data.importing.ImportedMember.isGuest(member.uid)) {
+                                member
+                            } else if (member.displayName == "Member" || member.email.isBlank()) {
                                 val match = pendingList.firstOrNull { it.groupId == groupId }
                                 if (match != null && match.email.isNotBlank()) {
                                     val name = match.email.substringBefore("@")

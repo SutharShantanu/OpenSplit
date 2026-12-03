@@ -290,6 +290,8 @@ fun AccountScreen(
                         }
                         AccountCategory.DATA_BACKUP -> {
                             DataBackupSubScreen(
+                                appContainer = appContainer,
+                                onGroupImported = { rootNavController.navigate("group_detail/$it") },
                                 expenseCount = data.allExpenses.size,
                                 onExportClick = { showExportBottomSheet = true },
                                 onClearCache = { com.opensplit.util.StorageStats.clearCache(context) },

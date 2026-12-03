@@ -100,6 +100,7 @@ adb install -r OpenSplit-v1.0.70.apk
 - **Interactive analytics:** Filter by `All Groups` or individual groups across `Month`, `Year`, and `All Time` periods with Month Summary cards, Month-over-Month change badges, Weekly & Monthly Cash Flow bar charts, interactive Category Donut breakdowns, and rule-based local takeaways.
 - **Category budgets:** Set monthly budgets per category and monitor usage with wavy progress indicators.
 - **Export & Settings Backup:** Export expenses to **CSV**, **JSON**, or **PDF**, inspect real-time Firestore **Cloud Sync** latency, clear cache, and **Back up / Restore** app preferences (theme, currency, notifications, budgets, pinned groups — excluding API keys) as `opensplit-settings.json`.
+- **Import a group from CSV.** In **Account → Backup & Export → Import a group**, choose an export with `Date,Description,Category,Cost,Currency` followed by one signed balance column per member. Review the balances, select your own name, and optionally link other members by their OpenSplit account emails. Blank emails create named guests. The import supports single-currency, single-payer expenses and two-person payment rows. Reopening the same file on the same account takes you back to the imported group.
 
 ### Built-in Open-Source AI + Optional Bring Your Own Key (BYOK)
 OpenSplit includes pre-hosted open-source AI out of the box (requiring no API key and no paid Google account) and optionally lets you connect your own keys for higher throughput:

@@ -68,6 +68,8 @@ import dev.chrisbanes.haze.HazeState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataBackupSubScreen(
+    appContainer: AppContainer,
+    onGroupImported: (String) -> Unit,
     expenseCount: Int,
     onExportClick: () -> Unit,
     onClearCache: suspend () -> Long,
@@ -124,6 +126,9 @@ fun DataBackupSubScreen(
                         }
                     }
                 }
+            }
+            item {
+                GroupCsvImportCard(appContainer, onGroupImported)
             }
             item {
                 SettingsGroupCard(title = "Export Data", icon = OpenSplitIcons.Download) {
