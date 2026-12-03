@@ -24,6 +24,37 @@ class VersionCompareTest {
     }
 
     @Test
+    fun normalBuildOffersPDRegardlessOfCrossBranchRunNumber() {
+        assertTrue(
+            AppUpdater.shouldOfferPaymentDetectionBuild(
+                paymentDetectionBuild = false,
+                releaseVersion = AppUpdater.parseVersion("v1.0.68-pd"),
+                installedVersion = AppUpdater.parseVersion("1.0.78")
+            )
+        )
+    }
+
+    @Test
+    fun PDBuildOnlyOffersNewerPDRelease() {
+        assertEquals(
+            false,
+            AppUpdater.shouldOfferPaymentDetectionBuild(
+                paymentDetectionBuild = true,
+                releaseVersion = AppUpdater.parseVersion("v1.0.68-pd"),
+                installedVersion = AppUpdater.parseVersion("1.0.68-pd")
+            )
+        )
+        assertEquals(
+            true,
+            AppUpdater.shouldOfferPaymentDetectionBuild(
+                paymentDetectionBuild = true,
+                releaseVersion = AppUpdater.parseVersion("v1.0.70-pd"),
+                installedVersion = AppUpdater.parseVersion("1.0.68-pd")
+            )
+        )
+    }
+
+    @Test
     fun notesKeepOnlyChangeList() {
         val body = """
             ## OpenSplit v1.0.31

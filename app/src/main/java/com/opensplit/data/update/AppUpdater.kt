@@ -121,7 +121,12 @@ class AppUpdater(
     suspend fun findPaymentDetectionBuild(): Result<Release?> = withContext(Dispatchers.IO) {
         runCatching {
             latestPaymentDetectionRelease()?.takeIf {
-                it.apkUrl != null && compareVersions(it.version, parseVersion(BuildConfig.VERSION_NAME)) > 0
+                it.apkUrl != null &&
+                    shouldOfferPaymentDetectionBuild(
+                        paymentDetectionBuild,
+                        it.version,
+                        parseVersion(BuildConfig.VERSION_NAME)
+                    )
             }
         }
     }
@@ -394,6 +399,14 @@ class AppUpdater(
         const val PD_SUFFIX = "-pd"
         const val REPO_API_URL = "https://api.github.com/repos/SutharShantanu/OpenSplit"
         const val RELEASES_URL = "$REPO_API_URL/releases"
+
+        /** Normal builds can cross-branch-install the PD APK; PD builds require a newer PD run. */
+        fun shouldOfferPaymentDetectionBuild(
+            paymentDetectionBuild: Boolean,
+            releaseVersion: List<Int>,
+            installedVersion: List<Int>
+        ): Boolean =
+            !paymentDetectionBuild || compareVersions(releaseVersion, installedVersion) > 0
 
         /** Commit messages (oldest first, as GitHub returns them) to newest-first bullets. */
         fun commitNotes(messages: List<String>): String =
