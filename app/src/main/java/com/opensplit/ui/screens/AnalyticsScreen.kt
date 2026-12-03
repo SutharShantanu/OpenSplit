@@ -53,6 +53,7 @@ import com.opensplit.ui.viewmodel.InsightsState
 import com.opensplit.ui.viewmodel.MonthlyBucket
 import com.opensplit.util.CurrencyFormatter
 import com.opensplit.ui.viewmodel.AnalyticsPeriodType
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import java.text.SimpleDateFormat
@@ -75,6 +76,7 @@ fun AnalyticsScreen(
     var chartMode by remember { mutableStateOf("Weekly") } // "Weekly" or "Monthly"
     var selectedChartIndex by remember { mutableIntStateOf(0) }
     var showPeriodPickerDialog by remember { mutableStateOf(false) }
+    var showGroupPickerSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = if (onNavigateBack != null) androidx.compose.material3.ScaffoldDefaults.contentWindowInsets else androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -136,27 +138,106 @@ fun AnalyticsScreen(
                         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
                     ) {
 
-                // Scope pills: "All groups" followed by one pill per group
-                val scopeIds: List<String?> = listOf(null) + analyticsState.groups.map { it.id }
-                val selectedScopeIndex = scopeIds.indexOf(analyticsState.selectedGroupId).coerceAtLeast(0)
-
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Group scope selector: defaults to "All groups", opens a searchable M3E sheet for many groups.
+                val selectedGroup = remember(analyticsState.groups, analyticsState.selectedGroupId) {
+                    analyticsState.selectedGroupId?.let { id -> analyticsState.groups.find { it.id == id } }
+                }
+                Surface(
+                    onClick = { showGroupPickerSheet = true },
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
                 ) {
-                    items(scopeIds.size) { index ->
-                        val groupId = scopeIds[index]
-                        val label = if (groupId == null) {
-                            "All groups"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (selectedGroup != null) {
+                            com.opensplit.ui.components.GroupAvatar(
+                                name = selectedGroup.name,
+                                avatarKey = selectedGroup.avatarKey,
+                                size = 40.dp
+                            )
                         } else {
-                            analyticsState.groups.find { it.id == groupId }?.name ?: "Group"
+                            com.opensplit.ui.components.ShapeAvatar(
+                                size = 40.dp,
+                                shape = com.opensplit.ui.theme.ShapeCache.expressiveClover,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                SymbolIcon(
+                                    symbol = OpenSplitIcons.Groups,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-                        FilterChip(
-                            selected = index == selectedScopeIndex,
-                            onClick = { viewModel.selectGroupScope(groupId) },
-                            label = { Text(label, maxLines = 1) }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selectedGroup?.name ?: "All groups",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (selectedGroup == null) {
+                                    com.opensplit.ui.theme.monoText {
+                                        append("Combined across ")
+                                        appendMono(analyticsState.groups.size.toString())
+                                        append(if (analyticsState.groups.size == 1) " group" else " groups")
+                                    }
+                                } else {
+                                    com.opensplit.ui.theme.monoText {
+                                        appendMono(selectedGroup.memberIds.size.toString())
+                                        append(if (selectedGroup.memberIds.size == 1) " member · " else " members · ")
+                                        append(selectedGroup.currency)
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                        if (selectedGroup != null) {
+                            IconButton(
+                                onClick = { viewModel.selectGroupScope(null) },
+                                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                SymbolIcon(
+                                    symbol = OpenSplitIcons.Close,
+                                    contentDescription = "Show all groups",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        SymbolIcon(
+                            symbol = OpenSplitIcons.Dropdown,
+                            contentDescription = "Choose group",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
+                }
+
+                if (showGroupPickerSheet) {
+                    AnalyticsGroupPickerSheet(
+                        groups = analyticsState.groups,
+                        selectedGroupId = analyticsState.selectedGroupId,
+                        onSelectGroup = { gid ->
+                            viewModel.selectGroupScope(gid)
+                            showGroupPickerSheet = false
+                        },
+                        onDismiss = { showGroupPickerSheet = false }
+                    )
                 }
 
                 // Period selection & historical navigation
@@ -1024,6 +1105,160 @@ private fun AiInsightsCard(
                         shapes = com.opensplit.ui.theme.appButtonShapes()
                     ) {
                         Text("Try again")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AnalyticsGroupPickerSheet(
+    groups: List<com.opensplit.domain.model.Group>,
+    selectedGroupId: String?,
+    onSelectGroup: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filteredGroups = remember(groups, query) {
+        if (query.isBlank()) groups
+        else groups.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            com.opensplit.ui.components.ExpressiveBottomSheetHeader(
+                title = "Filter by group",
+                subtitle = "${groups.size} ${if (groups.size == 1) "group" else "groups"} available",
+                icon = OpenSplitIcons.Groups,
+                onDismiss = onDismiss
+            )
+
+            com.opensplit.ui.components.AppSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholderText = "Search groups..."
+            )
+
+            val showAllOption = query.isBlank() || "all groups".contains(query.trim(), ignoreCase = true)
+            val pickerEntries: List<com.opensplit.domain.model.Group?> = buildList {
+                if (showAllOption) add(null)
+                addAll(filteredGroups)
+            }
+
+            if (pickerEntries.isEmpty()) {
+                com.opensplit.ui.components.ExpressiveEmptyState(
+                    title = "No matching groups",
+                    subtitle = "Try a different group name or clear your search.",
+                    symbol = OpenSplitIcons.Search
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(pickerEntries.size) { index ->
+                        val group = pickerEntries[index]
+                        val isSelected = selectedGroupId == group?.id
+                        val shape = com.opensplit.ui.components.segmentShape(index, pickerEntries.size)
+                        Surface(
+                            onClick = { onSelectGroup(group?.id) },
+                            shape = shape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (group == null) {
+                                    com.opensplit.ui.components.ShapeAvatar(
+                                        size = 40.dp,
+                                        shape = com.opensplit.ui.theme.ShapeCache.expressiveClover,
+                                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                                    ) {
+                                        SymbolIcon(OpenSplitIcons.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "All groups",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = com.opensplit.ui.theme.monoText {
+                                                append("Combined spending across ")
+                                                appendMono(groups.size.toString())
+                                                append(if (groups.size == 1) " group" else " groups")
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    com.opensplit.ui.components.GroupAvatar(
+                                        name = group.name,
+                                        avatarKey = group.avatarKey,
+                                        size = 40.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = group.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = com.opensplit.ui.theme.monoText {
+                                                appendMono(group.memberIds.size.toString())
+                                                append(if (group.memberIds.size == 1) " member · " else " members · ")
+                                                append(group.currency)
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (isSelected) {
+                                    SymbolIcon(
+                                        symbol = OpenSplitIcons.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

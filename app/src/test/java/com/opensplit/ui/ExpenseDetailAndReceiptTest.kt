@@ -1,8 +1,15 @@
 package com.opensplit.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.opensplit.data.ai.AiService
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.ExpenseItem
@@ -104,5 +111,56 @@ class ExpenseDetailAndReceiptTest {
         compose.onNodeWithText("Tip (14%)").assertIsDisplayed()
         compose.onNodeWithText("NOTES").assertIsDisplayed()
         compose.onNodeWithText("Dinner bill after team meetup").assertIsDisplayed()
+    }
+
+    @Test
+    fun expenseDetailCommentButtonGroupsFillClearAndSendNotes() {
+        val exp = Expense(
+            id = "e1",
+            groupId = "g1",
+            description = "daSusy",
+            amount = 2100.0,
+            currency = "INR",
+            paidBy = "u_me"
+        )
+        val state = ExpenseDetailUiState(
+            expense = exp,
+            memberNames = mapOf("u_me" to "You")
+        )
+        var draft by mutableStateOf("")
+        var sentComment = ""
+
+        compose.setContent {
+            OpenSplitTheme(darkTheme = false, dynamicColor = false) {
+                ExpenseDetailBody(
+                    exp = exp,
+                    detailState = state,
+                    currentUserId = "u_me",
+                    commentText = draft,
+                    onCommentTextChange = { draft = it },
+                    onSendComment = {
+                        sentComment = draft
+                        draft = ""
+                    }
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Send comment").assertIsNotEnabled()
+        compose.onNodeWithText("Looks good").performClick()
+        compose.waitForIdle()
+        assertEquals("Looks good", draft)
+        compose.onNodeWithContentDescription("Send comment").assertIsEnabled()
+
+        compose.onNodeWithContentDescription("Clear comment").performClick()
+        compose.waitForIdle()
+        assertEquals("", draft)
+
+        compose.onNodeWithText("Paid").performClick()
+        compose.onNodeWithContentDescription("Send comment").performClick()
+        compose.waitForIdle()
+        assertEquals("Paid", sentComment)
+        assertEquals("", draft)
     }
 }

@@ -36,7 +36,13 @@ fun HeaderAction(
 }
 
 /** One action in a [HeaderButtonGroup]. */
-data class MenuAction(val icon: Symbol, val label: String, val onClick: () -> Unit)
+data class MenuAction(
+    val icon: Symbol,
+    val label: String,
+    val containerColor: Color? = null,
+    val contentColor: Color? = null,
+    val onClick: () -> Unit
+)
 
 /**
  * Header actions as one connected (segmented) button group: tonal icon buttons side by side with
@@ -73,9 +79,18 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
                             pressedShape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonPressShape
                         )
                     }
+                    val buttonColors = if (action.containerColor != null || action.contentColor != null) {
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = action.containerColor ?: MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = action.contentColor ?: MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    } else {
+                        IconButtonDefaults.filledTonalIconButtonColors()
+                    }
                     FilledTonalIconButton(
                         onClick = action.onClick,
                         shapes = shapes,
+                        colors = buttonColors,
                         modifier = Modifier.size(width = 52.dp, height = 48.dp)
                     ) { SymbolIcon(action.icon, contentDescription = action.label) }
                 },

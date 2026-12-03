@@ -1,8 +1,12 @@
 package com.opensplit.ui.screens
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.opensplit.ui.components.FilterChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,12 +34,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.opensplit.ui.components.*
 import androidx.compose.animation.AnimatedContent
 import com.opensplit.ui.theme.financialPositive
+import com.opensplit.ui.theme.financialPositiveContainer
 import com.opensplit.ui.theme.financialNegative
 import com.opensplit.ui.theme.financialNeutral
 import com.opensplit.ui.theme.OpenSplitIcons
@@ -250,136 +259,192 @@ fun GroupDetailScreen(
                                         .fillMaxSize()
                                         .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
                                 ) {
-                                    // Total Spending Banner
+                                    // Total Spending Hero Card (M3 Expressive primaryContainer + ambient glow + DigitRoll)
                                     val totalSpending = remember(data.expenses) { data.expenses.sumOf { it.amount } }
                                     val currencySymbol = remember(data.group.currency) { com.opensplit.util.CurrencyFormatter.getCurrencySymbol(data.group.currency) }
 
+                                    val heroGlowColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .animateContentSize()
-                                            .padding(bottom = OpenSplitTokens.SpaceMD),
-                                        shape = MaterialTheme.shapes.large,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                            .padding(bottom = OpenSplitTokens.SpaceSM),
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                     ) {
-                                        val settle: (String?) -> Unit = { method ->
-                                            if (data.members.size > 1) {
-                                                val s = data.simplifiedSettlements.firstOrNull()
-                                                onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, method)
-                                            } else {
-                                                snackbar.showMessage("Add another member to this group before settling up")
-                                            }
-                                        }
-                                        val totalSummary: @Composable (Modifier) -> Unit = { colMod ->
-                                            Column(modifier = colMod) {
-                                                Text(
-                                                    text = "Group total spending",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                val formattedTotal = "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(totalSpending, showSymbol = false)}"
-                                                com.opensplit.ui.components.DigitRoll(
-                                                    text = formattedTotal,
-                                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontFamily = com.opensplit.ui.theme.MoneyFontFamily
-                                                    ),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    contentDescription = "Group total spending $formattedTotal"
-                                                )
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = "This month",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        val settleButton: @Composable () -> Unit = {
-                                            // M3 Expressive split button: settle, or pick how you'll pay from the menu.
-                                            com.opensplit.ui.components.ExpressiveSplitButton(
-                                                leadingText = "Settle up",
-                                                leadingIcon = OpenSplitIcons.Settle,
-                                                onPrimaryClick = { settle(null) },
-                                                options = listOf(
-                                                    com.opensplit.ui.components.SplitOption("UPI", "Settle via UPI"),
-                                                    com.opensplit.ui.components.SplitOption("CASH", "Settle in cash"),
-                                                    com.opensplit.ui.components.SplitOption("BANK_TRANSFER", "Settle by bank transfer")
-                                                ),
-                                                onOptionSelected = { settle(it) },
-                                                trailingDescription = "Choose how to pay"
-                                            )
-                                        }
-                                        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                                        BoxWithConstraints(
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(OpenSplitTokens.SpaceLG)
-                                        ) {
-                                            if (maxWidth < 295.dp || fontScale >= 1.5f) {
-                                                Column(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
-                                                ) {
-                                                    totalSummary(Modifier.fillMaxWidth())
-                                                    settleButton()
+                                                .drawBehind {
+                                                    val r = 100.dp.toPx()
+                                                    val c = Offset(size.width - 28.dp.toPx(), 20.dp.toPx())
+                                                    drawCircle(
+                                                        brush = Brush.radialGradient(
+                                                            colors = listOf(heroGlowColor, Color.Transparent),
+                                                            center = c,
+                                                            radius = r
+                                                        ),
+                                                        radius = r,
+                                                        center = c
+                                                    )
                                                 }
-                                            } else {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val settle: (String?) -> Unit = { method ->
+                                                if (data.members.size > 1) {
+                                                    val s = data.simplifiedSettlements.firstOrNull()
+                                                    onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, method)
+                                                } else {
+                                                    snackbar.showMessage("Add another member to this group before settling up")
+                                                }
+                                            }
+                                            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                                            val heroAmountStyle = MaterialTheme.typography.headlineLarge.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                            )
+                                            val totalSummary: @Composable (Modifier) -> Unit = { colMod ->
+                                                Column(
+                                                    modifier = colMod,
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    // Weighted so the button keeps its width cleanly on standard+ widths.
-                                                    totalSummary(Modifier.weight(1f))
-                                                    settleButton()
+                                                    Text(
+                                                        text = "Group total spending",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    )
+                                                    val formattedTotal = "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(totalSpending, showSymbol = false)}"
+                                                    DigitRoll(
+                                                        text = formattedTotal,
+                                                        style = if (fontScale >= 1.3f) heroAmountStyle.copy(fontSize = (heroAmountStyle.fontSize.value * 0.85f).sp) else heroAmountStyle,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        contentDescription = "Group total spending $formattedTotal"
+                                                    )
+                                                    if (data.expenses.isNotEmpty()) {
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                        StatusBadge(
+                                                            label = "${data.expenses.size} ${if (data.expenses.size == 1) "expense" else "expenses"} · ${data.group.currency}",
+                                                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            val settleButton: @Composable () -> Unit = {
+                                                // M3 Expressive split button: settle, or pick how you'll pay from the menu.
+                                                ExpressiveSplitButton(
+                                                    leadingText = "Settle up",
+                                                    leadingIcon = OpenSplitIcons.Settle,
+                                                    onPrimaryClick = { settle(null) },
+                                                    options = listOf(
+                                                        SplitOption("UPI", "Settle via UPI"),
+                                                        SplitOption("CASH", "Settle in cash"),
+                                                        SplitOption("BANK_TRANSFER", "Settle by bank transfer")
+                                                    ),
+                                                    onOptionSelected = { settle(it) },
+                                                    trailingDescription = "Choose how to pay"
+                                                )
+                                            }
+                                            BoxWithConstraints(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
+                                            ) {
+                                                if (maxWidth < 310.dp || fontScale >= 1.4f) {
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
+                                                    ) {
+                                                        totalSummary(Modifier.fillMaxWidth())
+                                                        settleButton()
+                                                    }
+                                                } else {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        totalSummary(Modifier.weight(1f))
+                                                        settleButton()
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
-                                    // Settle-up suggestion: only when someone actually owes the signed-in user.
+                                    // Settle-up suggestion card: ExpressiveCard with UserAvatar, ValuePill & tonal Settle CTA.
                                     val me = viewModel.currentUserId
                                     val owedToMe = data.simplifiedSettlements.filter { it.toUid == me && it.amount > 0.01 }
                                     if (owedToMe.isNotEmpty()) {
                                         val top = owedToMe.maxBy { it.amount }
-                                        val who = data.members.find { it.uid == top.fromUid }?.displayName ?: "Someone"
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(bottom = OpenSplitTokens.SpaceMD),
-                                            shape = MaterialTheme.shapes.large,
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                        val whoUser = data.members.find { it.uid == top.fromUid }
+                                        val who = whoUser?.displayName ?: "Someone"
+                                        ExpressiveCard(
+                                            onClick = { onNavigateToSettleUp(top.fromUid, top.toUid, top.amount, null) },
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)
                                         ) {
-                                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                UserAvatar(
+                                                    photoUrl = whoUser?.photoUrl,
+                                                    displayName = who,
+                                                    size = 44.dp
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "$who owes you",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    )
+                                                    @OptIn(ExperimentalLayoutApi::class)
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        itemVerticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        ExpressiveValuePill(
+                                                            valueText = com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency),
+                                                            direction = ValueDirection.Down,
+                                                            containerColor = MaterialTheme.colorScheme.financialPositiveContainer,
+                                                            contentColor = MaterialTheme.colorScheme.financialPositive
+                                                        )
+                                                        if (owedToMe.size > 1) {
+                                                            StatusBadge(
+                                                                label = "+${owedToMe.size - 1} more",
+                                                                tone = ExpressiveTone.Secondary
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.width(12.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        com.opensplit.ui.theme.monoText {
-                                                            append("$who owes you ")
-                                                            appendMono(com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency))
-                                                        },
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Text(
-                                                        if (owedToMe.size > 1) com.opensplit.ui.theme.monoText {
-                                                            appendMono(owedToMe.size.toString())
-                                                            append(" people owe you in this group")
-                                                        } else androidx.compose.ui.text.AnnotatedString("Record it once they pay you"),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
+                                                FilledTonalButton(
+                                                    onClick = { onNavigateToSettleUp(top.fromUid, top.toUid, top.amount, null) },
+                                                    shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("Settle", fontWeight = FontWeight.Bold)
                                                 }
-                                                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { onNavigateToSettleUp(top.fromUid, top.toUid, top.amount, null) }) { Text("Settle up") }
                                             }
                                         }
+                                    } else {
+                                        Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                                     }
 
                                     if (data.expenses.isNotEmpty()) {
@@ -409,92 +474,149 @@ fun GroupDetailScreen(
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize()) {
+                                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                                        val expenseSections = remember(filteredExpenses, sortOrder, locale) {
+                                            when (sortOrder) {
+                                                ExpenseSortOrder.DATE_NEWEST ->
+                                                    filteredExpenses.groupBy { exp ->
+                                                        com.opensplit.util.DateBuckets.labelFor(exp.date.toDate(), locale = locale)
+                                                    }.entries.map { it.key to it.value }
+                                                ExpenseSortOrder.CATEGORY ->
+                                                    filteredExpenses.groupBy { it.category.ifBlank { "General" } }
+                                                        .entries.map { it.key to it.value }
+                                                ExpenseSortOrder.AMOUNT_HIGHEST ->
+                                                    listOf(null to filteredExpenses)
+                                            }
+                                        }
+                                        val scrollLabels = remember(expenseSections) {
+                                            buildList {
+                                                expenseSections.forEach { (headerLabel, sectionItems) ->
+                                                    if (headerLabel != null) add(headerLabel)
+                                                    sectionItems.forEach { exp ->
+                                                        add(headerLabel ?: exp.description.take(1).uppercase())
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         LazyColumn(
                                             state = listState,
                                             contentPadding = PaddingValues(bottom = 96.dp),
-                                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
                                             modifier = Modifier.fillMaxSize()
                                         ) {
-                                            items(filteredExpenses, key = { it.id }) { exp ->
-                                                val categoryIcon = getCategoryIcon(exp.category)
-                                                val (categoryBg, categoryFg) = com.opensplit.ui.components.rememberCategoryColors(exp.category)
-                                                val dateStr = remember(exp.date) {
-                                                    try {
-                                                        SimpleDateFormat("MMM d", Locale.getDefault()).format(exp.date.toDate())
-                                                    } catch (e: Exception) { "" }
-                                                }
-
-                                                com.opensplit.ui.components.SwipeActionRow(
-                                                    modifier = Modifier.animateItem(),
-                                                    startAction = com.opensplit.ui.components.SwipeAction(
-                                                        icon = OpenSplitIcons.Edit, label = "Edit",
-                                                        container = MaterialTheme.colorScheme.primaryContainer,
-                                                        onContainer = MaterialTheme.colorScheme.onPrimaryContainer
-                                                    ) { onNavigateToEditExpense(data.group.id, exp.id) },
-                                                    endAction = com.opensplit.ui.components.SwipeAction(
-                                                        icon = OpenSplitIcons.Delete, label = "Delete",
-                                                        container = MaterialTheme.colorScheme.errorContainer,
-                                                        onContainer = MaterialTheme.colorScheme.onErrorContainer,
-                                                        primary = false
-                                                    ) {
-                                                        busy.show("Deleting expense…")
-                                                        viewModel.deleteExpense(exp.id) { ok ->
-                                                            busy.hide()
-                                                            if (ok) snackbar.showUndo("Deleted ${exp.description}") { viewModel.restoreExpense(exp.id) }
-                                                            else snackbar.showMessage("Couldn't delete ${exp.description}")
+                                            expenseSections.forEachIndexed { sectionIdx, (headerLabel, bucketExpenses) ->
+                                                if (headerLabel != null) {
+                                                    item(key = "expense_section_$headerLabel") {
+                                                        val bucketSum = remember(bucketExpenses) { bucketExpenses.sumOf { it.amount } }
+                                                        val currency = bucketExpenses.firstOrNull()?.currency ?: data.group.currency
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(
+                                                                    start = 4.dp,
+                                                                    end = 4.dp,
+                                                                    top = if (sectionIdx > 0) 12.dp else 2.dp,
+                                                                    bottom = 6.dp
+                                                                ),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = headerLabel,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                            StatusBadge(
+                                                                label = "${bucketExpenses.size} · ${com.opensplit.util.CurrencyFormatter.format(bucketSum, currency)}",
+                                                                tone = ExpressiveTone.Neutral
+                                                            )
                                                         }
                                                     }
-                                                ) {
-                                                ListItem(
-                                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(MaterialTheme.shapes.medium)
-                                                        .clickable { onNavigateToExpenseDetail(data.group.id, exp.id) },
-                                                    headlineContent = {
-                                                        Text(
-                                                            text = exp.description,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                    },
-                                                    supportingContent = {
-                                                        val payerName = data.members.find { it.uid == exp.paidBy }?.displayName ?: "Unknown"
-                                                        Text(
-                                                            text = "Paid by $payerName • $dateStr",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    },
-                                                    leadingContent = {
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = categoryBg,
-                                                            modifier = Modifier.size(40.dp)
+                                                }
+                                                itemsIndexed(bucketExpenses, key = { _, e -> e.id }) { idx, exp ->
+                                                    val rowShape = segmentShape(idx, bucketExpenses.size)
+                                                    val categoryIcon = getCategoryIcon(exp.category)
+                                                    val (categoryBg, categoryFg) = com.opensplit.ui.components.rememberCategoryColors(exp.category)
+                                                    val dateStr = remember(exp.date, locale) {
+                                                        try {
+                                                            SimpleDateFormat("MMM d", locale).format(exp.date.toDate())
+                                                        } catch (e: Exception) { "" }
+                                                    }
+
+                                                    com.opensplit.ui.components.SwipeActionRow(
+                                                        modifier = Modifier.animateItem(),
+                                                        shape = rowShape,
+                                                        startAction = com.opensplit.ui.components.SwipeAction(
+                                                            icon = OpenSplitIcons.Edit, label = "Edit",
+                                                            container = MaterialTheme.colorScheme.primaryContainer,
+                                                            onContainer = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        ) { onNavigateToEditExpense(data.group.id, exp.id) },
+                                                        endAction = com.opensplit.ui.components.SwipeAction(
+                                                            icon = OpenSplitIcons.Delete, label = "Delete",
+                                                            container = MaterialTheme.colorScheme.errorContainer,
+                                                            onContainer = MaterialTheme.colorScheme.onErrorContainer,
+                                                            primary = false
                                                         ) {
-                                                            Box(contentAlignment = Alignment.Center) {
-                                                                SymbolIcon(
-                                                                    symbol = categoryIcon,
-                                                                    contentDescription = exp.category,
-                                                                    tint = categoryFg,
-                                                                    modifier = Modifier.size(20.dp)
-                                                                )
+                                                            busy.show("Deleting expense…")
+                                                            viewModel.deleteExpense(exp.id) { ok ->
+                                                                busy.hide()
+                                                                if (ok) snackbar.showUndo("Deleted ${exp.description}") { viewModel.restoreExpense(exp.id) }
+                                                                else snackbar.showMessage("Couldn't delete ${exp.description}")
                                                             }
                                                         }
-                                                    },
-                                                    trailingContent = {
-                                                        Text(
-                                                            text = com.opensplit.ui.theme.monoText {
-                                                                appendMono(com.opensplit.util.CurrencyFormatter.format(exp.amount, exp.currency))
-                                                                if (exp.currency != data.group.currency) append(" ${exp.currency}")
+                                                    ) {
+                                                        ListItem(
+                                                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clip(rowShape)
+                                                                .clickable { onNavigateToExpenseDetail(data.group.id, exp.id) },
+                                                            headlineContent = {
+                                                                Text(
+                                                                    text = exp.description,
+                                                                    style = MaterialTheme.typography.titleMedium,
+                                                                    fontWeight = FontWeight.SemiBold
+                                                                )
                                                             },
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.Bold
+                                                            supportingContent = {
+                                                                val payerName = data.members.find { it.uid == exp.paidBy }?.displayName ?: "Unknown"
+                                                                Text(
+                                                                    text = "Paid by $payerName • $dateStr",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            },
+                                                            leadingContent = {
+                                                                Surface(
+                                                                    shape = CircleShape,
+                                                                    color = categoryBg,
+                                                                    modifier = Modifier.size(40.dp)
+                                                                ) {
+                                                                    Box(contentAlignment = Alignment.Center) {
+                                                                        SymbolIcon(
+                                                                            symbol = categoryIcon,
+                                                                            contentDescription = exp.category,
+                                                                            tint = categoryFg,
+                                                                            modifier = Modifier.size(20.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            },
+                                                            trailingContent = {
+                                                                Text(
+                                                                    text = com.opensplit.ui.theme.monoText {
+                                                                        appendMono(com.opensplit.util.CurrencyFormatter.format(exp.amount, exp.currency))
+                                                                        if (exp.currency != data.group.currency) append(" ${exp.currency}")
+                                                                    },
+                                                                    style = MaterialTheme.typography.titleMedium,
+                                                                    fontWeight = FontWeight.Bold
+                                                                )
+                                                            }
                                                         )
                                                     }
-                                                )
                                                 }
-                                                Spacer(Modifier.height(6.dp))
                                             }
                                         }
 
@@ -504,7 +626,7 @@ fun GroupDetailScreen(
                                                 .align(Alignment.CenterEnd)
                                                 .fillMaxHeight(),
                                             labelResolver = { index ->
-                                                filteredExpenses.getOrNull(index)?.description?.take(1)?.uppercase()
+                                                scrollLabels.getOrNull(index)
                                             }
                                         )
                                     }
@@ -549,42 +671,80 @@ fun GroupDetailScreen(
                                 if (data.simplifiedSettlements.isNotEmpty()) {
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = MaterialTheme.shapes.large,
+                                        shape = MaterialTheme.shapes.extraLarge,
                                         colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
-                                        )
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                        ),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(OpenSplitTokens.SpaceLG)) {
-                                            Text(
-                                                text = "Suggested payments",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
-                                            data.simplifiedSettlements.forEach { s ->
+                                        Column(
+                                            modifier = Modifier.padding(OpenSplitTokens.SpaceLG),
+                                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Suggested payments",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                StatusBadge(
+                                                    label = "${data.simplifiedSettlements.size} suggested",
+                                                    tone = ExpressiveTone.Tertiary
+                                                )
+                                            }
+                                            ExpressiveGroupedList(
+                                                items = data.simplifiedSettlements,
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                onItemClick = { _, s ->
+                                                    onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null)
+                                                }
+                                            ) { _, s ->
+                                                val fromUser = data.members.find { it.uid == s.fromUid }
+                                                val fromName = if (s.fromUid == currentUid) "You" else nameOf(s.fromUid)
+                                                val toName = if (s.toUid == currentUid) "You" else nameOf(s.toUid)
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .heightIn(min = 48.dp)
-                                                        .clip(MaterialTheme.shapes.small)
-                                                        .clickable { onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null) }
-                                                        .padding(vertical = 8.dp, horizontal = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                        .heightIn(min = 60.dp)
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
-                                                    Text(
-                                                        text = com.opensplit.ui.theme.monoText {
-                                                            append("${nameOf(s.fromUid)} → ${nameOf(s.toUid)}: ")
-                                                            appendMono(com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency))
-                                                        },
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        modifier = Modifier.weight(1f)
+                                                    UserAvatar(
+                                                        photoUrl = fromUser?.photoUrl,
+                                                        displayName = fromName,
+                                                        size = 40.dp
                                                     )
-                                                    Text(
-                                                        text = "Settle",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "$fromName \u2192 $toName",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency),
+                                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                                fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                                            ),
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                    FilledTonalButton(
+                                                        onClick = { onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null) },
+                                                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                                        modifier = Modifier.heightIn(min = 48.dp)
+                                                    ) {
+                                                        Text("Settle", fontWeight = FontWeight.Bold)
+                                                    }
                                                 }
                                             }
                                         }
@@ -593,34 +753,42 @@ fun GroupDetailScreen(
                                 }
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.large,
+                                    shape = MaterialTheme.shapes.extraLarge,
                                     colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                                 ) {
-                                    Column(modifier = Modifier.padding(OpenSplitTokens.SpaceLG)) {
+                                    Column(
+                                        modifier = Modifier.padding(OpenSplitTokens.SpaceLG),
+                                        verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                                    ) {
                                         Text(
                                             text = "Group Balances Summary",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
                                         // Bars scale to the largest balance so members compare at a glance.
+                                        val sortedMembers = remember(data.members, data.balances) {
+                                            data.members.sortedByDescending { data.balances[it.uid] ?: 0.0 }
+                                        }
                                         val maxAbs = data.members.maxOfOrNull { kotlin.math.abs(data.balances[it.uid] ?: 0.0) }
                                             ?.takeIf { it > 0.01 } ?: 1.0
-                                        data.members
-                                            .sortedByDescending { data.balances[it.uid] ?: 0.0 }
-                                            .forEach { user ->
-                                                MemberBalanceBar(
-                                                    user = user,
-                                                    balance = data.balances[user.uid] ?: 0.0,
-                                                    maxAbs = maxAbs,
-                                                    currency = data.group.currency
-                                                )
-                                            }
+                                        ExpressiveGroupedList(
+                                            items = sortedMembers,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        ) { _, user ->
+                                            MemberBalanceBar(
+                                                user = user,
+                                                balance = data.balances[user.uid] ?: 0.0,
+                                                maxAbs = maxAbs,
+                                                currency = data.group.currency
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(24.dp))
                                 }
                             }
                         }
@@ -729,31 +897,45 @@ fun GroupDetailScreen(
                                             )
                                         }
 
-                                        items(data.members, key = { it.uid }) { user ->
-                                            ListItem(
-                                                headlineContent = { Text(user.displayName, fontWeight = FontWeight.SemiBold) },
-                                                supportingContent = { Text(user.email, style = MaterialTheme.typography.bodySmall) },
-                                                leadingContent = {
+                                        item(key = "members_grouped_list") {
+                                            ExpressiveGroupedList(
+                                                items = data.members,
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                            ) { _, user ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 60.dp)
+                                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
                                                     com.opensplit.ui.components.UserAvatar(user.photoUrl, user.displayName, size = 44.dp)
-                                                },
-                                                trailingContent = {
-                                                    if (user.uid == data.group.createdBy) {
-                                                        Surface(
-                                                            shape = OpenSplitTokens.PillShape,
-                                                            color = MaterialTheme.colorScheme.primaryContainer
-                                                        ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = user.displayName,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        if (user.email.isNotBlank()) {
                                                             Text(
-                                                                "Owner",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                                text = user.email,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                             )
                                                         }
                                                     }
+                                                    if (user.uid == data.group.createdBy) {
+                                                        StatusBadge(
+                                                            label = "Owner",
+                                                            tone = ExpressiveTone.Primary
+                                                        )
+                                                    }
                                                 }
-                                            )
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
                                         }
 
                                         if (data.formerMembers.isNotEmpty()) {
@@ -767,16 +949,37 @@ fun GroupDetailScreen(
                                                     modifier = Modifier.padding(vertical = OpenSplitTokens.SpaceXS)
                                                 )
                                             }
-                                            items(data.formerMembers, key = { "former_" + it.uid }) { user ->
-                                                ListItem(
-                                                    headlineContent = { Text(user.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                                    supportingContent = { Text("Past expenses still show their share", style = MaterialTheme.typography.bodySmall) },
-                                                    trailingContent = {
-                                                        Surface(shape = OpenSplitTokens.PillShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                                                            Text("Left", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                                            item(key = "former_members_grouped_list") {
+                                                ExpressiveGroupedList(
+                                                    items = data.formerMembers,
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                                ) { _, user ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        com.opensplit.ui.components.UserAvatar(user.photoUrl, user.displayName, size = 40.dp)
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = user.displayName,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            Text(
+                                                                text = "Past expenses still show their share",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
                                                         }
+                                                        StatusBadge(
+                                                            label = "Left",
+                                                            tone = ExpressiveTone.Neutral
+                                                        )
                                                     }
-                                                )
+                                                }
                                             }
                                         }
 
@@ -1237,49 +1440,69 @@ fun GroupDetailScreen(
 private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Double, maxAbs: Double, currency: String) {
     val owes = balance < -0.01
     val getsBack = balance > 0.01
-    val color = if (getsBack) MaterialTheme.colorScheme.financialPositive else if (owes) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.financialNeutral
+    val color = if (getsBack) MaterialTheme.colorScheme.financialPositive else if (owes) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialNeutral
     val fraction by androidx.compose.animation.core.animateFloatAsState(
         targetValue = (kotlin.math.abs(balance) / maxAbs).toFloat().coerceIn(0f, 1f),
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "balanceBar"
     )
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             com.opensplit.ui.components.UserAvatar(user.photoUrl, user.displayName, size = 40.dp)
-            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(user.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(
-                    when { getsBack -> "Gets back"; owes -> "Owes"; else -> "Settled up" },
+                    text = user.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = when { getsBack -> "Gets back"; owes -> "Owes"; else -> "Settled up" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (owes || getsBack) {
-                Text(
-                    (if (getsBack) "+" else "−") + com.opensplit.util.CurrencyFormatter.format(kotlin.math.abs(balance), currency),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
-                    fontWeight = FontWeight.Bold,
-                    color = color
+            when {
+                getsBack -> ExpressiveValuePill(
+                    valueText = com.opensplit.util.CurrencyFormatter.format(balance, currency),
+                    direction = ValueDirection.Down,
+                    containerColor = MaterialTheme.colorScheme.financialPositiveContainer,
+                    contentColor = MaterialTheme.colorScheme.financialPositive,
+                    accessibilityLabel = "${user.displayName} gets back ${com.opensplit.util.CurrencyFormatter.format(balance, currency)}"
+                )
+                owes -> ExpressiveValuePill(
+                    valueText = com.opensplit.util.CurrencyFormatter.format(-balance, currency),
+                    direction = ValueDirection.Up,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    accessibilityLabel = "${user.displayName} owes ${com.opensplit.util.CurrencyFormatter.format(-balance, currency)}"
+                )
+                else -> StatusBadge(
+                    label = "Settled",
+                    tone = ExpressiveTone.Neutral
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        val track = MaterialTheme.colorScheme.surfaceContainerHighest
-        Row(modifier = Modifier.fillMaxWidth().height(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(track),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                if (owes) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color))
-            }
-            Box(Modifier.width(2.dp).height(14.dp).background(MaterialTheme.colorScheme.outline))
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(track),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (getsBack) Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color))
-            }
+        if (owes || getsBack) {
+            LinearWavyProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    },
+                color = color,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
         }
     }
 }

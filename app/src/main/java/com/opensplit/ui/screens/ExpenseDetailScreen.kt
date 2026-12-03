@@ -38,7 +38,7 @@ import com.opensplit.ui.viewmodel.ExpenseDetailViewModel
 import com.opensplit.util.CurrencyFormatter
 import java.text.SimpleDateFormat
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpenseDetailScreen(
     viewModel: ExpenseDetailViewModel,
@@ -70,32 +70,37 @@ fun ExpenseDetailScreen(
                 },
                 actions = {
                     val expense = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.expense
-                    if (expense?.recurrence?.frequency?.let { it != RecurrenceFrequency.NONE } == true) {
-                        IconButton(
-                            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                            onClick = onNavigateToRecurringBills
-                        ) {
-                            SymbolIcon(
-                                symbol = OpenSplitIcons.Autorenew,
-                                contentDescription = "Open recurring bills",
-                                tint = MaterialTheme.colorScheme.primary
+                    val deleteBg = MaterialTheme.colorScheme.errorContainer
+                    val deleteFg = MaterialTheme.colorScheme.onErrorContainer
+                    val actionsList = buildList {
+                        if (expense?.recurrence?.frequency?.let { it != RecurrenceFrequency.NONE } == true) {
+                            add(
+                                com.opensplit.ui.components.MenuAction(
+                                    icon = OpenSplitIcons.Autorenew,
+                                    label = "Open recurring bills",
+                                    onClick = onNavigateToRecurringBills
+                                )
                             )
                         }
-                    }
-                    IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onNavigateToEdit) {
-                        SymbolIcon(
-                            symbol = OpenSplitIcons.Edit,
-                            contentDescription = "Edit expense",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        add(
+                            com.opensplit.ui.components.MenuAction(
+                                icon = OpenSplitIcons.Edit,
+                                label = "Edit expense",
+                                onClick = onNavigateToEdit
+                            )
+                        )
+                        add(
+                            com.opensplit.ui.components.MenuAction(
+                                icon = OpenSplitIcons.Delete,
+                                label = "Delete expense",
+                                containerColor = deleteBg,
+                                contentColor = deleteFg,
+                                onClick = { showDeleteConfirmDialog = true }
+                            )
                         )
                     }
-                    IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = { showDeleteConfirmDialog = true }) {
-                        SymbolIcon(
-                            symbol = OpenSplitIcons.Delete,
-                            contentDescription = "Delete expense",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
+                    com.opensplit.ui.components.HeaderButtonGroup(actionsList)
+                    Spacer(Modifier.width(8.dp))
                 }
             )
         }
@@ -195,7 +200,7 @@ fun ExpenseDetailScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExpenseDetailBody(
     exp: Expense,
@@ -718,23 +723,30 @@ internal fun ExpenseDetailBody(
 
             if (detailState.comments.isEmpty()) {
                 item(key = "no_comments") {
-                    Text(
-                        text = "No comments yet. Leave a note below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                items(detailState.comments, key = { it.id }) { comment ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
+                        Text(
+                            text = "No comments yet. Pick a quick note or type below.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                item(key = "comments_grouped_list") {
+                    com.opensplit.ui.components.ExpressiveGroupedList(
+                        items = detailState.comments,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) { _, comment ->
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = comment.text,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             val time = SimpleDateFormat("MMM d, h:mm a", locale)
@@ -750,37 +762,135 @@ internal fun ExpenseDetailBody(
             }
         }
 
-        // Pinned comment input
+        // Pinned comment input with quick-note ButtonGroup + connected [Clear | Send] ButtonGroup
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 720.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp
         ) {
-            Row(
+            val quickNotes = remember { listOf("Looks good", "Paid", "Check split") }
+            val canSend = commentText.isNotBlank()
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = commentText,
-                    onValueChange = onCommentTextChange,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Add a comment or note...") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    shape = MaterialTheme.shapes.small,
-                    singleLine = true
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
-                    shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                    onClick = onSendComment,
-                    enabled = commentText.isNotBlank()
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
-                    SymbolIcon(OpenSplitIcons.Send, contentDescription = "Send comment", tint = MaterialTheme.colorScheme.primary)
+                    quickNotes.forEachIndexed { idx, note ->
+                        val selected = commentText.trim() == note
+                        ToggleButton(
+                            checked = selected,
+                            onCheckedChange = { checked ->
+                                onCommentTextChange(if (checked) note else "")
+                            },
+                            shapes = when (idx) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                quickNotes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .heightIn(min = 40.dp)
+                        ) {
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = commentText,
+                        onValueChange = onCommentTextChange,
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Add a comment or note...") },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        shape = CircleShape,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary
+                        ),
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ButtonGroup(
+                        overflowIndicator = { menuState ->
+                            ButtonGroupDefaults.OverflowIndicator(menuState)
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        customItem(
+                            buttonGroupContent = {
+                                FilledTonalIconButton(
+                                    onClick = { onCommentTextChange("") },
+                                    enabled = canSend,
+                                    shapes = IconButtonShapes(
+                                        shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                                        pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape
+                                    ),
+                                    modifier = Modifier.size(width = 48.dp, height = 48.dp)
+                                ) {
+                                    SymbolIcon(OpenSplitIcons.Close, contentDescription = "Clear comment")
+                                }
+                            },
+                            menuContent = { state ->
+                                DropdownMenuItem(
+                                    text = { Text("Clear comment") },
+                                    leadingIcon = { SymbolIcon(OpenSplitIcons.Close, contentDescription = null) },
+                                    enabled = canSend,
+                                    onClick = {
+                                        state.dismiss()
+                                        onCommentTextChange("")
+                                    }
+                                )
+                            }
+                        )
+                        customItem(
+                            buttonGroupContent = {
+                                FilledIconButton(
+                                    onClick = onSendComment,
+                                    enabled = canSend,
+                                    shapes = IconButtonShapes(
+                                        shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                                        pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape
+                                    ),
+                                    modifier = Modifier.size(width = 52.dp, height = 48.dp)
+                                ) {
+                                    SymbolIcon(OpenSplitIcons.Send, contentDescription = "Send comment")
+                                }
+                            },
+                            menuContent = { state ->
+                                DropdownMenuItem(
+                                    text = { Text("Send comment") },
+                                    leadingIcon = { SymbolIcon(OpenSplitIcons.Send, contentDescription = null) },
+                                    enabled = canSend,
+                                    onClick = {
+                                        state.dismiss()
+                                        onSendComment()
+                                    }
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }

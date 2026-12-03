@@ -135,7 +135,6 @@ fun CreateGroupDialog(
                 Box(
                     modifier = Modifier
                         .size(76.dp)
-                        .clip(CircleShape)
                         .clickable { showAvatars = !showAvatars }
                         .semantics {
                             role = Role.Button

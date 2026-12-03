@@ -92,8 +92,12 @@ fun StatusBadge(
     tone: ExpressiveTone = ExpressiveTone.Primary,
     icon: Symbol? = null,
     liveDot: Boolean = false,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
 ) {
-    val (bg, fg) = toneColors(tone)
+    val (defaultBg, defaultFg) = toneColors(tone)
+    val bg = containerColor ?: defaultBg
+    val fg = contentColor ?: defaultFg
     val breath = if (liveDot) rememberBreathing() else 0f
     Surface(
         shape = CircleShape,

@@ -27,6 +27,7 @@ import com.opensplit.ui.components.ExpressiveEmptyState
 import com.opensplit.ui.components.ExpressiveScrollBar
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.opensplit.ui.components.FriendInvitesSection
+import com.opensplit.ui.components.HeroBalanceCard
 import com.opensplit.ui.components.IncomingFriendRequestsCard
 import com.opensplit.ui.components.StateLayout
 import com.opensplit.ui.components.responsiveContentWidth
@@ -191,51 +192,54 @@ fun FriendsScreen(
                             }
 
                             item(key = "total_balance_card") {
-                                val netTotal = remember(balances) {
-                                    balances.sumOf { fb ->
-                                        fb.nonZeroBalances.sumOf { it.second }
+                                val summary = remember(balances) {
+                                    val byCurrency = linkedMapOf<String, Double>()
+                                    val owedByCur = linkedMapOf<String, Double>()
+                                    val oweByCur = linkedMapOf<String, Double>()
+                                    balances.forEach { fb ->
+                                        fb.nonZeroBalances.forEach { (cur, amt) ->
+                                            byCurrency[cur] = (byCurrency[cur] ?: 0.0) + amt
+                                            if (amt > 0.01) owedByCur[cur] = (owedByCur[cur] ?: 0.0) + amt
+                                            else if (amt < -0.01) oweByCur[cur] = (oweByCur[cur] ?: 0.0) + (-amt)
+                                        }
                                     }
+                                    val primaryCur = byCurrency.entries
+                                        .maxByOrNull { abs(it.value) }?.key
+                                        ?: balances.firstOrNull()?.nonZeroBalances?.firstOrNull()?.first
+                                        ?: "INR"
+                                    val net = byCurrency[primaryCur] ?: 0.0
+                                    val owed = owedByCur[primaryCur] ?: 0.0
+                                    val owe = oweByCur[primaryCur] ?: 0.0
+                                    val extraCount = (byCurrency.keys - primaryCur).count { abs(byCurrency[it] ?: 0.0) > 0.01 }
+                                    Triple(primaryCur, Triple(net, owed, owe), extraCount)
                                 }
-                                val formattedNet = remember(netTotal) {
-                                    val sign = if (netTotal > 0.01) "+" else if (netTotal < -0.01) "-" else ""
-                                    val absVal = com.opensplit.util.CurrencyFormatter.format(abs(netTotal), showSymbol = true)
-                                    "$sign$absVal"
-                                }
+                                val (primaryCurrency, figures, extraCurrencies) = summary
+                                val (netTotal, totalOwed, totalOwe) = figures
 
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = OpenSplitTokens.SpaceSM),
-                                    shape = MaterialTheme.shapes.large,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                                    )
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(OpenSplitTokens.SpaceLG)
-                                    ) {
-                                        Text(
-                                            text = "Total Balance",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = formattedNet,
-                                            style = MaterialTheme.typography.displayMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (netTotal > 0.01) MaterialTheme.colorScheme.financialPositive else if (netTotal < -0.01) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = if (netTotal > 0.01) "You are owed in total" else if (netTotal < -0.01) "You owe in total" else "All settled up",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
-                                        )
-                                    }
-                                }
+                                HeroBalanceCard(
+                                    amount = netTotal,
+                                    currency = primaryCurrency,
+                                    youAreOwed = totalOwed,
+                                    youOwe = totalOwe,
+                                    subtitle = if (extraCurrencies > 0) {
+                                        "Showing $primaryCurrency balances (+$extraCurrencies more)"
+                                    } else null,
+                                    onOwedToYouClick = {
+                                        selectedFilter = if (selectedFilter == FriendFilterOption.OWED_TO_YOU) {
+                                            FriendFilterOption.ALL
+                                        } else {
+                                            FriendFilterOption.OWED_TO_YOU
+                                        }
+                                    },
+                                    onYouOweClick = {
+                                        selectedFilter = if (selectedFilter == FriendFilterOption.YOU_OWE) {
+                                            FriendFilterOption.ALL
+                                        } else {
+                                            FriendFilterOption.YOU_OWE
+                                        }
+                                    },
+                                    modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
+                                )
                             }
 
                             item(key = "filter_row") {

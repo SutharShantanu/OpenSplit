@@ -63,6 +63,7 @@ fun SwipeActionRow(
     endAction: SwipeAction? = null,
     startActions: List<SwipeAction> = listOfNotNull(startAction),
     endActions: List<SwipeAction> = listOfNotNull(endAction),
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -104,7 +105,7 @@ fun SwipeActionRow(
     }
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
+    Box(modifier = modifier.fillMaxWidth().clip(shape)) {
         val offset = state.requireOffset()
         // Trays sit under the row; only the one being uncovered is composed.
         if (offset > 0f && latestStart.isNotEmpty()) {

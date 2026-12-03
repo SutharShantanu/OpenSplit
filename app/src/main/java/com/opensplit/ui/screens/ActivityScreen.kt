@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -77,17 +78,8 @@ private fun com.opensplit.ui.viewmodel.ActivityActorFilter.icon() = when (this) 
     com.opensplit.ui.viewmodel.ActivityActorFilter.OTHERS -> OpenSplitIcons.Group
 }
 
-/** "Today" / "Yesterday" / "MMM d, yyyy" section header for a timestamp. */
-private fun dayLabel(date: Date): String {
-    val cal = Calendar.getInstance().apply { time = date }
-    val today = Calendar.getInstance()
-    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-    return when {
-        cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> "Today"
-        cal.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) -> "Yesterday"
-        else -> SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(date)
-    }
-}
+/** Timeline section label for an activity timestamp. */
+private fun dayLabel(date: Date): String = com.opensplit.util.DateBuckets.labelFor(date)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -425,8 +417,16 @@ fun ActivityScreen(
                         }
                     } else {
                         val lastSeen = uiState.lastSeenBeforeThisVisit
-                        val grouped = remember(uiState.activities) {
-                            uiState.activities.groupBy { dayLabel(it.timestamp.toDate()) }
+                        val groupedEntries = remember(uiState.activities) {
+                            uiState.activities.groupBy { dayLabel(it.timestamp.toDate()) }.entries.toList()
+                        }
+                        val scrollLabels = remember(groupedEntries) {
+                            buildList {
+                                groupedEntries.forEach { (label, list) ->
+                                    add(label)
+                                    repeat(list.size) { add(label) }
+                                }
+                            }
                         }
 
                         // New items arrive at the top; keep the list at the top unless the user has scrolled.
@@ -439,36 +439,45 @@ fun ActivityScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                 contentPadding = PaddingValues(bottom = com.opensplit.ui.components.FloatingNavBarClearance)
                             ) {
-                                grouped.forEach { (label, activitiesForDay) ->
+                                groupedEntries.forEachIndexed { sectionIdx, (label, activitiesForBucket) ->
                                     item(key = "header_$label") {
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(vertical = OpenSplitTokens.SpaceXS)
+                                            modifier = Modifier.padding(
+                                                start = 4.dp,
+                                                end = 4.dp,
+                                                top = if (sectionIdx > 0) 12.dp else 4.dp,
+                                                bottom = 6.dp
+                                            )
                                         )
                                     }
-                                    items(activitiesForDay, key = { it.id }) { act ->
+                                    itemsIndexed(activitiesForBucket, key = { _, a -> a.id }) { idx, act ->
                                         val isUnread = lastSeen != null && act.timestamp.seconds > lastSeen.seconds
+                                        val rowShape = com.opensplit.ui.components.segmentShape(idx, activitiesForBucket.size)
+                                        val showDateInRow = label != "Today" && label != "Yesterday"
                                         androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
                                             ActivityRow(
                                                 act = act,
                                                 isUnread = isUnread,
+                                                shape = rowShape,
+                                                includeDate = showDateInRow,
                                                 onOpenExpense = onOpenExpense,
                                                 onOpenGroup = onOpenGroup
                                             )
                                         }
-                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
                             }
                             com.opensplit.ui.components.ExpressiveScrollBar(
                                 listState = listState,
-                                modifier = Modifier.align(Alignment.CenterEnd)
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                                labelResolver = { index -> scrollLabels.getOrNull(index) }
                             )
                         }
                     }
@@ -482,11 +491,14 @@ fun ActivityScreen(
 private fun ActivityRow(
     act: Activity,
     isUnread: Boolean,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
+    includeDate: Boolean = false,
     onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onOpenGroup: (groupId: String) -> Unit = {}
 ) {
-    val timeStr = remember(act.timestamp) {
-        SimpleDateFormat("h:mm a", Locale.getDefault()).format(act.timestamp.toDate())
+    val timeStr = remember(act.timestamp, includeDate) {
+        val pattern = if (includeDate) "MMM d · h:mm a" else "h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(act.timestamp.toDate())
     }
 
     val icon = when (act.type) {
@@ -503,7 +515,7 @@ private fun ActivityRow(
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(shape)
             .clickable(enabled = isClickable) {
                 if (canOpenExpense) {
                     onOpenExpense(act.groupId, act.relatedExpenseId!!)

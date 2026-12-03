@@ -12,25 +12,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.ui.theme.MoneyFontFamily
+import com.opensplit.ui.theme.Symbol
 import com.opensplit.ui.theme.financialPositive
 import com.opensplit.ui.theme.financialNegative
 import com.opensplit.ui.theme.financialNeutral
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import com.opensplit.ui.theme.monoText
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun getBalanceColor(amount: Double, isSpendTotal: Boolean = false): Color {
@@ -137,6 +145,7 @@ fun HeroBalanceCard(
     val displayAmount = if (isSpendTotal) amount else abs(amount)
     val symbol = com.opensplit.util.CurrencyFormatter.getCurrencySymbol(currency)
 
+    val glowColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -145,148 +154,240 @@ fun HeroBalanceCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val r = 110.dp.toPx()
+                    val c = Offset(size.width - 28.dp.toPx(), 24.dp.toPx())
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = c,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = c
+                    )
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = cardTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    )
+                    if (!isSpendTotal) {
+                        val statusLabel = when {
+                            amount > 0.01 -> "Net positive"
+                            amount < -0.01 -> "Net owed"
+                            else -> "Settled"
+                        }
+                        StatusBadge(
+                            label = statusLabel,
+                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Large Hero Amount (tabular M3 Expressive DigitRoll)
+                val heroFormatted = "$symbol${com.opensplit.util.CurrencyFormatter.format(displayAmount, currencyCode = currency, showSymbol = false)}"
+                val heroFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val heroBaseStyle = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MoneyFontFamily
+                )
+                DigitRoll(
+                    text = heroFormatted,
+                    style = if (heroFontScale >= 1.3f) heroBaseStyle.copy(fontSize = (heroBaseStyle.fontSize.value * 0.85f).sp) else heroBaseStyle,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    contentDescription = "$cardTitle $heroFormatted"
+                )
+
+                if (!isSpendTotal && (youAreOwed > 0.01 || youOwe > 0.01)) {
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 290.dp || heroFontScale >= 1.4f) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HeroBreakdownTile(
+                                    label = "You are owed",
+                                    amountFormatted = com.opensplit.util.CurrencyFormatter.format(youAreOwed, currency),
+                                    icon = OpenSplitIcons.ArrowDownward,
+                                    onClick = onOwedToYouClick,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                HeroBreakdownTile(
+                                    label = "You owe",
+                                    amountFormatted = com.opensplit.util.CurrencyFormatter.format(youOwe, currency),
+                                    icon = OpenSplitIcons.ArrowUpward,
+                                    onClick = onYouOweClick,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                HeroBreakdownTile(
+                                    label = "You are owed",
+                                    amountFormatted = com.opensplit.util.CurrencyFormatter.format(youAreOwed, currency),
+                                    icon = OpenSplitIcons.ArrowDownward,
+                                    onClick = onOwedToYouClick,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HeroBreakdownTile(
+                                    label = "You owe",
+                                    amountFormatted = com.opensplit.util.CurrencyFormatter.format(youOwe, currency),
+                                    icon = OpenSplitIcons.ArrowUpward,
+                                    onClick = onYouOweClick,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Ratio Progress Bar (M3 Expressive Wavy Indicator with accessible semantics)
+                    val totalSum = (youAreOwed + youOwe).toFloat()
+                    val owedRatio = if (totalSum > 0.001f) (youAreOwed.toFloat() / totalSum).coerceIn(0.04f, 0.96f) else 0.5f
+                    val owedPct = if (totalSum > 0.001f) ((youAreOwed / (youAreOwed + youOwe)) * 100.0).roundToInt() else 50
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Balance mix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                        Text(
+                            text = monoText {
+                                appendMono("$owedPct%")
+                                append(" owed to you")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                    LinearWavyProgressIndicator(
+                        progress = { owedRatio },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                progressBarRangeInfo = ProgressBarRangeInfo(
+                                    current = owedRatio,
+                                    range = 0f..1f
+                                )
+                            },
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f)
+                    )
+                } else if (!subtitle.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroBreakdownTile(
+    label: String,
+    amountFormatted: String,
+    icon: Symbol,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.11f),
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier
+            .defaultMinSize(minHeight = 68.dp)
+            .semantics { role = Role.Button }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Label
-            Text(
-                text = cardTitle,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                )
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Large Hero Amount (tabular M3 Expressive DigitRoll)
-            val heroFormatted = "$symbol${com.opensplit.util.CurrencyFormatter.format(displayAmount, currencyCode = currency, showSymbol = false)}"
-            val heroFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val heroBaseStyle = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFamily = MoneyFontFamily
-            )
-            DigitRoll(
-                text = heroFormatted,
-                style = if (heroFontScale >= 1.3f) heroBaseStyle.copy(fontSize = (heroBaseStyle.fontSize.value * 0.85f).sp) else heroBaseStyle,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                contentDescription = "$cardTitle $heroFormatted"
-            )
-
-            if (!isSpendTotal && (youAreOwed > 0.01 || youOwe > 0.01)) {
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Row 1: You are owed
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(androidx.compose.material3.MaterialTheme.shapes.small)
-                        .clickable(
-                            enabled = onOwedToYouClick != null,
-                            role = Role.Button
-                        ) { onOwedToYouClick?.invoke() }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SymbolIcon(
-                            symbol = OpenSplitIcons.ArrowDownward,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "You are owed",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Normal
-                            )
-                        )
-                    }
+                    SymbolIcon(
+                        symbol = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    )
                     Text(
-                        text = com.opensplit.util.CurrencyFormatter.format(youAreOwed, currency),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = MoneyFontFamily,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Row 2: You owe
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(androidx.compose.material3.MaterialTheme.shapes.small)
-                        .clickable(
-                            enabled = onYouOweClick != null,
-                            role = Role.Button
-                        ) { onYouOweClick?.invoke() }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SymbolIcon(
-                            symbol = OpenSplitIcons.ArrowUpward,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "You owe",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Normal
-                            )
-                        )
-                    }
-                    Text(
-                        text = com.opensplit.util.CurrencyFormatter.format(youOwe, currency),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = MoneyFontFamily,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                if (onClick != null) {
+                    SymbolIcon(
+                        symbol = OpenSplitIcons.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Ratio Progress Bar (M3 Expressive Wavy Indicator with accessible semantics)
-                val totalSum = (youAreOwed + youOwe).toFloat()
-                val owedRatio = if (totalSum > 0.001f) (youAreOwed.toFloat() / totalSum).coerceIn(0.04f, 0.96f) else 0.5f
-
-                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                LinearWavyProgressIndicator(
-                    progress = { owedRatio },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            progressBarRangeInfo = ProgressBarRangeInfo(
-                                current = owedRatio,
-                                range = 0f..1f
-                            )
-                        },
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f)
-                )
-            } else if (!subtitle.isNullOrEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                )
             }
+            Text(
+                text = amountFormatted,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MoneyFontFamily
+                ),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
