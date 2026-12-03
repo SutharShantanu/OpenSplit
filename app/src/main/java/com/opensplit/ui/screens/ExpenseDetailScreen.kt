@@ -43,7 +43,8 @@ import java.text.SimpleDateFormat
 fun ExpenseDetailScreen(
     viewModel: ExpenseDetailViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToEdit: () -> Unit = {}
+    onNavigateToEdit: () -> Unit = {},
+    onNavigateToRecurringBills: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var commentText by remember { mutableStateOf("") }
@@ -68,6 +69,19 @@ fun ExpenseDetailScreen(
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
                 },
                 actions = {
+                    val expense = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.expense
+                    if (expense?.recurrence?.frequency?.let { it != RecurrenceFrequency.NONE } == true) {
+                        IconButton(
+                            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                            onClick = onNavigateToRecurringBills
+                        ) {
+                            SymbolIcon(
+                                symbol = OpenSplitIcons.Autorenew,
+                                contentDescription = "Open recurring bills",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onNavigateToEdit) {
                         SymbolIcon(
                             symbol = OpenSplitIcons.Edit,

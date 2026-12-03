@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -72,6 +73,7 @@ fun AnalyticsScreen(
         SimpleDateFormat("MMMM", Locale.getDefault()).format(Date())
     }
     var chartMode by remember { mutableStateOf("Weekly") } // "Weekly" or "Monthly"
+    var selectedChartIndex by remember { mutableIntStateOf(0) }
     var showPeriodPickerDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -428,7 +430,9 @@ fun AnalyticsScreen(
                         CashFlowBarChart(
                             values = chartData,
                             labels = chartLabels,
-                            currency = analyticsState.currency
+                            currency = analyticsState.currency,
+                            selectedIndex = selectedChartIndex.coerceIn(chartData.indices),
+                            onSelect = { selectedChartIndex = it }
                         )
                     }
                 }
@@ -764,7 +768,9 @@ fun AnalyticsScreen(
 fun CashFlowBarChart(
     values: List<Double>,
     labels: List<String>,
-    currency: String
+    currency: String,
+    selectedIndex: Int = 0,
+    onSelect: (Int) -> Unit = {}
 ) {
     if (values.all { it <= 0.0 }) {
         Box(modifier = Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
@@ -777,49 +783,82 @@ fun CashFlowBarChart(
         return
     }
     val maxVal = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-    val description = labels.zip(values).joinToString(", ") { (l, v) -> "$l $currency${"%,.0f".format(v)}" }
     val c = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(190.dp)
-            .clearAndSetSemantics { contentDescription = "Spending per period: $description" },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        values.forEachIndexed { i, v ->
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                if (v > 0.0) {
-                    Text(
-                        currency + compactAmount(v),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
-                        color = c.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                Box(
+    val currentIndex = selectedIndex.coerceIn(values.indices)
+    val selectedLabel = labels.getOrElse(currentIndex) { "" }
+    val selectedValue = values.getOrElse(currentIndex) { 0.0 }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val barWidth = (maxWidth / values.size).coerceAtLeast(48.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "$selectedLabel · $currency${compactAmount(selectedValue)}",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = c.onSurface,
+            modifier = Modifier
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).height(190.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            values.forEachIndexed { i, v ->
+                val label = labels.getOrElse(i) { "Period ${i + 1}" }
+                val isSelected = i == currentIndex
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
-                        .heightIn(min = 4.dp)
+                        .width(barWidth)
+                        .fillMaxHeight()
                         .clip(MaterialTheme.shapes.small)
-                        .background(if (v == maxVal) c.primary else if (v > 0.0) c.primary.copy(alpha = 0.5f) else c.surfaceContainerHighest)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    labels.getOrElse(i) { "" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip
-                )
+                        .clickable(
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClickLabel = "Show spending for $label"
+                        ) { onSelect(i) }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$label, $currency${compactAmount(v)}"
+                            stateDescription = if (isSelected) "Selected" else "Not selected"
+                        }
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    if (v > 0.0) {
+                        Text(
+                            currency + compactAmount(v),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
+                            .heightIn(min = 4.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(
+                                when {
+                                    isSelected -> c.primary
+                                    v > 0.0 -> c.primary.copy(alpha = 0.5f)
+                                    else -> c.surfaceContainerHighest
+                                }
+                            )
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) c.primary else c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
             }
         }
+    }
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.opensplit.di.AppContainer
 import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.model.Expense
+import com.opensplit.domain.model.Settlement
 import com.opensplit.domain.model.User
 import com.opensplit.util.CurrencyFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,9 +18,12 @@ import kotlinx.coroutines.flow.*
 
 data class PersonBalanceUiState(
     val friend: User? = null,
+    val currentUserId: String = "",
+    val friendAliasIds: Set<String> = emptySet(),
     /** Net balance with this friend per currency; positive = friend owes the user. */
     val balancesByCurrency: Map<String, Double> = emptyMap(),
     val sharedExpenses: List<Expense> = emptyList(),
+    val sharedSettlements: List<Settlement> = emptyList(),
     val sharedGroups: List<com.opensplit.domain.model.Group> = emptyList(),
     val primaryCurrency: String = "INR"
 )
@@ -62,8 +66,11 @@ class PersonBalanceViewModel(
                         ScreenState.Success(
                             PersonBalanceUiState(
                                 friend = friendUser,
+                                currentUserId = currentUid,
+                                friendAliasIds = aliasIds,
                                 balancesByCurrency = emptyMap(),
                                 sharedExpenses = emptyList(),
+                                sharedSettlements = emptyList(),
                                 sharedGroups = emptyList(),
                                 primaryCurrency = friendUser?.defaultCurrency ?: "INR"
                             )
@@ -89,6 +96,10 @@ class PersonBalanceViewModel(
                                     exp.multiPayer?.containsKey(currentUid) == true
                                 relatesToFriend && relatesToMe
                             }
+                        val sharedSettlements = groupData.flatMap { it.third }
+                            .filter { it.fromUid == currentUid && it.toUid in aliasIds ||
+                                it.toUid == currentUid && it.fromUid in aliasIds }
+                            .sortedByDescending { it.date }
 
                         // Pairwise net balance with this friend across all merged aliases, per currency.
                         val balancesByCurrency = mutableMapOf<String, Double>()
@@ -101,8 +112,11 @@ class PersonBalanceViewModel(
                         ScreenState.Success(
                             PersonBalanceUiState(
                                 friend = friendUser,
+                                currentUserId = currentUid,
+                                friendAliasIds = aliasIds,
                                 balancesByCurrency = balancesByCurrency.filterValues { kotlin.math.abs(it) > 0.001 },
                                 sharedExpenses = sharedExp.sortedByDescending { it.date },
+                                sharedSettlements = sharedSettlements,
                                 sharedGroups = sharedGroups,
                                 primaryCurrency = sharedGroups.firstOrNull()?.currency ?: "INR"
                             )

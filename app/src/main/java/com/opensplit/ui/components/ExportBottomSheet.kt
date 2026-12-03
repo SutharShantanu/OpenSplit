@@ -56,6 +56,19 @@ enum class ExpenseExportDocType(val title: String, val description: String, val 
     JSON("JSON Backup", "Structured data for backup & restore", "application/json", OpenSplitIcons.Code)
 }
 
+internal fun matchesReportPeriod(timestamp: Long, period: ExpenseReportPeriod, now: Long): Boolean {
+    period.days?.let { return timestamp in (now - it * 86400000L)..now }
+
+    val date = Calendar.getInstance().apply { timeInMillis = timestamp }
+    val current = Calendar.getInstance().apply { timeInMillis = now }
+    return when {
+        period.thisMonth -> date.get(Calendar.MONTH) == current.get(Calendar.MONTH) &&
+            date.get(Calendar.YEAR) == current.get(Calendar.YEAR)
+        period.thisYear -> date.get(Calendar.YEAR) == current.get(Calendar.YEAR)
+        else -> true
+    }
+}
+
 /**
  * Revamped Export Bottom Sheet using the full filter options pattern from settlement history:
  * - Basis (Grouping): By Date, By Category, By Payer
@@ -92,9 +105,6 @@ fun ExportBottomSheet(
     // Filter and sort expenses based on user's configuration
     val filteredExpenses = remember(expenses, selectedScope, selectedPeriod, selectedBasis, resolvedUid) {
         val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-        val curMonth = cal.get(Calendar.MONTH)
-        val curYear = cal.get(Calendar.YEAR)
 
         val filtered = expenses.filter { exp ->
             // Scope match
@@ -108,13 +118,7 @@ fun ExportBottomSheet(
 
             // Period match
             val expTime = exp.date.toDate().time
-            cal.time = exp.date.toDate()
-            val matchesPeriod = when {
-                selectedPeriod.days != null -> (now - expTime) <= (selectedPeriod.days!! * 86400000L)
-                selectedPeriod.thisMonth -> cal.get(Calendar.MONTH) == curMonth && cal.get(Calendar.YEAR) == curYear
-                selectedPeriod.thisYear -> cal.get(Calendar.YEAR) == curYear
-                else -> true
-            }
+            val matchesPeriod = matchesReportPeriod(expTime, selectedPeriod, now)
 
             matchesScope && matchesPeriod
         }
@@ -131,6 +135,25 @@ fun ExportBottomSheet(
     // Mixed-currency selections are converted, never added raw (₹ + $).
     val totalVolume = remember(filteredExpenses, primaryCurrency) {
         filteredExpenses.sumOf { CurrencyFormatter.convert(it.amount, it.currency.ifBlank { primaryCurrency }, primaryCurrency) }
+    }
+    val filteredSettlements = remember(settlements, selectedScope, selectedPeriod, selectedBasis, resolvedUid) {
+        val now = System.currentTimeMillis()
+        settlements.filter { settlement ->
+            val matchesScope = when (selectedScope) {
+                ExpenseReportScope.ALL -> true
+                ExpenseReportScope.PAID_BY_ME -> settlement.fromUid == resolvedUid
+                ExpenseReportScope.MY_SHARE -> settlement.fromUid == resolvedUid || settlement.toUid == resolvedUid
+            }
+            val time = settlement.date.toDate().time
+            val matchesPeriod = matchesReportPeriod(time, selectedPeriod, now)
+            matchesScope && matchesPeriod
+        }.let { matching ->
+            when (selectedBasis) {
+                ExpenseReportBasis.CHRONOLOGICAL -> matching.sortedByDescending { it.date.toDate().time }
+                ExpenseReportBasis.CATEGORY -> matching.sortedBy { it.date.toDate().time }
+                ExpenseReportBasis.PAYER -> matching.sortedWith(compareBy({ it.fromUid }, { -it.date.toDate().time }))
+            }
+        }
     }
 
     ModalBottomSheet(
@@ -205,10 +228,16 @@ fun ExportBottomSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         AnimatedAmountText(
                             value = filteredExpenses.size.toDouble(),
-                            format = { n -> n.toInt().let { if (it == 1) "1 expense" else "$it expenses" } },
+                            format = { n ->
+                                val count = n.toInt()
+                                val expenseLabel = if (count == 1) "1 expense" else "$count expenses"
+                                val paymentCount = filteredSettlements.size
+                                "$expenseLabel · $paymentCount ${if (paymentCount == 1) "payment" else "payments"}"
+                            },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Text("${scopeLabels[selectedScope.ordinal]} · ${selectedPeriod.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Expense total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     AnimatedAmountText(
                         value = totalVolume,
@@ -236,7 +265,7 @@ fun ExportBottomSheet(
                                 context = context,
                                 scopeName = scopeName,
                                 expenses = filteredExpenses,
-                                settlements = settlements,
+                                settlements = filteredSettlements,
                                 groups = groups
                             )
                             busy.hide()
@@ -250,7 +279,7 @@ fun ExportBottomSheet(
                         }
                     }
                 },
-                enabled = !isExporting && filteredExpenses.isNotEmpty(),
+                enabled = !isExporting && (filteredExpenses.isNotEmpty() || filteredSettlements.isNotEmpty()),
                 shapes = ButtonDefaults.shapesFor(height),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
                 modifier = Modifier.fillMaxWidth().heightIn(min = height)
@@ -263,7 +292,7 @@ fun ExportBottomSheet(
                     SymbolIcon(selectedFormat.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                     Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(height)))
                     Text(
-                        if (filteredExpenses.isEmpty()) "Nothing to export" else "Export ${selectedFormat.name}",
+                        if (filteredExpenses.isEmpty() && filteredSettlements.isEmpty()) "Nothing to export" else "Export ${selectedFormat.name}",
                         style = ButtonDefaults.textStyleFor(height)
                     )
                 }

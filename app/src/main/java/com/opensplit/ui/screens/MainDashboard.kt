@@ -457,9 +457,21 @@ fun MainDashboard(
                                 PersonBalanceScreen(
                                     viewModel = vm,
                                     onNavigateBack = { detailFriendId = null },
-                                    onNavigateToSettleUp = { rootNavController.navigate("settle_up/$it") },
+                                    onNavigateToSettleUp = { groupId, fromUid, toUid, amount ->
+                                        val args = listOfNotNull(
+                                            fromUid?.let { "fromUid=$it" },
+                                            toUid?.let { "toUid=$it" },
+                                            amount?.let { "amount=$it" }
+                                        )
+                                        rootNavController.navigate(
+                                            "settle_up/$groupId" + if (args.isEmpty()) "" else "?${args.joinToString("&")}"
+                                        )
+                                    },
                                     onNavigateToGroup = { rootNavController.navigate("group_detail/$it") },
-                                    onNavigateToAddExpense = { rootNavController.navigate("add_expense/$it") }
+                                    onNavigateToAddExpense = { rootNavController.navigate("add_expense/$it") },
+                                    onOpenExpense = { groupId, expenseId ->
+                                        rootNavController.navigate("expense_detail/$groupId/$expenseId")
+                                    }
                                 )
                             },
                             placeholder = "Pick a person to see what you share and settle up."
