@@ -6,8 +6,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.opensplit.ui.components.DailySpendPulseChart
+import com.opensplit.ui.components.InteractiveCategoryDonutChart
+import com.opensplit.ui.components.SpendTrendLineChart
 import com.opensplit.ui.screens.CashFlowBarChart
 import com.opensplit.ui.theme.OpenSplitTheme
+import com.opensplit.ui.viewmodel.CategorySpend
+import com.opensplit.ui.viewmodel.DailySpendPoint
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,5 +46,44 @@ class AnalyticsChartTest {
 
         assertEquals(1, selected.intValue)
         compose.onNodeWithText("Week 2 · ₹2.5k").assertIsDisplayed()
+    }
+
+    @Test
+    fun trendAndDailyAndCategoryDonutChartsRenderSummaries() {
+        val selectedCategory = mutableStateOf<String?>("Food")
+        compose.setContent {
+            OpenSplitTheme(darkTheme = false, dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    SpendTrendLineChart(
+                        values = listOf(500.0, 1400.0, 900.0),
+                        labels = listOf("Oct", "Nov", "Dec"),
+                        currency = "₹",
+                        selectedIndex = 1
+                    )
+                    DailySpendPulseChart(
+                        series = listOf(
+                            DailySpendPoint(1, "Dec 1", 400.0),
+                            DailySpendPoint(2, "Dec 2", 1200.0)
+                        ),
+                        currency = "₹"
+                    )
+                    InteractiveCategoryDonutChart(
+                        categories = listOf(
+                            CategorySpend("Food", 1200.0, 0.75f, count = 2),
+                            CategorySpend("Coffee", 400.0, 0.25f, count = 1)
+                        ),
+                        currency = "₹",
+                        selectedCategory = selectedCategory.value,
+                        onSelectCategory = { selectedCategory.value = it }
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Nov · ₹1.4k").assertIsDisplayed()
+        compose.onNodeWithText("Daily spend pulse").assertIsDisplayed()
+        compose.onNodeWithText("Max ₹1.2k · Avg ₹800").assertIsDisplayed()
+        compose.onNodeWithText("FOOD").assertIsDisplayed()
+        compose.onNodeWithText("75% of spend").assertIsDisplayed()
     }
 }
