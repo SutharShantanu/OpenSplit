@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupDetailScreen(
     viewModel: GroupDetailViewModel,
@@ -93,13 +93,25 @@ fun GroupDetailScreen(
     }
     // Title + subtitle beside the back button and actions on one row; tints once the list scrolls.
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(
+        exitDirection = FloatingToolbarExitDirection.Bottom
+    )
 
     Scaffold(
-        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        modifier = Modifier
+            .nestedScroll(topBarScroll.nestedScrollConnection)
+            .nestedScroll(toolbarScroll),
         topBar = {
             TopAppBar(
                 title = { Text(groupName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                subtitle = { groupSubtitle?.let { Text(it, maxLines = 1) } },
+                subtitle = {
+                    groupSubtitle?.let {
+                        Text(
+                            com.opensplit.ui.theme.monoText { appendNumericTokens(it) },
+                            maxLines = 1
+                        )
+                    }
+                },
                 scrollBehavior = topBarScroll,
                 navigationIcon = {
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
@@ -119,17 +131,60 @@ fun GroupDetailScreen(
                 modifier = Modifier.appHazeHeader(hazeState)
             )
         },
+        floatingActionButtonPosition = if (selectedTab == 0) FabPosition.Center else FabPosition.End,
         floatingActionButton = {
             when (selectedTab) {
                 0 -> {
-                    ExtendedFloatingActionButton(
+                    val activeFilters = filterPaidByYou || filterInvolvedYou
+                    HorizontalFloatingToolbar(
                         expanded = isExpanded,
-                        onClick = onNavigateToAddExpense,
-                        icon = { SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = if (isExpanded) null else "Add expense") },
-                        text = { Text("Add expense") },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                        scrollBehavior = toolbarScroll,
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                        floatingActionButton = {
+                            FloatingToolbarDefaults.VibrantFloatingActionButton(
+                                onClick = onNavigateToAddExpense,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = "Add expense")
+                            }
+                        }
+                    ) {
+                        IconButton(
+                            onClick = { showFilterSortSheet = true },
+                            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                            colors = if (activeFilters) {
+                                IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            } else {
+                                IconButtonDefaults.iconButtonColors()
+                            }
+                        ) {
+                            SymbolIcon(OpenSplitIcons.Filter, contentDescription = "Filter and sort")
+                        }
+                        IconButton(
+                            onClick = {
+                                val data = (uiState as? ScreenState.Success)?.data
+                                if (data != null && data.members.size > 1) {
+                                    val s = data.simplifiedSettlements.firstOrNull()
+                                    onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, null)
+                                } else {
+                                    snackbar.showMessage("Add another member to this group before settling up")
+                                }
+                            },
+                            shapes = com.opensplit.ui.theme.appIconButtonShapes()
+                        ) {
+                            SymbolIcon(OpenSplitIcons.Settle, contentDescription = "Settle up")
+                        }
+                        IconButton(
+                            onClick = { showExportSheet = true },
+                            shapes = com.opensplit.ui.theme.appIconButtonShapes()
+                        ) {
+                            SymbolIcon(OpenSplitIcons.Export, contentDescription = "Export expenses")
+                        }
+                    }
                 }
                 2 -> {
                     ExtendedFloatingActionButton(
@@ -223,7 +278,16 @@ fun GroupDetailScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 Spacer(modifier = Modifier.height(4.dp))
-                                                com.opensplit.ui.components.AnimatedAmountText(value = totalSpending, format = { "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(it, showSymbol = false)}" }, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily), color = MaterialTheme.colorScheme.onSurface)
+                                                val formattedTotal = "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(totalSpending, showSymbol = false)}"
+                                                com.opensplit.ui.components.DigitRoll(
+                                                    text = formattedTotal,
+                                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    contentDescription = "Group total spending $formattedTotal"
+                                                )
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                     text = "This month",
@@ -296,10 +360,21 @@ fun GroupDetailScreen(
                                                 }
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text("$who owes you ${com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                     Text(
-                                                        if (owedToMe.size > 1) "${owedToMe.size} people owe you in this group" else "Record it once they pay you",
-                                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        com.opensplit.ui.theme.monoText {
+                                                            append("$who owes you ")
+                                                            appendMono(com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency))
+                                                        },
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        if (owedToMe.size > 1) com.opensplit.ui.theme.monoText {
+                                                            appendMono(owedToMe.size.toString())
+                                                            append(" people owe you in this group")
+                                                        } else androidx.compose.ui.text.AnnotatedString("Record it once they pay you"),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                                 TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { onNavigateToSettleUp(top.fromUid, top.toUid, top.amount, null) }) { Text("Settle up") }
@@ -336,6 +411,7 @@ fun GroupDetailScreen(
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         LazyColumn(
                                             state = listState,
+                                            contentPadding = PaddingValues(bottom = 96.dp),
                                             verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
                                             modifier = Modifier.fillMaxSize()
                                         ) {
@@ -408,9 +484,10 @@ fun GroupDetailScreen(
                                                     },
                                                     trailingContent = {
                                                         Text(
-                                                            text = com.opensplit.util.CurrencyFormatter.format(exp.amount, exp.currency) +
-                                                                if (exp.currency != data.group.currency) " ${exp.currency}" else "",
-                                                            fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
+                                                            text = com.opensplit.ui.theme.monoText {
+                                                                appendMono(com.opensplit.util.CurrencyFormatter.format(exp.amount, exp.currency))
+                                                                if (exp.currency != data.group.currency) append(" ${exp.currency}")
+                                                            },
                                                             style = MaterialTheme.typography.titleMedium,
                                                             fontWeight = FontWeight.Bold
                                                         )
@@ -495,7 +572,10 @@ fun GroupDetailScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "${nameOf(s.fromUid)} → ${nameOf(s.toUid)}: ${com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency)}",
+                                                        text = com.opensplit.ui.theme.monoText {
+                                                            append("${nameOf(s.fromUid)} → ${nameOf(s.toUid)}: ")
+                                                            appendMono(com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency))
+                                                        },
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         modifier = Modifier.weight(1f)
                                                     )

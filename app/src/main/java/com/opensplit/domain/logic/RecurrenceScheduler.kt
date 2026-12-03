@@ -46,6 +46,8 @@ object ExpenseDiff {
         val oldWho = old.splits.map { it.uid }.toSet(); val newWho = new.splits.map { it.uid }.toSet()
         (newWho - oldWho).forEach { out += "Added ${nameOf(it)} to the split" }
         (oldWho - newWho).forEach { out += "Removed ${nameOf(it)} from the split" }
+        if ((old.taxAmount ?: 0.0) != (new.taxAmount ?: 0.0)) out += "Tax updated"
+        if ((old.tipAmount ?: 0.0) != (new.tipAmount ?: 0.0)) out += "Tip updated"
         if (old.date.seconds / 86400 != new.date.seconds / 86400) out += "Date changed"
         if ((old.notes ?: "") != (new.notes ?: "")) out += "Notes updated"
         if (old.receiptImageUrl != new.receiptImageUrl) out += if (new.receiptImageUrl == null) "Receipt removed" else "Receipt updated"

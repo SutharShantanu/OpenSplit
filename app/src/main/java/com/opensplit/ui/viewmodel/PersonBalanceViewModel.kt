@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.opensplit.di.AppContainer
+import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.User
 import com.opensplit.util.CurrencyFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.*
 
@@ -34,73 +38,76 @@ class PersonBalanceViewModel(
             return@flow
         }
 
-        val friendUser = appContainer.userRepository.getUser(friendId)
-
-        // Combine user's groups to find shared groups and shared expenses
+        // Combine user's groups to find all aliases for this person, shared groups, and shared expenses
         appContainer.groupRepository.getGroupsForUser(currentUid).flatMapLatest { groups ->
-            val sharedGroups = groups.filter { it.memberIds.contains(friendId) }
-            val sharedGroupIds = sharedGroups.map { it.id }
+            flow {
+                val candidateUids = (groups.flatMap { it.memberIds } + friendId)
+                    .distinct()
+                    .filter { it != currentUid }
+                val candidateUsers = coroutineScope {
+                    candidateUids.map { uid -> async { appContainer.userRepository.getUser(uid) } }
+                        .awaitAll()
+                        .filterNotNull()
+                }
+                val identity = FriendMerger.resolveIdentity(friendId, candidateUsers)
+                val resolvedFriend = identity?.canonicalUser ?: appContainer.userRepository.getUser(friendId)
+                val aliasIds = identity?.aliasUids ?: setOf(friendId)
+                emit(resolvedFriend to aliasIds)
+            }.flatMapLatest { (friendUser, aliasIds) ->
+                val sharedGroups = groups.filter { g -> g.memberIds.any { it in aliasIds } }
+                val sharedGroupIds = sharedGroups.map { it.id }
 
-            if (sharedGroupIds.isEmpty()) {
-                flowOf(
-                    ScreenState.Success(
-                        PersonBalanceUiState(
-                            friend = friendUser,
-                            balancesByCurrency = emptyMap(),
-                            sharedExpenses = emptyList(),
-                            sharedGroups = emptyList(),
-                            primaryCurrency = friendUser?.defaultCurrency ?: "INR"
+                if (sharedGroupIds.isEmpty()) {
+                    flowOf(
+                        ScreenState.Success(
+                            PersonBalanceUiState(
+                                friend = friendUser,
+                                balancesByCurrency = emptyMap(),
+                                sharedExpenses = emptyList(),
+                                sharedGroups = emptyList(),
+                                primaryCurrency = friendUser?.defaultCurrency ?: "INR"
+                            )
                         )
                     )
-                )
-            } else {
-                // Per shared group: (currency, expenses, settlements).
-                val groupFlows = sharedGroups.map { group ->
-                    combine(
-                        appContainer.expenseRepository.getExpensesForGroup(group.id),
-                        appContainer.settlementRepository.getSettlementsForGroup(group.id)
-                    ) { expenses, settlements -> Triple(group.currency.ifEmpty { "INR" }, expenses, settlements) }
-                }
-                combine(groupFlows) { groupData ->
-                    val sharedExp = groupData.flatMap { it.second }
-                        .filter { !it.isDeleted }
-                        .filter { exp ->
-                            val relatesToFriend = exp.paidBy == friendId || exp.splits.any { it.uid == friendId } || exp.multiPayer?.containsKey(friendId) == true
-                            val relatesToMe = exp.paidBy == currentUid || exp.splits.any { it.uid == currentUid } || exp.multiPayer?.containsKey(currentUid) == true
-                            relatesToFriend && relatesToMe
-                        }
+                } else {
+                    // Per shared group: (currency, expenses, settlements).
+                    val groupFlows = sharedGroups.map { group ->
+                        combine(
+                            appContainer.expenseRepository.getExpensesForGroup(group.id),
+                            appContainer.settlementRepository.getSettlementsForGroup(group.id)
+                        ) { expenses, settlements -> Triple(group.currency.ifEmpty { "INR" }, expenses, settlements) }
+                    }
+                    combine(groupFlows) { groupData ->
+                        val sharedExp = groupData.flatMap { it.second }
+                            .filter { !it.isDeleted }
+                            .filter { exp ->
+                                val relatesToFriend = exp.paidBy in aliasIds ||
+                                    exp.splits.any { it.uid in aliasIds } ||
+                                    exp.multiPayer?.keys?.any { it in aliasIds } == true
+                                val relatesToMe = exp.paidBy == currentUid ||
+                                    exp.splits.any { it.uid == currentUid } ||
+                                    exp.multiPayer?.containsKey(currentUid) == true
+                                relatesToFriend && relatesToMe
+                            }
 
-                    // Net balance with this friend, per currency (positive = friend owes user).
-                    val balancesByCurrency = mutableMapOf<String, Double>()
-                    groupData.forEach { (currency, expenses, settlements) ->
-                        expenses.filter { !it.isDeleted }.forEach { exp ->
-                            val paidByMe = if (exp.multiPayer != null && exp.multiPayer.isNotEmpty()) exp.multiPayer[currentUid] ?: 0.0 else if (exp.paidBy == currentUid) exp.amount else 0.0
-                            val paidByFriend = if (exp.multiPayer != null && exp.multiPayer.isNotEmpty()) exp.multiPayer[friendId] ?: 0.0 else if (exp.paidBy == friendId) exp.amount else 0.0
-                            val myShare = exp.splits.find { it.uid == currentUid }?.amount ?: 0.0
-                            val friendShare = exp.splits.find { it.uid == friendId }?.amount ?: 0.0
-                            val delta = (paidByMe - myShare) - (paidByFriend - friendShare)
+                        // Pairwise net balance with this friend across all merged aliases, per currency.
+                        val balancesByCurrency = mutableMapOf<String, Double>()
+                        groupData.forEach { (currency, expenses, settlements) ->
+                            val peerBalances = FriendMerger.calculatePeerBalances(currentUid, expenses, settlements)
+                            val delta = aliasIds.sumOf { peerBalances[it] ?: 0.0 }
                             if (delta != 0.0) balancesByCurrency[currency] = (balancesByCurrency[currency] ?: 0.0) + delta
                         }
-                        // Apply settlements strictly between these two users.
-                        settlements.forEach { s ->
-                            when {
-                                s.fromUid == currentUid && s.toUid == friendId ->
-                                    balancesByCurrency[currency] = (balancesByCurrency[currency] ?: 0.0) + s.amount
-                                s.fromUid == friendId && s.toUid == currentUid ->
-                                    balancesByCurrency[currency] = (balancesByCurrency[currency] ?: 0.0) - s.amount
-                            }
-                        }
-                    }
 
-                    ScreenState.Success(
-                        PersonBalanceUiState(
-                            friend = friendUser,
-                            balancesByCurrency = balancesByCurrency.filterValues { kotlin.math.abs(it) > 0.001 },
-                            sharedExpenses = sharedExp.sortedByDescending { it.date },
-                            sharedGroups = sharedGroups,
-                            primaryCurrency = sharedGroups.firstOrNull()?.currency ?: "INR"
+                        ScreenState.Success(
+                            PersonBalanceUiState(
+                                friend = friendUser,
+                                balancesByCurrency = balancesByCurrency.filterValues { kotlin.math.abs(it) > 0.001 },
+                                sharedExpenses = sharedExp.sortedByDescending { it.date },
+                                sharedGroups = sharedGroups,
+                                primaryCurrency = sharedGroups.firstOrNull()?.currency ?: "INR"
+                            )
                         )
-                    )
+                    }
                 }
             }
         }.collect { emit(it) }
@@ -111,8 +118,9 @@ class PersonBalanceViewModel(
     fun openDirectGroup(onReady: (groupId: String?) -> Unit) {
         viewModelScope.launch {
             val me = appContainer.authRepository.getCurrentUserId() ?: return@launch onReady(null)
+            val targetUid = (uiState.value as? ScreenState.Success)?.data?.friend?.uid ?: friendId
             val currency = appContainer.userRepository.getUser(me)?.defaultCurrency ?: "INR"
-            onReady(appContainer.groupRepository.getOrCreateDirectGroup(me, friendId, currency).getOrNull()?.id)
+            onReady(appContainer.groupRepository.getOrCreateDirectGroup(me, targetUid, currency).getOrNull()?.id)
         }
     }
 }

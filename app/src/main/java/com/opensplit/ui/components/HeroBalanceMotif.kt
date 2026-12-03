@@ -161,15 +161,18 @@ fun HeroBalanceCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Large Hero Amount
-            com.opensplit.ui.components.AnimatedAmountText(
-                value = displayAmount,
-                format = { "$symbol${com.opensplit.util.CurrencyFormatter.format(it, currencyCode = currency, showSymbol = false)}" },
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = MoneyFontFamily
-                ),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+            // Large Hero Amount (tabular M3 Expressive DigitRoll)
+            val heroFormatted = "$symbol${com.opensplit.util.CurrencyFormatter.format(displayAmount, currencyCode = currency, showSymbol = false)}"
+            val heroFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val heroBaseStyle = MaterialTheme.typography.displaySmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontFamily = MoneyFontFamily
+            )
+            DigitRoll(
+                text = heroFormatted,
+                style = if (heroFontScale >= 1.3f) heroBaseStyle.copy(fontSize = (heroBaseStyle.fontSize.value * 0.85f).sp) else heroBaseStyle,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                contentDescription = "$cardTitle $heroFormatted"
             )
 
             if (!isSpendTotal && (youAreOwed > 0.01 || youOwe > 0.01)) {

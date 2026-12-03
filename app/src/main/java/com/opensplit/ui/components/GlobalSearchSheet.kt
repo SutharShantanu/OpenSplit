@@ -23,9 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.opensplit.di.AppContainer
+import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.Group
 import com.opensplit.domain.model.User
+import com.opensplit.ui.theme.MoneyFontFamily
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.util.CurrencyFormatter
@@ -89,10 +91,9 @@ fun GlobalSearchSheet(
     LaunchedEffect(currentUid) {
         if (currentUid.isNotEmpty()) {
             appContainer.friendRepository.getFriendsBalances(currentUid).collect { balancesMap ->
-                val users = balancesMap.keys.mapNotNull { uid ->
+                friends = FriendMerger.mergeBalances(balancesMap) { uid ->
                     appContainer.userRepository.getUser(uid)
-                }
-                friends = users
+                }.map { it.canonicalUser }
             }
         }
     }
@@ -295,7 +296,12 @@ fun GlobalSearchSheet(
                                     }
                                 },
                                 trailingContent = {
-                                    Text(amtStr, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        amtStr,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = MoneyFontFamily,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             )
                         }
@@ -404,7 +410,12 @@ fun GlobalSearchSheet(
                                     }
                                 },
                                 trailingContent = {
-                                    Text(amtStr, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        amtStr,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = MoneyFontFamily,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             )
                         }

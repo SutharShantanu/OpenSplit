@@ -30,7 +30,9 @@ data class ParsedReceipt(
     val dateIso: String?,
     val items: List<ExpenseItem>,
     val lowConfidence: Boolean,
-    val paidByName: String? = null
+    val paidByName: String? = null,
+    val tax: Double? = null,
+    val tip: Double? = null
 )
 
 data class ParsedExpense(
@@ -353,9 +355,10 @@ class AiService(
             AiRequest(
                 "Read this receipt. $splitContext" +
                     "Respond ONLY with JSON: {\"merchant\": string|null, \"total\": number|null, " +
+                    "\"tax\": number|null, \"tip\": number|null, " +
                     "\"currency\": ISO-4217 string|null, \"date\": \"YYYY-MM-DD\"|null, \"paidBy\": member name|null, " +
                     "\"items\": [{\"name\": string, \"price\": number, \"assignedTo\": [string]}], \"confidence\": \"high\"|\"low\"}. " +
-                    "Prices are per line including quantity. Omit tax and tip lines from items.",
+                    "Prices are per line including quantity. Put tax/GST/VAT in \"tax\" and gratuity/service tip in \"tip\", omitting tax and tip lines from \"items\".",
                 imageBytes = imageBytes, imageMime = mime, maxTokens = 1500
             )
         ) ?: return null
@@ -432,7 +435,9 @@ class AiService(
                 dateIso = obj.optString("date").takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) },
                 items = items,
                 lowConfidence = obj.optString("confidence").equals("low", ignoreCase = true),
-                paidByName = obj.optString("paidBy").takeIf { it.isNotBlank() && it != "null" }
+                paidByName = obj.optString("paidBy").takeIf { it.isNotBlank() && it != "null" },
+                tax = obj.optDouble("tax").takeIf { !it.isNaN() && it > 0.0 },
+                tip = obj.optDouble("tip").takeIf { !it.isNaN() && it > 0.0 }
             )
         }.getOrNull()
 

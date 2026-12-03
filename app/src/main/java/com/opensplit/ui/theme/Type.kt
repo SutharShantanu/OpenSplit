@@ -1,11 +1,15 @@
 package com.opensplit.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.opensplit.R
@@ -131,40 +135,68 @@ val Typography = Typography(
     labelSmallEmphasized = style(AppFontFamily, FontWeight.Bold, 11, 16, 0.5)
 )
 
-/** Key, label, family for every base font the user can pick (Settings › Appearance › Font). */
+/** Key, label, family for available base typography. Words stay in Google Sans Flex; numbers/amounts use [MoneyFontFamily]. */
 val FontChoices: List<Triple<String, String, FontFamily>> by lazy {
     listOf(
-        Triple("default", "Google Sans Flex", AppFontFamily),
-        Triple("mono", "JetBrains Mono", MonoFontFamily)
+        Triple("default", "Google Sans Flex", AppFontFamily)
     )
 }
 
-fun openSplitTypography(font: String): androidx.compose.material3.Typography {
-    if (font == "default") return Typography
-    val family = FontChoices.firstOrNull { it.first == font }?.third ?: return Typography
-    fun TextStyle.f() = copy(fontFamily = family)
-    return with(Typography) {
-        copy(
-            displayLarge = displayLarge.f(), displayMedium = displayMedium.f(), displaySmall = displaySmall.f(),
-            headlineLarge = headlineLarge.f(), headlineMedium = headlineMedium.f(), headlineSmall = headlineSmall.f(),
-            titleLarge = titleLarge.f(), titleMedium = titleMedium.f(), titleSmall = titleSmall.f(),
-            bodyLarge = bodyLarge.f(), bodyMedium = bodyMedium.f(), bodySmall = bodySmall.f(),
-            labelLarge = labelLarge.f(), labelMedium = labelMedium.f(), labelSmall = labelSmall.f(),
-            displayLargeEmphasized = displayLargeEmphasized.f(),
-            displayMediumEmphasized = displayMediumEmphasized.f(),
-            displaySmallEmphasized = displaySmallEmphasized.f(),
-            headlineLargeEmphasized = headlineLargeEmphasized.f(),
-            headlineMediumEmphasized = headlineMediumEmphasized.f(),
-            headlineSmallEmphasized = headlineSmallEmphasized.f(),
-            titleLargeEmphasized = titleLargeEmphasized.f(),
-            titleMediumEmphasized = titleMediumEmphasized.f(),
-            titleSmallEmphasized = titleSmallEmphasized.f(),
-            bodyLargeEmphasized = bodyLargeEmphasized.f(),
-            bodyMediumEmphasized = bodyMediumEmphasized.f(),
-            bodySmallEmphasized = bodySmallEmphasized.f(),
-            labelLargeEmphasized = labelLargeEmphasized.f(),
-            labelMediumEmphasized = labelMediumEmphasized.f(),
-            labelSmallEmphasized = labelSmallEmphasized.f()
-        )
+/**
+ * Always returns the [Google Sans Flex] [Typography] so prose and labels never switch to mono.
+ * Amounts and numeric values apply [MoneyFontFamily] directly via [monoText] / [appendMono].
+ */
+fun openSplitTypography(@Suppress("UNUSED_PARAMETER") font: String): androidx.compose.material3.Typography =
+    Typography
+
+private val NUMERIC_TOKEN_REGEX = Regex("\\d+(?:[.,]\\d+)*%?")
+private val CURRENCY_AMOUNT_REGEX = Regex("[+\\-−]?[₹$€£¥₩]\\s?\\d[\\d,]*(?:\\.\\d+)?")
+
+/** Receiver scope for [monoText] so mixed prose/numeric labels only apply mono to numeric runs. */
+@JvmInline
+value class MonoTextScope(val builder: AnnotatedString.Builder) {
+    fun append(text: String) {
+        builder.append(text)
+    }
+
+    fun append(text: AnnotatedString) {
+        builder.append(text)
+    }
+
+    /** Appends [text] using [MoneyFontFamily] for numeric values and monetary amounts. */
+    fun appendMono(text: String) {
+        builder.withStyle(SpanStyle(fontFamily = MoneyFontFamily)) {
+            append(text)
+        }
+    }
+
+    /**
+     * Appends [text] while styling only embedded numeric values (e.g. versions, sizes, counts,
+     * percentages) with [MoneyFontFamily]. Surrounding prose stays in the body font.
+     */
+    fun appendNumericTokens(text: String) {
+        appendMatches(text, NUMERIC_TOKEN_REGEX)
+    }
+
+    /**
+     * Appends [text] while styling only embedded currency amounts (e.g. `₹2,400.00`, `$18.00`),
+     * leaving surrounding prose and group/expense names (e.g. `Apartment 4B`) in the body font.
+     */
+    fun appendCurrencyAmounts(text: String) {
+        appendMatches(text, CURRENCY_AMOUNT_REGEX)
+    }
+
+    private fun appendMatches(text: String, regex: Regex) {
+        var cursor = 0
+        for (match in regex.findAll(text)) {
+            if (match.range.first > cursor) builder.append(text.substring(cursor, match.range.first))
+            appendMono(match.value)
+            cursor = match.range.last + 1
+        }
+        if (cursor < text.length) builder.append(text.substring(cursor))
     }
 }
+
+/** Builds mixed prose + numeric text where only [MonoTextScope.appendMono] spans use [MoneyFontFamily]. */
+inline fun monoText(block: MonoTextScope.() -> Unit): AnnotatedString =
+    buildAnnotatedString { MonoTextScope(this).block() }

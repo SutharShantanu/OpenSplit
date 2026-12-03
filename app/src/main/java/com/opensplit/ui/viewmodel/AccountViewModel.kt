@@ -2,6 +2,7 @@ package com.opensplit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.repository.*
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.*
@@ -156,9 +157,10 @@ class AccountViewModel(
 
                 combine(friendsBalancesFlow, allExpensesFlow, userFlow) { friendsBalances, allExpenses, user ->
                     val groupCount = groups.size
-                    // A friend counts if they have any non-zero balance in any currency.
-                    val friendCount = friendsBalances.count { (_, byCurrency) ->
-                        byCurrency.values.any { Math.abs(it) > 0.01 }
+                    val mergedFriends = FriendMerger.mergeBalances(friendsBalances, userRepository::getUser)
+                    // A friend counts if they have any non-zero balance in any currency after merging guest aliases.
+                    val friendCount = mergedFriends.count { entry ->
+                        entry.balancesByCurrency.values.any { Math.abs(it) > 0.01 }
                     }
                     // Aggregate per currency, keeping currencies separate.
                     val netByCurrency = mutableMapOf<String, Double>()

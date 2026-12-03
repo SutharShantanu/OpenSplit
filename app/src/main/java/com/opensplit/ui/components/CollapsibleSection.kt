@@ -120,6 +120,7 @@ fun CollapsibleSection(
                     Text(
                         text = count.toString(),
                         style = MaterialTheme.typography.labelSmall,
+                        fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
                         fontWeight = FontWeight.Bold,
                         color = badgeContentColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

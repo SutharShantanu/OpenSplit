@@ -19,20 +19,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.firebase.Timestamp
-import com.opensplit.domain.model.FriendInvite
 import com.opensplit.ui.components.AppSearchBar
-import com.opensplit.ui.components.CollapsibleSection
 import com.opensplit.ui.components.ExpressiveEmptyState
 import com.opensplit.ui.components.ExpressiveScrollBar
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.opensplit.ui.components.FriendInvitesSection
+import com.opensplit.ui.components.IncomingFriendRequestsCard
 import com.opensplit.ui.components.StateLayout
 import com.opensplit.ui.components.responsiveContentWidth
-import com.opensplit.ui.components.segmentShape
 import com.opensplit.ui.theme.financialPositive
 import com.opensplit.ui.theme.financialNegative
 import com.opensplit.ui.theme.financialNeutral
@@ -65,7 +62,6 @@ fun FriendsScreen(
     var selectedFilter by rememberSaveable { mutableStateOf(FriendFilterOption.ALL) }
     val myLink by viewModel.friendLink.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.ensureFriendLink() }
-    val context = LocalContext.current
     val snackbar = LocalSnackbarController.current
 
     Box(
@@ -76,13 +72,6 @@ fun FriendsScreen(
             friendInvites.filter { it.status != "accepted" && it.status != "declined" }
         }
         val nowSeconds = remember(openInvites) { System.currentTimeMillis() / 1000 }
-        val activeInvites = remember(openInvites, nowSeconds) {
-            openInvites.filter { it.expiresAt.seconds > nowSeconds }
-        }
-        val expiredInvites = remember(openInvites, nowSeconds) {
-            openInvites.filter { it.expiresAt.seconds <= nowSeconds }
-        }
-        val activeCount = activeInvites.size + if (myLink != null) 1 else 0
 
         val friendsListState = rememberLazyListState()
         Box(
@@ -104,9 +93,10 @@ fun FriendsScreen(
                         matchesSearch && matchesFilter
                     }.sortedByDescending { it.maxMagnitude }
                 }
+                val showInlineInvites = balances.isEmpty() && (myLink != null || openInvites.isNotEmpty())
                 val headerItemCount =
                     (if (incomingInvites.isNotEmpty()) 1 else 0) +
-                    (if (myLink != null || openInvites.isNotEmpty()) 1 else 0) +
+                    (if (showInlineInvites) 1 else 0) +
                     (if (balances.isNotEmpty()) 4 else 0)
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -126,46 +116,36 @@ fun FriendsScreen(
                             item(key = "incoming_invites") {
                                 Column(modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)) {
                                     Text(
-                                        text = "Friend requests (${incomingInvites.size})",
+                                        text = com.opensplit.ui.theme.monoText {
+                                            append("Friend requests (")
+                                            appendMono(incomingInvites.size.toString())
+                                            append(")")
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = MaterialTheme.shapes.large,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
-                                    ) {
-                                        Column {
-                                            incomingInvites.forEachIndexed { index, invite ->
-                                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                                ListItem(
-                                                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                                                    headlineContent = { Text(invite.inviterName.ifBlank { "Someone" }, fontWeight = FontWeight.SemiBold) },
-                                                    supportingContent = { Text("wants to split expenses with you", style = MaterialTheme.typography.bodySmall) },
-                                                    trailingContent = {
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                            TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                                                viewModel.respondToFriendInvite(invite, accept = false) { snackbar.showMessage("Request ignored") }
-                                                            }) { Text("Ignore") }
-                                                            Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                                                viewModel.respondToFriendInvite(invite, accept = true) { ok ->
-                                                                    snackbar.showMessage(if (ok) "You're now friends with ${invite.inviterName.ifBlank { "them" }}" else "Couldn't accept")
-                                                                }
-                                                            }) { Text("Accept") }
-                                                        }
-                                                    }
-                                                )
+                                    IncomingFriendRequestsCard(
+                                        incomingInvites = incomingInvites,
+                                        onRespond = { invite, accept ->
+                                            viewModel.respondToFriendInvite(invite, accept = accept) { ok ->
+                                                val msg = when {
+                                                    !accept -> "Request ignored"
+                                                    ok -> "You're now friends with ${invite.inviterName.ifBlank { "them" }}"
+                                                    else -> "Couldn't accept"
+                                                }
+                                                snackbar.showMessage(msg)
                                             }
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
 
-                        // Invites you've sent: active (link + pending email invites) and expired grouped in collapsible sections.
-                        if (myLink != null || openInvites.isNotEmpty()) {
+                        // Show inline active invites & invite link only when the user has no friends yet;
+                        // once friends exist, invites and history move to the People top-header sheet.
+                        if (showInlineInvites) {
                             item(key = "sent_invites") {
                                 Column(modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)) {
                                     Text(
@@ -175,79 +155,17 @@ fun FriendsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-                                    Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
-                                        if (activeCount > 0) {
-                                            CollapsibleSection(
-                                                title = "Active",
-                                                count = activeCount,
-                                                initiallyExpanded = true,
-                                                icon = OpenSplitIcons.Pending,
-                                                badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            ) {
-                                                var rowIndex = 0
-                                                myLink?.let { link ->
-                                                    val shape = segmentShape(rowIndex++, activeCount)
-                                                    ListItem(
-                                                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clip(shape)
-                                                            .clickable(onClick = onAddFriend),
-                                                        leadingContent = { SymbolIcon(OpenSplitIcons.QrCode, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                                        headlineContent = { Text("Your invite link", fontWeight = FontWeight.Medium) },
-                                                        supportingContent = { Text(expiryLabel(link.expiresAt) + " · friends who join appear above", style = MaterialTheme.typography.bodySmall) },
-                                                        trailingContent = {
-                                                            IconButton(
-                                                                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                                                                onClick = onAddFriend
-                                                            ) {
-                                                                SymbolIcon(
-                                                                    OpenSplitIcons.Share,
-                                                                    contentDescription = "Share invite link",
-                                                                    tint = MaterialTheme.colorScheme.primary
-                                                                )
-                                                            }
-                                                        }
-                                                    )
-                                                }
-                                                activeInvites.forEach { invite ->
-                                                    val shape = segmentShape(rowIndex++, activeCount)
-                                                    InviteRow(
-                                                        invite = invite,
-                                                        expired = false,
-                                                        shape = shape,
-                                                        onRevoke = {
-                                                            viewModel.revokeFriendInvite(invite.id)
-                                                            snackbar.showMessage("Invite to ${invite.email} revoked")
-                                                        }
-                                                    )
-                                                }
-                                            }
+                                    FriendInvitesSection(
+                                        myLink = myLink,
+                                        sentInvites = friendInvites,
+                                        includeResolvedHistory = false,
+                                        onShareLink = onAddFriend,
+                                        onRevokeInvite = { invite ->
+                                            viewModel.revokeFriendInvite(invite.id)
+                                            val expired = invite.expiresAt.seconds <= nowSeconds
+                                            snackbar.showMessage(if (expired) "Expired invite removed" else "Invite to ${invite.email} revoked")
                                         }
-                                        if (expiredInvites.isNotEmpty()) {
-                                            CollapsibleSection(
-                                                title = "Expired",
-                                                count = expiredInvites.size,
-                                                initiallyExpanded = false,
-                                                icon = OpenSplitIcons.History,
-                                                badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
-                                                badgeContentColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ) {
-                                                expiredInvites.forEachIndexed { index, invite ->
-                                                    InviteRow(
-                                                        invite = invite,
-                                                        expired = true,
-                                                        shape = segmentShape(index, expiredInvites.size),
-                                                        onRevoke = {
-                                                            viewModel.revokeFriendInvite(invite.id)
-                                                            snackbar.showMessage("Expired invite removed")
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -306,7 +224,7 @@ fun FriendsScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = formattedNet,
-                                            style = MaterialTheme.typography.displayMedium,
+                                            style = MaterialTheme.typography.displayMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
                                             fontWeight = FontWeight.Bold,
                                             color = if (netTotal > 0.01) MaterialTheme.colorScheme.financialPositive else if (netTotal < -0.01) MaterialTheme.colorScheme.financialNegative else MaterialTheme.colorScheme.primary
                                         )
@@ -353,11 +271,15 @@ fun FriendsScreen(
                                     else -> MaterialTheme.colorScheme.financialNeutral
                                 }
                                 val text = if (lines.isEmpty()) {
-                                    "Settled up"
+                                    com.opensplit.ui.theme.monoText { append("Settled up") }
                                 } else {
-                                    lines.joinToString("\n") { (currency, bal) ->
-                                        val amt = com.opensplit.util.CurrencyFormatter.format(abs(bal), currency)
-                                        if (bal > 0.01) "Owes you $amt" else "You owe $amt"
+                                    com.opensplit.ui.theme.monoText {
+                                        lines.forEachIndexed { lineIdx, (currency, bal) ->
+                                            if (lineIdx > 0) append("\n")
+                                            val amt = com.opensplit.util.CurrencyFormatter.format(abs(bal), currency)
+                                            append(if (bal > 0.01) "Owes you " else "You owe ")
+                                            appendMono(amt)
+                                        }
                                     }
                                 }
 
@@ -443,67 +365,4 @@ fun FriendsScreen(
         }
     }
 
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun InviteRow(
-    invite: FriendInvite,
-    expired: Boolean,
-    shape: androidx.compose.ui.graphics.Shape,
-    onRevoke: () -> Unit
-) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape),
-        headlineContent = { Text(invite.email, fontWeight = FontWeight.Medium) },
-        supportingContent = {
-            Text(
-                text = expiryLabel(invite.expiresAt),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        leadingContent = {
-            Surface(
-                shape = CircleShape,
-                color = if (expired) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    SymbolIcon(
-                        if (expired) OpenSplitIcons.History else OpenSplitIcons.Invite,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (expired) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            IconButton(
-                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                onClick = onRevoke
-            ) {
-                SymbolIcon(
-                    OpenSplitIcons.DeleteOutline,
-                    contentDescription = if (expired) "Remove expired invite" else "Revoke invite",
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-    )
-}
-
-private fun expiryLabel(expiresAt: Timestamp): String {
-    val nowSeconds = System.currentTimeMillis() / 1000
-    val diff = expiresAt.seconds - nowSeconds
-    return when {
-        diff <= 0 -> "Expired"
-        diff < 3600 -> "Expires in under an hour"
-        diff < 86400 -> "Expires in ${diff / 3600}h"
-        else -> "Valid for ${diff / 86400} more days"
-    }
 }

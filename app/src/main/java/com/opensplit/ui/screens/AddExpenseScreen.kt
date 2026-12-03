@@ -220,8 +220,11 @@ fun AddExpenseScreen(
             var itemizedPrice by remember { mutableStateOf("") }
             var itemizedTaxPercent by remember { mutableStateOf(0.0) }
             var itemizedTipPercent by remember { mutableStateOf(0.0) }
+            var scannedTaxAmount by remember { mutableStateOf(editingExpense?.taxAmount) }
+            var scannedTipAmount by remember { mutableStateOf(editingExpense?.tipAmount) }
             val itemizedList = remember { mutableStateListOf<ExpenseItem>().apply { editingExpense?.items?.let { addAll(it) } } }
             val selectedUidsForItem = remember { mutableStateListOf<String>() }
+            var expandedItemId by remember { mutableStateOf<String?>(null) }
 
             // Which members this expense is split among (default: everyone; editing: the split's members).
             val selectedParticipants = remember {
@@ -297,22 +300,35 @@ fun AddExpenseScreen(
                         isScanning = false
                         if (receipt != null) {
                             if (description.isBlank()) receipt.merchant?.let { description = it }
-                            if (amountText.isBlank()) receipt.total?.let { amountText = it.toString().removeSuffix(".0") }
+                            val fallbackParticipants = selectedParticipants.toList().ifEmpty { members.map { it.uid } }
                             if (receipt.items.isNotEmpty()) {
                                 val mappedItems = receipt.items.map { item ->
-                                    val matchedUids = members.filter { m ->
-                                        val mName = m.displayName.ifBlank { m.email }
-                                        item.assignedUids.any { assigned ->
-                                            mName.contains(assigned, ignoreCase = true) ||
-                                            assigned.contains(mName, ignoreCase = true)
-                                        }
-                                    }.map { it.uid }
+                                    val matchedUids = if (item.assignedUids.isEmpty()) {
+                                        fallbackParticipants
+                                    } else {
+                                        members.filter { m ->
+                                            val mName = m.displayName.ifBlank { m.email }
+                                            item.assignedUids.any { assigned ->
+                                                mName.contains(assigned, ignoreCase = true) ||
+                                                    assigned.contains(mName, ignoreCase = true)
+                                            }
+                                        }.map { it.uid }.ifEmpty { fallbackParticipants }
+                                    }
                                     item.copy(assignedUids = matchedUids)
                                 }
                                 itemizedList.clear()
                                 itemizedList.addAll(mappedItems)
                                 selectedSplitIndex = 4
                             }
+                            scannedTaxAmount = receipt.tax
+                            scannedTipAmount = receipt.tip
+                            if (receipt.tax != null || receipt.tip != null) {
+                                itemizedTaxPercent = 0.0
+                                itemizedTipPercent = 0.0
+                            }
+                            val computedTotal = receipt.total
+                                ?: (receipt.items.sumOf { it.price } + (receipt.tax ?: 0.0) + (receipt.tip ?: 0.0)).takeIf { it > 0.0 }
+                            if (amountText.isBlank()) computedTotal?.let { amountText = "%.2f".format(java.util.Locale.US, it).removeSuffix(".00") }
                             receipt.paidByName?.let { n ->
                                 resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it }
                             }
@@ -999,7 +1015,7 @@ fun AddExpenseScreen(
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                         Text(
                             text = if (totalAmount > 0) com.opensplit.util.CurrencyFormatter.format(totalAmount, group.currency) else "Enter total amount",
-                            fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
+                            fontFamily = if (totalAmount > 0) com.opensplit.ui.theme.MoneyFontFamily else null,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1204,7 +1220,12 @@ fun AddExpenseScreen(
                             }
                             val paidSum = payerMap?.values?.sum() ?: 0.0
                             Text(
-                                text = "Payers total: ${com.opensplit.util.CurrencyFormatter.format(paidSum, group.currency)} of ${com.opensplit.util.CurrencyFormatter.format(totalAmount, group.currency)}",
+                                text = com.opensplit.ui.theme.monoText {
+                                    append("Payers total: ")
+                                    appendMono(com.opensplit.util.CurrencyFormatter.format(paidSum, group.currency))
+                                    append(" of ")
+                                    appendMono(com.opensplit.util.CurrencyFormatter.format(totalAmount, group.currency))
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (payersValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                             )
@@ -1322,7 +1343,11 @@ fun AddExpenseScreen(
                         if (totalAmount > 0) {
                             val perPerson = totalAmount / maxOf(1, participantMembers.size)
                             Text(
-                                text = "Split equally: ${com.opensplit.util.CurrencyFormatter.format(perPerson, group.currency)} / person",
+                                text = com.opensplit.ui.theme.monoText {
+                                    append("Split equally: ")
+                                    appendMono(com.opensplit.util.CurrencyFormatter.format(perPerson, group.currency))
+                                    append(" / person")
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
@@ -1491,85 +1516,190 @@ fun AddExpenseScreen(
 
                             if (itemizedList.isNotEmpty()) {
                                 HorizontalDivider(modifier = Modifier.padding(vertical = OpenSplitTokens.SpaceXS))
-                                itemizedList.forEach { item ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                            Text("${item.assignedUids.size} member${if (item.assignedUids.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                itemizedList.forEachIndexed { idx, item ->
+                                    val isEditingItem = expandedItemId == item.id
+                                    val assignedNames = if (item.assignedUids.isEmpty()) {
+                                        "Unassigned"
+                                    } else {
+                                        item.assignedUids.joinToString(", ") { uid ->
+                                            members.firstOrNull { it.uid == uid }?.displayName?.ifBlank { null } ?: "Member"
                                         }
-                                        Text(
-                                            text = com.opensplit.util.CurrencyFormatter.format(item.price, group.currency),
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        IconButton(
-                                            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                                            onClick = { itemizedList.remove(item) }
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.small)
+                                            .clickable { expandedItemId = if (isEditingItem) null else item.id }
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove item", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    assignedNames,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (item.assignedUids.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = com.opensplit.util.CurrencyFormatter.format(item.price, group.currency),
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            IconButton(
+                                                shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                                                onClick = { itemizedList.removeAt(idx) }
+                                            ) {
+                                                SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove item", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (isEditingItem) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            ) {
+                                                participantMembers.forEach { m ->
+                                                    val selected = item.assignedUids.contains(m.uid)
+                                                    FilterChip(
+                                                        selected = selected,
+                                                        onClick = {
+                                                            val updated = if (selected) item.assignedUids - m.uid else item.assignedUids + m.uid
+                                                            itemizedList[idx] = item.copy(assignedUids = updated)
+                                                        },
+                                                        label = { Text(m.displayName) }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
                                 val itemsSubtotal = remember(itemizedList.toList()) { itemizedList.sumOf { it.price } }
-                                val calculatedTotalWithTaxTip = remember(itemsSubtotal, itemizedTaxPercent, itemizedTipPercent) {
-                                    itemsSubtotal * (1.0 + (itemizedTaxPercent + itemizedTipPercent) / 100.0)
+                                val effectiveTaxAmount = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
+                                val effectiveTipAmount = scannedTipAmount ?: (itemsSubtotal * itemizedTipPercent / 100.0)
+                                val calculatedTotalWithTaxTip = remember(itemsSubtotal, effectiveTaxAmount, effectiveTipAmount) {
+                                    itemsSubtotal + effectiveTaxAmount + effectiveTipAmount
+                                }
+
+                                val summaryRows = buildList {
+                                    add(
+                                        com.opensplit.ui.components.SummaryLineItem(
+                                            label = "Items Subtotal",
+                                            value = com.opensplit.util.CurrencyFormatter.format(itemsSubtotal, group.currency)
+                                        )
+                                    )
+                                    if (effectiveTaxAmount > 0.005) {
+                                        add(
+                                            com.opensplit.ui.components.SummaryLineItem(
+                                                label = "Tax",
+                                                value = com.opensplit.util.CurrencyFormatter.format(effectiveTaxAmount, group.currency)
+                                            )
+                                        )
+                                    }
+                                    if (effectiveTipAmount > 0.005) {
+                                        add(
+                                            com.opensplit.ui.components.SummaryLineItem(
+                                                label = "Tip",
+                                                value = com.opensplit.util.CurrencyFormatter.format(effectiveTipAmount, group.currency)
+                                            )
+                                        )
+                                    }
                                 }
 
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.medium,
+                                    shape = MaterialTheme.shapes.large,
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(OpenSplitTokens.SpaceMD),
                                         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
                                     ) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Items Subtotal", style = MaterialTheme.typography.bodyMedium)
-                                            Text(com.opensplit.util.CurrencyFormatter.format(itemsSubtotal, group.currency), fontWeight = FontWeight.SemiBold)
-                                        }
+                                        com.opensplit.ui.components.ExpressiveSummaryList(
+                                            rows = summaryRows,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                        )
 
                                         // Proportional Tax Selection
                                         Column {
                                             Text("Proportional Tax", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(4.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS)) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
                                                 listOf(0.0, 5.0, 8.25, 12.0, 18.0).forEach { pct ->
                                                     FilterChip(
-                                                        selected = itemizedTaxPercent == pct,
+                                                        selected = scannedTaxAmount == null && itemizedTaxPercent == pct,
                                                         onClick = {
+                                                            scannedTaxAmount = null
                                                             itemizedTaxPercent = pct
-                                                            val newTotal = itemsSubtotal * (1.0 + (pct + itemizedTipPercent) / 100.0)
-                                                            amountText = "%.2f".format(java.util.Locale.US, newTotal)
+                                                            val nextTax = itemsSubtotal * pct / 100.0
+                                                            val nextTip = scannedTipAmount ?: (itemsSubtotal * itemizedTipPercent / 100.0)
+                                                            amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
                                                         },
-                                                        label = { Text(if (pct == 0.0) "None" else "${pct}%") }
+                                                        label = {
+                                                            Text(
+                                                                if (pct == 0.0) "None" else "${pct}%",
+                                                                fontFamily = if (pct == 0.0) null else com.opensplit.ui.theme.MoneyFontFamily
+                                                            )
+                                                        }
                                                     )
                                                 }
                                             }
                                         }
 
-                                        // Proportional Tip Selection
+                                        // Proportional Tip Selection + Expressive Rotary Dial
                                         Column {
                                             Text("Proportional Tip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(4.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS)) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
                                                 listOf(0.0, 10.0, 15.0, 18.0, 20.0).forEach { pct ->
                                                     FilterChip(
-                                                        selected = itemizedTipPercent == pct,
+                                                        selected = scannedTipAmount == null && itemizedTipPercent == pct,
                                                         onClick = {
+                                                            scannedTipAmount = null
                                                             itemizedTipPercent = pct
-                                                            val newTotal = itemsSubtotal * (1.0 + (itemizedTaxPercent + pct) / 100.0)
-                                                            amountText = "%.2f".format(java.util.Locale.US, newTotal)
+                                                            val nextTax = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
+                                                            val nextTip = itemsSubtotal * pct / 100.0
+                                                            amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
                                                         },
-                                                        label = { Text(if (pct == 0.0) "None" else "${pct.toInt()}%") }
+                                                        label = {
+                                                            Text(
+                                                                if (pct == 0.0) "None" else "${pct.toInt()}%",
+                                                                fontFamily = if (pct == 0.0) null else com.opensplit.ui.theme.MoneyFontFamily
+                                                            )
+                                                        }
                                                     )
                                                 }
                                             }
+                                            Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
+                                            com.opensplit.ui.components.ExpressiveRotaryDial(
+                                                label = "Fine-tune tip",
+                                                value = kotlin.math.round(itemizedTipPercent).toInt().coerceIn(0, 30),
+                                                onValueChange = { pctInt ->
+                                                    scannedTipAmount = null
+                                                    itemizedTipPercent = pctInt.toDouble()
+                                                    val nextTax = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
+                                                    val nextTip = itemsSubtotal * pctInt / 100.0
+                                                    amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
+                                                },
+                                                range = 0..30,
+                                                step = 1,
+                                                majorEvery = 5,
+                                                formatValue = { "$it%" },
+                                                supportingText = if (scannedTipAmount != null) {
+                                                    "Using scanned tip ${com.opensplit.util.CurrencyFormatter.format(scannedTipAmount ?: 0.0, group.currency)}"
+                                                } else null
+                                            )
                                         }
 
                                         HorizontalDivider()
@@ -1584,6 +1714,7 @@ fun AddExpenseScreen(
                                                 Text(
                                                     text = com.opensplit.util.CurrencyFormatter.format(calculatedTotalWithTaxTip, group.currency),
                                                     style = MaterialTheme.typography.titleMedium,
+                                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -1618,6 +1749,13 @@ fun AddExpenseScreen(
                             busy.show(if (isEditing) "Updating expense…" else "Saving expense…")
                             val (sType, splitsList) = evaluated
                             val effectivePaidBy = if (multiplePayers) (payerMap?.keys?.firstOrNull() ?: paidBy) else paidBy
+                            val subtotalForSave = itemizedList.sumOf { it.price }
+                            val taxToSave = if (sType == SplitType.ITEMIZED) {
+                                (scannedTaxAmount ?: (subtotalForSave * itemizedTaxPercent / 100.0)).takeIf { it > 0.005 }
+                            } else null
+                            val tipToSave = if (sType == SplitType.ITEMIZED) {
+                                (scannedTipAmount ?: (subtotalForSave * itemizedTipPercent / 100.0)).takeIf { it > 0.005 }
+                            } else null
                             val builtExpense = (editingExpense ?: Expense(groupId = group.id, createdBy = currentUid.ifBlank { effectivePaidBy })).copy(
                                 groupId = group.id,
                                 description = description.trim(),
@@ -1629,6 +1767,8 @@ fun AddExpenseScreen(
                                 splitType = sType,
                                 splits = splitsList,
                                 items = if (sType == SplitType.ITEMIZED) itemizedList.toList() else null,
+                                taxAmount = taxToSave,
+                                tipAmount = tipToSave,
                                 notes = notes.trim().ifBlank { null },
                                 receiptImageUrl = existingReceiptUrl,
                                 date = Timestamp(java.util.Date(selectedDateMillis)),

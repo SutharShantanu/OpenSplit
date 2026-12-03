@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opensplit.di.AppContainer
 import com.opensplit.domain.logic.DebtSimplifier
+import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.model.Activity
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.Group
@@ -112,10 +113,13 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
                 val recentActivities = activities.take(3)
 
                 // Smart nudge: largest outstanding balance with a single friend, in the
-                // user's default currency. friendBalances is friendUid -> currency -> net
-                // (positive = friend owes the user).
-                val nudgeCandidates = friendBalances.mapNotNull { (friendUid, byCurrency) ->
-                    val amt = byCurrency[defaultCurrency] ?: 0.0
+                // user's default currency. Merge CSV-guest aliases so canonical friend & net are used.
+                val mergedFriends = FriendMerger.mergeBalances(friendBalances) { uid ->
+                    appContainer.userRepository.getUser(uid)
+                }
+                val nudgeCandidates = mergedFriends.mapNotNull { entry ->
+                    val friendUid = entry.canonicalUser.uid
+                    val amt = entry.balancesByCurrency[defaultCurrency] ?: 0.0
                     when {
                         amt >= 1.0 -> DebtSimplifier.SettlementSuggestion(friendUid, currentUserId, amt)
                         amt <= -1.0 -> DebtSimplifier.SettlementSuggestion(currentUserId, friendUid, -amt)
@@ -128,7 +132,8 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
                 var nudgeOtherUser: User? = null
                 if (relevantSuggestion != null) {
                     val otherUid = if (relevantSuggestion.fromUid == currentUserId) relevantSuggestion.toUid else relevantSuggestion.fromUid
-                    nudgeOtherUser = appContainer.userRepository.getUser(otherUid)
+                    nudgeOtherUser = mergedFriends.firstOrNull { it.canonicalUser.uid == otherUid }?.canonicalUser
+                        ?: appContainer.userRepository.getUser(otherUid)
                 }
 
                 val net = netByCurrency[defaultCurrency] ?: 0.0

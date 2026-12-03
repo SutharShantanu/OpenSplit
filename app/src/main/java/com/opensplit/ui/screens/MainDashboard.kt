@@ -137,10 +137,13 @@ fun MainDashboard(
     var showSettleUpPicker by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
     var showQrSheet by remember { mutableStateOf(false) }
+    var showInviteHistorySheet by remember { mutableStateOf(false) }
     val friendsState by mainViewModel.friendsBalances.collectAsStateWithLifecycle()
     val hasFriends = ((friendsState as? ScreenState.Success)?.data?.isNotEmpty() == true)
     val myFriendLink by mainViewModel.friendLink.collectAsStateWithLifecycle()
     val myFriendLinkError by mainViewModel.friendLinkError.collectAsStateWithLifecycle()
+    val friendInvites by mainViewModel.friendInvites.collectAsStateWithLifecycle()
+    val incomingFriendInvites by mainViewModel.incomingFriendInvites.collectAsStateWithLifecycle()
     // On wide layouts Groups and People keep their detail open beside the list.
     var detailGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailFriendId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -294,6 +297,7 @@ fun MainDashboard(
                     ))
                     DashboardTab.PEOPLE -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
                         com.opensplit.ui.components.MenuAction(OpenSplitIcons.QrCode, "Show or scan a QR code") { mainViewModel.ensureFriendLink(); showQrSheet = true },
+                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Active invites and invite history") { mainViewModel.ensureFriendLink(); showInviteHistorySheet = true },
                         search
                     ))
                     else -> com.opensplit.ui.components.HeaderAction(OpenSplitIcons.Search, "Search", c.primaryContainer, c.onPrimaryContainer) { showGlobalSearch = true }
@@ -570,6 +574,35 @@ fun MainDashboard(
             onRetry = { mainViewModel.ensureFriendLink(force = true) },
             onDismiss = { showQrSheet = false },
             onOpenLink = { kind, token -> rootNavController.navigate(if (kind == "join") "join/$token" else "friend/$token") }
+        )
+    }
+
+    if (showInviteHistorySheet) {
+        com.opensplit.ui.components.FriendInvitesSheet(
+            link = myFriendLink,
+            sentInvites = friendInvites,
+            incomingInvites = incomingFriendInvites,
+            onShareLink = {
+                showInviteHistorySheet = false
+                mainViewModel.ensureFriendLink()
+                showQrSheet = true
+            },
+            onRevokeInvite = { invite ->
+                mainViewModel.revokeFriendInvite(invite.id)
+                val expired = invite.expiresAt.seconds <= System.currentTimeMillis() / 1000
+                snackbar.showMessage(if (expired) "Expired invite removed" else "Invite to ${invite.email} revoked")
+            },
+            onRespondIncoming = { invite, accept ->
+                mainViewModel.respondToFriendInvite(invite, accept) { ok ->
+                    val msg = when {
+                        !accept -> "Request ignored"
+                        ok -> "You're now friends with ${invite.inviterName.ifBlank { "them" }}"
+                        else -> "Couldn't accept"
+                    }
+                    snackbar.showMessage(msg)
+                }
+            },
+            onDismiss = { showInviteHistorySheet = false }
         )
     }
 }

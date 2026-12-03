@@ -44,6 +44,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -742,50 +745,22 @@ fun AccountOverviewScreen(
                                     }
 
                                     // AI Status Badge
-                                    Surface(
-                                        shape = MaterialTheme.shapes.extraSmall,
-                                        color = if (isDailyQuotaExhausted && !hasCustomKey) {
-                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                    com.opensplit.ui.components.StatusBadge(
+                                        label = when {
+                                            hasCustomKey -> "Custom plan"
+                                            isOpenSourcePlan -> "Built-in · Free"
+                                            userAiPlan.equals("ultra", ignoreCase = true) -> "Ultra plan"
+                                            userAiPlan.equals("pro", ignoreCase = true) -> "Pro plan"
+                                            userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank() -> "Standard plan"
+                                            else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
+                                        },
+                                        tone = if (isDailyQuotaExhausted && !hasCustomKey) {
+                                            com.opensplit.ui.components.ExpressiveTone.Error
                                         } else {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        }
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                        ) {
-                                            SymbolIcon(
-                                                symbol = OpenSplitIcons.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = if (isDailyQuotaExhausted && !hasCustomKey) {
-                                                    MaterialTheme.colorScheme.onErrorContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.primary
-                                                },
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = when {
-                                                    hasCustomKey -> "Custom plan"
-                                                    isOpenSourcePlan -> "Built-in · Free"
-                                                    userAiPlan.equals("ultra", ignoreCase = true) -> "Ultra plan"
-                                                    userAiPlan.equals("pro", ignoreCase = true) -> "Pro plan"
-                                                    userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank() -> "Standard plan"
-                                                    else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                color = if (isDailyQuotaExhausted && !hasCustomKey) {
-                                                    MaterialTheme.colorScheme.onErrorContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                }
-                                            )
-                                        }
-                                    }
+                                            com.opensplit.ui.components.ExpressiveTone.Primary
+                                        },
+                                        icon = OpenSplitIcons.AutoAwesome
+                                    )
                                 }
                             }
 
@@ -848,12 +823,17 @@ fun AccountOverviewScreen(
                                 }
 
                                 Text(
-                                    text = when {
-                                        hasCustomKey -> "Unlimited"
-                                        isOpenSourcePlan -> "Free · Keyless"
-                                        else -> "$remaining / $maxQuota left"
+                                    text = com.opensplit.ui.theme.monoText {
+                                        when {
+                                            hasCustomKey -> append("Unlimited")
+                                            isOpenSourcePlan -> append("Free · Keyless")
+                                            else -> {
+                                                appendMono("$remaining / $maxQuota")
+                                                append(" left")
+                                            }
+                                        }
                                     },
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (remaining <= 3 && !hasCustomKey && !isOpenSourcePlan) {
                                         MaterialTheme.colorScheme.error
@@ -867,7 +847,9 @@ fun AccountOverviewScreen(
 
                             LinearWavyProgressIndicator(
                                 progress = { quotaFraction },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { progressBarRangeInfo = ProgressBarRangeInfo(quotaFraction, 0f..1f) },
                                 color = if (remaining <= 3 && !hasCustomKey) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -1063,7 +1045,9 @@ fun AccountOverviewScreen(
                                                 Spacer(modifier = Modifier.width(5.dp))
                                             }
                                             Text(
-                                                text = badgeText,
+                                                text = com.opensplit.ui.theme.monoText {
+                                                    appendNumericTokens(badgeText)
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Medium,
                                                 color = when {
@@ -1124,8 +1108,12 @@ fun AccountOverviewScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "v${com.opensplit.BuildConfig.VERSION_NAME} (${com.opensplit.BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    text = com.opensplit.ui.theme.monoText {
+                        appendNumericTokens(
+                            "v${com.opensplit.BuildConfig.VERSION_NAME} (${com.opensplit.BuildConfig.VERSION_CODE})"
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -1358,7 +1346,9 @@ private fun CloudSyncBottomSheet(
                     if (isSyncing) {
                         androidx.compose.material3.LinearWavyProgressIndicator(
                             progress = { syncProgress },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(syncProgress, 0f..1f) }
                         )
                     }
                 }
@@ -1419,44 +1409,15 @@ private fun DeviceStorageBottomSheet(
                 .padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        SymbolIcon(
-                            symbol = OpenSplitIcons.CleaningServices,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Device storage",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Local cache, database, and receipt scans",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onDismiss) {
-                    SymbolIcon(OpenSplitIcons.Close, contentDescription = "Close")
-                }
-            }
+            com.opensplit.ui.components.ExpressiveBottomSheetHeader(
+                title = "Device storage",
+                subtitle = "Local cache, database, and receipt scans",
+                icon = OpenSplitIcons.CleaningServices,
+                onDismiss = onDismiss
+            )
 
             Card(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1475,7 +1436,9 @@ private fun DeviceStorageBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = totalFormatted,
+                            text = com.opensplit.ui.theme.monoText {
+                                appendNumericTokens(totalFormatted)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1484,7 +1447,9 @@ private fun DeviceStorageBottomSheet(
 
                     androidx.compose.material3.LinearWavyProgressIndicator(
                         progress = { storageRatio },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(storageRatio, 0f..1f) },
                         color = MaterialTheme.colorScheme.secondary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
@@ -1496,28 +1461,16 @@ private fun DeviceStorageBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val cacheFormatted = com.opensplit.util.StorageStats.formatMb(cacheBytes)
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        com.opensplit.ui.components.ExpressiveStatTile(
+                            label = "Cache",
+                            value = cacheFormatted,
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Cache", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(cacheFormatted, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        )
+                        com.opensplit.ui.components.ExpressiveStatTile(
+                            label = "App data",
+                            value = com.opensplit.util.StorageStats.formatMb(appDataBytes),
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("App data", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(com.opensplit.util.StorageStats.formatMb(appDataBytes), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                        )
                     }
                 }
             }

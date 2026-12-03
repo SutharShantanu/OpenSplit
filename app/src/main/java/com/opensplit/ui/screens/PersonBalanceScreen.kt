@@ -109,11 +109,15 @@ fun PersonBalanceScreen(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             val statusText = if (nonZeroBalances.isEmpty()) {
-                                "Settled up"
+                                com.opensplit.ui.theme.monoText { append("Settled up") }
                             } else {
-                                nonZeroBalances.joinToString("\n") { (c, b) ->
-                                    val amt = CurrencyFormatter.format(abs(b), c)
-                                    if (b > 0.01) "Owes you $amt" else "You owe $amt"
+                                com.opensplit.ui.theme.monoText {
+                                    nonZeroBalances.forEachIndexed { idx, (c, b) ->
+                                        if (idx > 0) append("\n")
+                                        val amt = CurrencyFormatter.format(abs(b), c)
+                                        append(if (b > 0.01) "Owes you " else "You owe ")
+                                        appendMono(amt)
+                                    }
                                 }
                             }
                             val statusFg = when {
@@ -131,7 +135,6 @@ fun PersonBalanceScreen(
                                     text = statusText,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
                                     color = statusFg,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                                 )
@@ -239,7 +242,10 @@ fun PersonBalanceScreen(
                                                 maxLines = 1
                                             )
                                             Text(
-                                                text = "${group.memberIds.size} members",
+                                                text = com.opensplit.ui.theme.monoText {
+                                                    appendMono(group.memberIds.size.toString())
+                                                    append(" members")
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -253,7 +259,11 @@ fun PersonBalanceScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Text(
-                        text = "Shared Expenses (${uiState.sharedExpenses.size})",
+                        text = com.opensplit.ui.theme.monoText {
+                            append("Shared Expenses (")
+                            appendMono(uiState.sharedExpenses.size.toString())
+                            append(")")
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -311,7 +321,7 @@ fun PersonBalanceScreen(
                                             val df = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
                                             Text(
                                                 text = df.format(expense.date.toDate()),
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }

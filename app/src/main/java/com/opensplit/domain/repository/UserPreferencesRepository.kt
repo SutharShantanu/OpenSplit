@@ -48,7 +48,7 @@ interface UserPreferencesRepository {
     val dynamicColorFlow: Flow<Boolean>
     suspend fun setDynamicColor(enabled: Boolean)
 
-    /** Base font: "default" (Google Sans Flex), "system", "serif" or "mono". Amounts always use mono. */
+    /** Legacy base font preference; UI prose always uses Google Sans Flex while amounts use mono. */
     val fontFlow: Flow<String>
     suspend fun setFont(font: String)
 
