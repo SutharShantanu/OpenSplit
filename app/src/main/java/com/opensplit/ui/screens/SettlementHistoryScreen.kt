@@ -533,7 +533,7 @@ fun SettlementHistoryScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredSettlements, key = { it.id }) { settlement ->
+                    items(filteredSettlements, key = { "${it.groupId}/${it.id}" }) { settlement ->
                         val isPaidByMe = settlement.fromUid == currentUid || (currentUid.isEmpty() && settlement.fromUid == "me")
                         val otherUserName = if (isPaidByMe) {
                             resolvedUserMap[settlement.toUid]?.displayName ?: "Friend (${settlement.toUid.take(6)})"

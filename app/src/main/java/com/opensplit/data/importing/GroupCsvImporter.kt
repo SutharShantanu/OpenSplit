@@ -54,7 +54,7 @@ internal class GroupCsvImporter(private val db: FirebaseFirestore) {
                 val end = minOf(start + 200, csv.rows.size)
                 for (i in start until end) {
                     val row = csv.rows[i]
-                    val id = "row-${i + 1}"
+                    val id = "$groupId-row-${i + 1}"
                     val date = Timestamp(row.date)
                     if (row.payment) {
                         val settlement = Settlement(id, groupId, ids[row.payer], ids[row.net.indexOfFirst { it.signum() < 0 }],

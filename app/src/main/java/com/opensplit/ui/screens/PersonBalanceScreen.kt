@@ -287,7 +287,7 @@ fun PersonBalanceScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(uiState.sharedExpenses, key = { it.id }) { expense ->
+                            items(uiState.sharedExpenses, key = { "${it.groupId}/${it.id}" }) { expense ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = MaterialTheme.shapes.medium,

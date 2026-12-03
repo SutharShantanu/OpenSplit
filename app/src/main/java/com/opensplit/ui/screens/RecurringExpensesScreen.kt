@@ -150,9 +150,9 @@ fun RecurringExpensesScreen(
                 verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
             ) {
                 if (mine.isNotEmpty()) item { SectionLabel("Set up by you") }
-                items(mine, key = { it.expense.id }) { RecurringRow(it, dateFmt, viewModel, snackbar::showMessage, onOpenExpense, canEdit = true) }
+                items(mine, key = { "${it.expense.groupId}/${it.expense.id}" }) { RecurringRow(it, dateFmt, viewModel, snackbar::showMessage, onOpenExpense, canEdit = true) }
                 if (others.isNotEmpty()) item { SectionLabel("Set up by others") }
-                items(others, key = { it.expense.id }) { RecurringRow(it, dateFmt, viewModel, snackbar::showMessage, onOpenExpense, canEdit = false) }
+                items(others, key = { "${it.expense.groupId}/${it.expense.id}" }) { RecurringRow(it, dateFmt, viewModel, snackbar::showMessage, onOpenExpense, canEdit = false) }
             }
         }
     }

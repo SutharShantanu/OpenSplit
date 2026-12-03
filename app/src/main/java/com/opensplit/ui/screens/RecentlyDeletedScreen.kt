@@ -160,7 +160,7 @@ fun RecentlyDeletedScreen(appContainer: AppContainer, onNavigateBack: () -> Unit
                 Text("Kept for 90 days after deletion. Restoring puts the expense back into everyone's balances.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceXS))
             }
-            items(deleted, key = { it.id }) { exp ->
+            items(deleted, key = { "${it.groupId}/${it.id}" }) { exp ->
                 Card(modifier = Modifier.fillMaxWidth(), shape = OpenSplitTokens.BrandCardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(modifier = Modifier.padding(OpenSplitTokens.SpaceLG)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

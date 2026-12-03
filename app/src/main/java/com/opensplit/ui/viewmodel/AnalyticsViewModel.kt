@@ -200,7 +200,7 @@ class AnalyticsViewModel(private val appContainer: AppContainer) : ViewModel() {
                 val flows = groupIds.map { appContainer.expenseRepository.getExpensesForGroup(it) } +
                     appContainer.expenseRepository.getExpensesForUser(uid)
                 if (flows.isEmpty()) flowOf(emptyList())
-                else combine(flows) { arrays -> arrays.flatMap { it }.distinctBy { it.id } }
+                else combine(flows) { arrays -> arrays.flatMap { it }.distinctBy { it.groupId to it.id } }
             }
 
             expensesFlow.map { expenses ->

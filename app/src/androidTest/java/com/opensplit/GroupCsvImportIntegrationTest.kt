@@ -49,6 +49,14 @@ class GroupCsvImportIntegrationTest {
             assertEquals(200, expenses.size)
             assertEquals(1, payments.size)
             assertEquals(993.0, BalanceCalculator.netBalances(expenses, payments).getValue(owner), 0.001)
+            val otherInput = input.replace("Lunch", "Dinner")
+            val otherId = importer.import(GroupCsv.parse(otherInput), GroupCsvImporter.fingerprint(otherInput),
+                owner, "Second trip", 0, emptyMap())
+            val other = db.collection("groups").document(otherId)
+            val otherExpenses = other.collection("expenses").get(Source.SERVER).await().toObjects(Expense::class.java)
+            val otherPayments = other.collection("settlements").get(Source.SERVER).await().toObjects(Settlement::class.java)
+            assertEquals(400, (expenses + otherExpenses).distinctBy { it.id }.size)
+            assertEquals(2, (payments + otherPayments).distinctBy { it.id }.size)
         } finally {
             db.terminate().await()
             app.delete()
