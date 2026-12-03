@@ -47,7 +47,7 @@ fun CrashReportDialog() {
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(
                     text,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
                         .heightIn(max = 280.dp)
                         .verticalScroll(rememberScrollState())

@@ -85,27 +85,27 @@ fun GroupAvatar(
     val preset = GroupAvatarPresets.find(avatarKey)
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val colors = preset?.tintColors(isDark)
-    Surface(
-        shape = CircleShape,
-        color = colors?.first ?: MaterialTheme.colorScheme.primaryContainer,
-        modifier = modifier.size(size)
+    ShapeAvatar(
+        size = size,
+        shape = com.opensplit.ui.theme.ShapeCache.expressiveClover,
+        containerColor = colors?.first ?: MaterialTheme.colorScheme.primaryContainer,
+        contentColor = colors?.second ?: MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (preset != null && colors != null) {
-                SymbolIcon(
-                    symbol = preset.symbol,
-                    contentDescription = null,
-                    tint = colors.second,
-                    modifier = Modifier.size(size * 0.52f)
-                )
-            } else {
-                Text(
-                    text = name.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
+        if (preset != null && colors != null) {
+            SymbolIcon(
+                symbol = preset.symbol,
+                contentDescription = null,
+                tint = colors.second,
+                modifier = Modifier.size(size * 0.50f)
+            )
+        } else {
+            Text(
+                text = name.take(1).uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
     }
 }

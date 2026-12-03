@@ -135,7 +135,9 @@ fun UpdateSheet(updater: AppUpdater) {
                     )
                     val size = if (release.apkBytes > 0) " · ${release.apkBytes / 1_048_576} MB" else ""
                     Text(
-                        "${release.tag}$size",
+                        com.opensplit.ui.theme.monoText {
+                            appendNumericTokens("${release.tag}$size")
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -325,7 +327,9 @@ fun WhatsNewSheet(updater: AppUpdater) {
                 Column {
                     Text("What's new", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        notes.tag,
+                        com.opensplit.ui.theme.monoText {
+                            appendNumericTokens(notes.tag)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -369,9 +373,20 @@ private fun UpdateProgressRow(progress: Float?, label: String, detail: String? =
                 androidx.compose.material3.ContainedLoadingIndicator(progress = { shown }, modifier = Modifier.size(56.dp))
             }
             androidx.compose.foundation.layout.Column {
-                Text(label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    com.opensplit.ui.theme.monoText {
+                        appendNumericTokens(label)
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
                 if (detail != null) {
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        com.opensplit.ui.theme.monoText {
+                            appendNumericTokens(detail)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

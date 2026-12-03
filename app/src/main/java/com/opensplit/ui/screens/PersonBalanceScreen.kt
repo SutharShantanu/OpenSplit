@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensplit.ui.components.StateLayout
 import com.opensplit.ui.components.UserAvatar
+import com.opensplit.ui.components.ExportBottomSheet
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.ui.theme.financialPositive
@@ -33,12 +34,14 @@ import kotlin.math.abs
 fun PersonBalanceScreen(
     viewModel: PersonBalanceViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToSettleUp: ((groupId: String) -> Unit)? = null,
+    onNavigateToSettleUp: ((groupId: String, fromUid: String?, toUid: String?, amount: Double?) -> Unit)? = null,
     onNavigateToGroup: ((groupId: String) -> Unit)? = null,
-    onNavigateToAddExpense: ((groupId: String) -> Unit)? = null
+    onNavigateToAddExpense: ((groupId: String) -> Unit)? = null,
+    onOpenExpense: (String, String) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = com.opensplit.ui.components.LocalSnackbarController.current
+    var showStatement by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -46,6 +49,18 @@ fun PersonBalanceScreen(
                 title = { Text("Friend balance", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
+                },
+                actions = {
+                    val available = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.let {
+                        it.sharedExpenses.isNotEmpty() || it.sharedSettlements.isNotEmpty()
+                    } == true
+                    IconButton(
+                        onClick = { showStatement = true },
+                        enabled = available,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        SymbolIcon(OpenSplitIcons.Description, contentDescription = "Export balance statement")
+                    }
                 }
             )
         }
@@ -109,11 +124,15 @@ fun PersonBalanceScreen(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             val statusText = if (nonZeroBalances.isEmpty()) {
-                                "Settled up"
+                                com.opensplit.ui.theme.monoText { append("Settled up") }
                             } else {
-                                nonZeroBalances.joinToString("\n") { (c, b) ->
-                                    val amt = CurrencyFormatter.format(abs(b), c)
-                                    if (b > 0.01) "Owes you $amt" else "You owe $amt"
+                                com.opensplit.ui.theme.monoText {
+                                    nonZeroBalances.forEachIndexed { idx, (c, b) ->
+                                        if (idx > 0) append("\n")
+                                        val amt = CurrencyFormatter.format(abs(b), c)
+                                        append(if (b > 0.01) "Owes you " else "You owe ")
+                                        appendMono(amt)
+                                    }
                                 }
                             }
                             val statusFg = when {
@@ -131,7 +150,6 @@ fun PersonBalanceScreen(
                                     text = statusText,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
                                     color = statusFg,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                                 )
@@ -163,13 +181,43 @@ fun PersonBalanceScreen(
 
                                 Button(
                                     onClick = {
-                                        // Prefer the direct group so a 1:1 settlement doesn't land in an unrelated trip.
-                                        val target = uiState.sharedGroups.firstOrNull { it.isDirect }?.id
-                                            ?: uiState.sharedGroups.firstOrNull()?.id ?: ""
-                                        if (target.isNotEmpty()) {
-                                            onNavigateToSettleUp?.invoke(target)
+                                        val balance = nonZeroBalances.firstOrNull()
+                                        val matchingGroup = balance?.let { (currency, _) ->
+                                            uiState.sharedGroups.firstOrNull { group ->
+                                                group.currency.ifEmpty { "INR" }.equals(currency, ignoreCase = true) &&
+                                                    group.memberIds.any { it in uiState.friendAliasIds }
+                                            }
+                                        }
+                                        val target = matchingGroup
+                                            ?: uiState.sharedGroups.firstOrNull { it.isDirect }
+                                            ?: uiState.sharedGroups.firstOrNull { group ->
+                                                group.memberIds.any { it in uiState.friendAliasIds }
+                                            }
+                                            ?: uiState.sharedGroups.firstOrNull()
+                                        if (target != null) {
+                                            val matchingBalance = balance?.takeIf {
+                                                it.key.equals(target.currency.ifEmpty { "INR" }, ignoreCase = true)
+                                            }
+                                            val friendUid = target.memberIds.firstOrNull {
+                                                it in uiState.friendAliasIds
+                                            } ?: friend?.uid.orEmpty()
+                                            val friendPays = (matchingBalance?.value ?: 0.0) > 0.0
+                                            onNavigateToSettleUp?.invoke(
+                                                target.id,
+                                                matchingBalance?.let {
+                                                    if (friendPays) friendUid else uiState.currentUserId
+                                                },
+                                                matchingBalance?.let {
+                                                    if (friendPays) uiState.currentUserId else friendUid
+                                                },
+                                                matchingBalance?.value?.let(::abs)
+                                            )
                                         } else {
-                                            viewModel.openDirectGroup { gId -> if (gId != null) onNavigateToSettleUp?.invoke(gId) }
+                                            viewModel.openDirectGroup { gId ->
+                                                if (gId != null) {
+                                                    onNavigateToSettleUp?.invoke(gId, null, null, null)
+                                                }
+                                            }
                                         }
                                     },
                                     shapes = com.opensplit.ui.theme.appButtonShapes(),
@@ -239,7 +287,10 @@ fun PersonBalanceScreen(
                                                 maxLines = 1
                                             )
                                             Text(
-                                                text = "${group.memberIds.size} members",
+                                                text = com.opensplit.ui.theme.monoText {
+                                                    appendMono(group.memberIds.size.toString())
+                                                    append(" members")
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -253,7 +304,11 @@ fun PersonBalanceScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Text(
-                        text = "Shared Expenses (${uiState.sharedExpenses.size})",
+                        text = com.opensplit.ui.theme.monoText {
+                            append("Shared Expenses (")
+                            appendMono(uiState.sharedExpenses.size.toString())
+                            append(")")
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -298,6 +353,7 @@ fun PersonBalanceScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clickable { onOpenExpense(expense.groupId, expense.id) }
                                             .padding(16.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -311,7 +367,7 @@ fun PersonBalanceScreen(
                                             val df = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
                                             Text(
                                                 text = df.format(expense.date.toDate()),
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -324,6 +380,18 @@ fun PersonBalanceScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+
+                                val success = state as? com.opensplit.ui.viewmodel.ScreenState.Success
+                                if (showStatement && success != null) {
+                                    ExportBottomSheet(
+                                        scopeName = "${success.data.friend?.displayName ?: "Friend"} balance statement",
+                                        expenses = success.data.sharedExpenses,
+                                        settlements = success.data.sharedSettlements,
+                                        groups = success.data.sharedGroups,
+                                        currentUid = success.data.currentUserId,
+                                        onDismiss = { showStatement = false }
+                                    )
                                 }
                             }
                         }

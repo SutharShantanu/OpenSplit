@@ -2,6 +2,7 @@ package com.opensplit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.opensplit.domain.logic.FriendMerger
 import com.opensplit.domain.model.Activity
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.Group
@@ -228,14 +229,8 @@ class MainViewModel(
         }
         .flatMapLatest { balancesMap ->
             flow<ScreenState<List<FriendBalance>>> {
-                val friendBalancesList = coroutineScope {
-                    balancesMap.map { (uid, byCurrency) ->
-                        async {
-                            val user = userRepository.getUser(uid)
-                            if (user != null) FriendBalance(user, byCurrency) else null
-                        }
-                    }.awaitAll().filterNotNull()
-                }
+                val friendBalancesList = FriendMerger.mergeBalances(balancesMap, userRepository::getUser)
+                    .map { merged -> FriendBalance(merged.canonicalUser, merged.balancesByCurrency) }
                 emit(ScreenState.Success(friendBalancesList))
             }.catch { emit(ScreenState.Error(it.message ?: "Failed to load friends", ::retry)) }
         }

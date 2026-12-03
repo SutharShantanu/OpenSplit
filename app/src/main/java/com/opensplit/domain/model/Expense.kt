@@ -52,6 +52,8 @@ data class Expense(
     val splitType: SplitType = SplitType.EQUAL,
     val splits: List<ExpenseSplit> = emptyList(),
     val items: List<ExpenseItem>? = null,
+    val taxAmount: Double? = null,
+    val tipAmount: Double? = null,
     val recurrence: RecurrenceRule? = null,
     val category: String = "Other",
     val date: Timestamp = Timestamp.now(),

@@ -115,8 +115,12 @@ fun AboutSupportSubScreen(
                 SettingsGroupCard(title = "OpenSplit", icon = OpenSplitIcons.PieChart) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Version ${com.opensplit.BuildConfig.VERSION_NAME} (Build ${com.opensplit.BuildConfig.VERSION_CODE})",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            text = com.opensplit.ui.theme.monoText {
+                                appendNumericTokens(
+                                    "Version ${com.opensplit.BuildConfig.VERSION_NAME} (Build ${com.opensplit.BuildConfig.VERSION_CODE})"
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))

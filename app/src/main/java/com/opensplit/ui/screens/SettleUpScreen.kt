@@ -214,12 +214,11 @@ fun SettleUpScreen(
                 // 1. Transaction Direction Card (Tonal Layering Level 1)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
+                    shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -362,7 +361,10 @@ fun SettleUpScreen(
                                 onClick = { amountText = CurrencyFormatter.format(suggestedAmount, showSymbol = false) },
                                 label = {
                                     Text(
-                                        text = "Full Balance: ${CurrencyFormatter.format(suggestedAmount, showSymbol = false)}",
+                                        text = com.opensplit.ui.theme.monoText {
+                                            append("Full Balance: ")
+                                            appendMono(CurrencyFormatter.format(suggestedAmount, showSymbol = false))
+                                        },
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 },
@@ -771,7 +773,10 @@ fun SettlementFailedOverlay(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "$currencySymbol${CurrencyFormatter.format(amount, showSymbol = false)} to $toName",
+                        text = com.opensplit.ui.theme.monoText {
+                            appendMono("$currencySymbol${CurrencyFormatter.format(amount, showSymbol = false)}")
+                            append(" to $toName")
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error

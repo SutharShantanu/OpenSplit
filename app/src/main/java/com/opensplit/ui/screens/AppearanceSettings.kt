@@ -90,7 +90,6 @@ fun AppearanceSettingsSubScreen(
                         onThemeChange = onThemeChange
                     )
                 }
-                item { FontSelectionCard(font = font, onFontChange = onFontChange) }
                 item {
                     SettingsGroupCard(title = "Colour", icon = OpenSplitIcons.AutoAwesome) {
                         Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -107,7 +106,7 @@ fun AppearanceSettingsSubScreen(
                     SettingsGroupCard(title = "Accessibility", icon = OpenSplitIcons.Account) {
                         Column(modifier = Modifier.padding(vertical = 8.dp)) {
                             Text(
-                                text = "Text size follows your phone's font size setting.",
+                                text = "Text size follows your phone's font size setting. Numbers and amounts use fixed-width digits.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -132,43 +131,6 @@ fun AppearanceSettingsSubScreen(
     }
 }
 
-/** Base font picker; each option previews itself. Amounts stay mono regardless. */
-@Composable
-private fun FontSelectionCard(font: String, onFontChange: (String) -> Unit) {
-    val selected = com.opensplit.ui.theme.FontChoices.firstOrNull { it.first == font }?.first ?: "default"
-    SettingsGroupCard(title = "Font", icon = OpenSplitIcons.Palette) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(
-                text = "Amounts always use a fixed-width font so digits line up.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            com.opensplit.ui.theme.FontChoices.forEach { (id, label, family) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(selected = selected == id, role = Role.RadioButton, onClick = { onFontChange(id) })
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = selected == id, onClick = null)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = family))
-                        Text(
-                            "Aa Bb Cc · 1,234.50",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = family),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** A full-row switch: the whole row toggles, and TalkBack reads it as one switch. */
 @Composable
 private fun SettingsSwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
@@ -185,12 +147,9 @@ private fun SettingsSwitchRow(title: String, subtitle: String, checked: Boolean,
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        com.opensplit.ui.components.AppSwitch(
             checked = checked,
-            onCheckedChange = null,
-            thumbContent = if (checked) {
-                { SymbolIcon(OpenSplitIcons.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-            } else null
+            onCheckedChange = null
         )
     }
 }

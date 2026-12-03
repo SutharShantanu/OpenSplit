@@ -313,92 +313,22 @@ fun SettlementHistoryScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Paid Out Metric
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        SymbolIcon(
-                                            symbol = OpenSplitIcons.ArrowUpward,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        text = "Paid Out",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "-${CurrencyFormatter.format(totalPaidOut, primaryCurrency, showSymbol = true)}",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = MoneyFontFamily),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-
-                        // Received Metric
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val posColor = MaterialTheme.colorScheme.financialPositive
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.financialPositiveContainer,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        SymbolIcon(
-                                            symbol = OpenSplitIcons.ArrowDownward,
-                                            contentDescription = null,
-                                            tint = posColor,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        text = "Received",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "+${CurrencyFormatter.format(totalReceived, primaryCurrency, showSymbol = true)}",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = MoneyFontFamily),
-                                        fontWeight = FontWeight.Bold,
-                                        color = posColor
-                                    )
-                                }
-                            }
-                        }
+                        com.opensplit.ui.components.ExpressiveStatTile(
+                            label = "Paid Out",
+                            value = "-${CurrencyFormatter.format(totalPaidOut, primaryCurrency, showSymbol = true)}",
+                            icon = OpenSplitIcons.ArrowUpward,
+                            tone = com.opensplit.ui.components.ExpressiveTone.Error,
+                            valueColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        com.opensplit.ui.components.ExpressiveStatTile(
+                            label = "Received",
+                            value = "+${CurrencyFormatter.format(totalReceived, primaryCurrency, showSymbol = true)}",
+                            icon = OpenSplitIcons.ArrowDownward,
+                            tone = com.opensplit.ui.components.ExpressiveTone.Positive,
+                            valueColor = MaterialTheme.colorScheme.financialPositive,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

@@ -112,7 +112,7 @@ fun PillTabs(
                         Spacer(Modifier.width(8.dp))
                     }
                     androidx.compose.material3.Text(
-                        label,
+                        com.opensplit.ui.theme.monoText { appendNumericTokens(label) },
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = if (wrapped) 1 else 2,
                         softWrap = !wrapped,

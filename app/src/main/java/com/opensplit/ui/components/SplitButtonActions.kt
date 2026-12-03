@@ -50,7 +50,7 @@ fun <T> ExpressiveSplitButton(
         val chevronRotation by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (expanded) 180f else 0f,
             animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
-            else androidx.compose.material3.MotionScheme.standard().fastSpatialSpec(),
+            else MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "splitChevronRotation"
         )
         SplitButtonLayout(

@@ -171,6 +171,8 @@ class ReadmeScreenshotsTest {
         compose.mainClock.advanceTimeBy(450)
         compose.waitForIdle()
         compose.onAllNodesWithText("Rahul").onFirst().assertIsDisplayed()
+        compose.onNodeWithText("Your invite link").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Active invites and invite history").assertIsDisplayed()
         captureDoc("people.png")
 
         compose.onNodeWithContentDescription("Activity", substring = true).performClick()
@@ -238,6 +240,28 @@ class ReadmeScreenshotsTest {
         compose.waitForIdle()
         compose.onNodeWithText("Add a friend").assertIsDisplayed()
         captureScreenDoc("invite_qr.png")
+    }
+
+    @Test
+    fun inviteHistoryHeaderButtonOpensSheet() {
+        compose.setContent {
+            TestHarness(container) {
+                MainDashboard(
+                    appContainer = container,
+                    rootNavController = rememberNavController()
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("People", substring = true).performClick()
+        compose.mainClock.advanceTimeBy(450)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Active invites and invite history").performClick()
+        compose.mainClock.advanceTimeBy(450)
+        compose.waitForIdle()
+        compose.onNodeWithText("Invites & history").assertIsDisplayed()
+        compose.onNodeWithText("Your invite link").assertIsDisplayed()
     }
 
     @Test
@@ -361,7 +385,8 @@ class ReadmeScreenshotsTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Google Sans Flex").assertIsDisplayed()
+        compose.onNodeWithText("Wallpaper colours").assertIsDisplayed()
+        compose.onNodeWithText("JetBrains Mono").assertDoesNotExist()
         captureDoc("appearance.png")
     }
 

@@ -488,7 +488,11 @@ fun GroupsScreen(
                         if (pinned.isNotEmpty()) {
                             item(key = "pinned_header") {
                                 Text(
-                                    text = "Pinned (${pinned.size})",
+                                    text = com.opensplit.ui.theme.monoText {
+                                        append("Pinned (")
+                                        appendMono(pinned.size.toString())
+                                        append(")")
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -499,7 +503,11 @@ fun GroupsScreen(
                             if (unpinned.isNotEmpty()) {
                                 item(key = "all_header") {
                                     Text(
-                                        text = "Other groups (${unpinned.size})",
+                                        text = com.opensplit.ui.theme.monoText {
+                                            append("Other groups (")
+                                            appendMono(unpinned.size.toString())
+                                            append(")")
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1015,7 +1023,8 @@ private fun GroupRow(
                     ) {
                         GroupMetadataBadge(
                             icon = OpenSplitIcons.People,
-                            text = "${group.memberIds.size}"
+                            text = "${group.memberIds.size}",
+                            mono = true
                         )
                         GroupMetadataBadge(
                             text = currencyDisplay
@@ -1098,9 +1107,27 @@ private fun GroupRow(
 private fun GroupBalanceChip(balance: Double, currency: String) {
     val amount = CurrencyFormatter.format(kotlin.math.abs(balance), currencyCode = currency, showSymbol = true)
     val (label, bg, fg) = when {
-        balance < -0.01 -> Triple("You owe $amount", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-        balance > 0.01 -> Triple("You are owed $amount", MaterialTheme.colorScheme.financialPositiveContainer, MaterialTheme.colorScheme.financialPositive)
-        else -> Triple("Settled", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+        balance < -0.01 -> Triple(
+            com.opensplit.ui.theme.monoText {
+                append("You owe ")
+                appendMono(amount)
+            },
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+        balance > 0.01 -> Triple(
+            com.opensplit.ui.theme.monoText {
+                append("You are owed ")
+                appendMono(amount)
+            },
+            MaterialTheme.colorScheme.financialPositiveContainer,
+            MaterialTheme.colorScheme.financialPositive
+        )
+        else -> Triple(
+            androidx.compose.ui.text.AnnotatedString("Settled"),
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
     Surface(shape = OpenSplitTokens.PillShape, color = bg) {
         Text(
@@ -1123,7 +1150,8 @@ private fun formatLastActivity(timestamp: com.google.firebase.Timestamp): String
 @Composable
 private fun GroupMetadataBadge(
     text: String,
-    icon: com.opensplit.ui.theme.Symbol? = null
+    icon: com.opensplit.ui.theme.Symbol? = null,
+    mono: Boolean = false
 ) {
     Surface(
         shape = OpenSplitTokens.PillShape,
@@ -1145,6 +1173,7 @@ private fun GroupMetadataBadge(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
+                fontFamily = if (mono) com.opensplit.ui.theme.MoneyFontFamily else null,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1

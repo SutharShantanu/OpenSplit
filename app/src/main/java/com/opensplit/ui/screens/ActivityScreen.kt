@@ -516,7 +516,7 @@ private fun ActivityRow(
         ),
         headlineContent = {
             Text(
-                text = act.message,
+                text = com.opensplit.ui.theme.monoText { appendCurrencyAmounts(act.message) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium
             )

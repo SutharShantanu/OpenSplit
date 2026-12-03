@@ -212,7 +212,8 @@ fun MainNavHost(
             com.opensplit.ui.screens.ExpenseDetailScreen(
                 viewModel = vm,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToEdit = { navController.navigate("edit_expense/$groupId/$expenseId") }
+                onNavigateToEdit = { navController.navigate("edit_expense/$groupId/$expenseId") },
+                onNavigateToRecurringBills = { navController.navigate("recurring_expenses") }
             )
         }
 
@@ -241,9 +242,19 @@ fun MainNavHost(
             com.opensplit.ui.screens.PersonBalanceScreen(
                 viewModel = vm,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToSettleUp = { groupId -> navController.navigate("settle_up/$groupId") },
+                onNavigateToSettleUp = { groupId, fromUid, toUid, amount ->
+                    val args = listOfNotNull(
+                        fromUid?.let { "fromUid=$it" },
+                        toUid?.let { "toUid=$it" },
+                        amount?.let { "amount=$it" }
+                    )
+                    navController.navigate(
+                        "settle_up/$groupId" + if (args.isEmpty()) "" else "?${args.joinToString("&")}"
+                    )
+                },
                 onNavigateToGroup = { groupId -> navController.navigate("group_detail/$groupId") },
-                onNavigateToAddExpense = { groupId -> navController.navigate("add_expense/$groupId") }
+                onNavigateToAddExpense = { groupId -> navController.navigate("add_expense/$groupId") },
+                onOpenExpense = { groupId, expenseId -> navController.navigate("expense_detail/$groupId/$expenseId") }
             )
         }
 

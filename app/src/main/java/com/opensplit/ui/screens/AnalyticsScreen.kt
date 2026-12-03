@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,9 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.opensplit.ui.components.AppLoadingIndicator
 import com.opensplit.ui.components.ChartBarsIllustration
 import com.opensplit.ui.components.StateLayout
@@ -68,6 +73,7 @@ fun AnalyticsScreen(
         SimpleDateFormat("MMMM", Locale.getDefault()).format(Date())
     }
     var chartMode by remember { mutableStateOf("Weekly") } // "Weekly" or "Monthly"
+    var selectedChartIndex by remember { mutableIntStateOf(0) }
     var showPeriodPickerDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -297,42 +303,29 @@ fun AnalyticsScreen(
                                 itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 val currencySymbol = analyticsState.currency
-                                com.opensplit.ui.components.AnimatedAmountText(
-                                    value = analyticsState.monthlySpendTotal,
-                                    format = { "$currencySymbol${CurrencyFormatter.format(it, showSymbol = false)}" },
-                                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                val spentFormatted = "$currencySymbol${CurrencyFormatter.format(analyticsState.monthlySpendTotal, showSymbol = false)}"
+                                val heroFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                                val heroStyle = MaterialTheme.typography.displaySmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                )
+                                com.opensplit.ui.components.DigitRoll(
+                                    text = spentFormatted,
+                                    style = if (heroFontScale >= 1.3f) heroStyle.copy(fontSize = (heroStyle.fontSize.value * 0.85f).sp) else heroStyle,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1
+                                    contentDescription = "Total spent ${analyticsState.periodLabel} $spentFormatted"
                                 )
 
                                 val mom = analyticsState.monthOverMonth
                                 // An empty period isn't a "100% drop", so no comparison until there's spending.
                                 if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME && mom != null && analyticsState.monthlySpendTotal > 0.009) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            SymbolIcon(
-                                                symbol = if (mom >= 0) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Spacer(modifier = Modifier.width(2.dp))
-                                            Text(
-                                                text = "${kotlin.math.abs(mom * 100).toInt()}% ${analyticsState.comparisonLabel}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                    }
+                                    com.opensplit.ui.components.ExpressiveValuePill(
+                                        valueText = "${kotlin.math.abs(mom * 100).toInt()}%",
+                                        direction = if (mom >= 0) com.opensplit.ui.components.ValueDirection.Up else com.opensplit.ui.components.ValueDirection.Down,
+                                        suffix = analyticsState.comparisonLabel,
+                                        containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 }
                             }
                         }
@@ -437,7 +430,9 @@ fun AnalyticsScreen(
                         CashFlowBarChart(
                             values = chartData,
                             labels = chartLabels,
-                            currency = analyticsState.currency
+                            currency = analyticsState.currency,
+                            selectedIndex = selectedChartIndex.coerceIn(chartData.indices),
+                            onSelect = { selectedChartIndex = it }
                         )
                     }
                 }
@@ -563,9 +558,13 @@ fun AnalyticsScreen(
                                 Row {
                                     Text(cat, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     Text(
-                                        "${analyticsState.currency}${"%,.0f".format(spent)} / ${analyticsState.currency}${"%,.0f".format(limit)}" +
-                                            if (spent > limit) " · over" else "",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                                        com.opensplit.ui.theme.monoText {
+                                            appendMono("${analyticsState.currency}${"%,.0f".format(spent)}")
+                                            append(" / ")
+                                            appendMono("${analyticsState.currency}${"%,.0f".format(limit)}")
+                                            if (spent > limit) append(" · over")
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = if (spent > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -573,7 +572,12 @@ fun AnalyticsScreen(
                                 val (_, catColor) = com.opensplit.ui.components.rememberCategoryColors(cat)
                                 androidx.compose.material3.LinearWavyProgressIndicator(
                                     progress = { frac },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics {
+                                            progressBarRangeInfo = ProgressBarRangeInfo(frac, 0f..1f)
+                                            contentDescription = "$cat budget ${(frac * 100).roundToInt()}% used"
+                                        },
                                     color = if (spent > limit) MaterialTheme.colorScheme.error else catColor,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                                 )
@@ -583,7 +587,9 @@ fun AnalyticsScreen(
                 }
                 budgetEditCategory?.let { editing ->
                     var cat by remember(editing) { mutableStateOf(editing.ifBlank { com.opensplit.data.ai.AiService.CATEGORIES.first() }) }
-                    var amount by remember(editing) { mutableStateOf(budgets[editing]?.let { "%.0f".format(it) } ?: "") }
+                    var amount by remember(editing) { mutableStateOf(budgets[editing]?.let { "%.0f".format(it) } ?: "5000") }
+                    val parsedLimit = amount.toFloatOrNull()?.coerceAtLeast(0f) ?: 0f
+                    val sliderMax = kotlin.math.max(50000f, ((parsedLimit / 5000f).toInt() + 1) * 5000f)
                     AlertDialog(
                         onDismissRequest = { budgetEditCategory = null },
                         title = { Text(if (editing.isBlank()) "New budget" else "Edit budget") },
@@ -596,9 +602,20 @@ fun AnalyticsScreen(
                                         }
                                     }
                                 }
+                                com.opensplit.ui.components.ExpressiveSlider(
+                                    label = "Monthly limit",
+                                    value = parsedLimit.coerceIn(0f, sliderMax),
+                                    onValueChange = { v ->
+                                        val stepped = ((v / 500f).roundToInt() * 500).coerceAtLeast(500)
+                                        amount = stepped.toString()
+                                    },
+                                    valueRange = 500f..sliderMax,
+                                    stepAmount = 500f,
+                                    formatValue = { v -> "${analyticsState.currency}${CurrencyFormatter.format(v.toDouble(), showSymbol = false)}" }
+                                )
                                 OutlinedTextField(
                                     value = amount, onValueChange = { v -> amount = v.filter { it.isDigit() || it == '.' } },
-                                    label = { Text("Monthly limit (${analyticsState.currency})") }, singleLine = true,
+                                    label = { Text("Exact limit (${analyticsState.currency})") }, singleLine = true,
                                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -751,7 +768,9 @@ fun AnalyticsScreen(
 fun CashFlowBarChart(
     values: List<Double>,
     labels: List<String>,
-    currency: String
+    currency: String,
+    selectedIndex: Int = 0,
+    onSelect: (Int) -> Unit = {}
 ) {
     if (values.all { it <= 0.0 }) {
         Box(modifier = Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
@@ -764,49 +783,82 @@ fun CashFlowBarChart(
         return
     }
     val maxVal = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-    val description = labels.zip(values).joinToString(", ") { (l, v) -> "$l $currency${"%,.0f".format(v)}" }
     val c = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(190.dp)
-            .clearAndSetSemantics { contentDescription = "Spending per period: $description" },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        values.forEachIndexed { i, v ->
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                if (v > 0.0) {
-                    Text(
-                        currency + compactAmount(v),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
-                        color = c.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                Box(
+    val currentIndex = selectedIndex.coerceIn(values.indices)
+    val selectedLabel = labels.getOrElse(currentIndex) { "" }
+    val selectedValue = values.getOrElse(currentIndex) { 0.0 }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val barWidth = (maxWidth / values.size).coerceAtLeast(48.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "$selectedLabel · $currency${compactAmount(selectedValue)}",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = c.onSurface,
+            modifier = Modifier
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).height(190.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            values.forEachIndexed { i, v ->
+                val label = labels.getOrElse(i) { "Period ${i + 1}" }
+                val isSelected = i == currentIndex
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
-                        .heightIn(min = 4.dp)
+                        .width(barWidth)
+                        .fillMaxHeight()
                         .clip(MaterialTheme.shapes.small)
-                        .background(if (v == maxVal) c.primary else if (v > 0.0) c.primary.copy(alpha = 0.5f) else c.surfaceContainerHighest)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    labels.getOrElse(i) { "" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip
-                )
+                        .clickable(
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClickLabel = "Show spending for $label"
+                        ) { onSelect(i) }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$label, $currency${compactAmount(v)}"
+                            stateDescription = if (isSelected) "Selected" else "Not selected"
+                        }
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    if (v > 0.0) {
+                        Text(
+                            currency + compactAmount(v),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight((0.7f * (v / maxVal)).toFloat())
+                            .heightIn(min = 4.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(
+                                when {
+                                    isSelected -> c.primary
+                                    v > 0.0 -> c.primary.copy(alpha = 0.5f)
+                                    else -> c.surfaceContainerHighest
+                                }
+                            )
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) c.primary else c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
             }
         }
+    }
     }
 }
 
@@ -870,36 +922,12 @@ private fun AnalyticsStatCard(
     format: (Double) -> String,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SymbolIcon(
-                    symbol = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceXS))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-            com.opensplit.ui.components.AnimatedAmountText(
-                value = value,
-                format = format,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontFamily = com.opensplit.ui.theme.MoneyFontFamily)
-            )
-        }
-    }
+    com.opensplit.ui.components.ExpressiveStatTile(
+        label = label,
+        value = format(value),
+        icon = icon,
+        modifier = modifier
+    )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
@@ -1058,7 +1086,12 @@ private fun PeriodPickerDialog(
                                     onDismiss()
                                 }
                             },
-                            label = { Text(y.toString()) }
+                            label = {
+                                Text(
+                                    y.toString(),
+                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                )
+                            }
                         )
                     }
                 }
@@ -1136,20 +1169,14 @@ private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doubl
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Month summary", style = MaterialTheme.typography.titleMedium)
             val summaryTile: @Composable (Int, String, Double, Modifier) -> Unit = { i, label, value, tileMod ->
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                com.opensplit.ui.components.ExpressiveStatTile(
+                    label = label,
+                    value = money(value),
+                    highlighted = i == 0,
+                    tone = if (i == 0) com.opensplit.ui.components.ExpressiveTone.Primary else com.opensplit.ui.components.ExpressiveTone.Neutral,
+                    containerColor = if (i == 0) null else MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = tileMod
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        com.opensplit.ui.components.AnimatedAmountText(
-                            value = value,
-                            format = ::money,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily)
-                        )
-                    }
-                }
+                )
             }
             val summaryPairs = listOf(state.periodLabel to state.monthlySpendTotal, "Last month" to state.previousPeriodTotal)
             val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -1174,9 +1201,15 @@ private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doubl
             } else if (state.previousPeriodTotal > 0.009) {
                 Text(
                     when {
-                        kotlin.math.abs(diff) < 0.01 -> "Same as last month"
-                        diff > 0 -> "${money(diff)} more than last month"
-                        else -> "${money(-diff)} less than last month"
+                        kotlin.math.abs(diff) < 0.01 -> androidx.compose.ui.text.AnnotatedString("Same as last month")
+                        diff > 0 -> com.opensplit.ui.theme.monoText {
+                            appendMono(money(diff))
+                            append(" more than last month")
+                        }
+                        else -> com.opensplit.ui.theme.monoText {
+                            appendMono(money(-diff))
+                            append(" less than last month")
+                        }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (diff > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -1192,17 +1225,35 @@ private fun MonthSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doubl
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
                         Text("Budget used", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                        Text("${(used * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        Text(
+                            "${(used * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
+                            color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
                     }
+                    val clampedUsed = used.coerceAtMost(1.0).toFloat()
                     androidx.compose.material3.LinearWavyProgressIndicator(
-                        progress = { used.coerceAtMost(1.0).toFloat() },
-                        modifier = Modifier.fillMaxWidth(),
+                        progress = { clampedUsed },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                progressBarRangeInfo = ProgressBarRangeInfo(clampedUsed, 0f..1f)
+                                stateDescription = "${(used * 100).toInt()}% of budget used"
+                            },
                         color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                     Text(
-                        if (over) "${money(budgetedSpend - totalBudget)} over your ${money(totalBudget)} budget"
-                        else "${money(totalBudget - budgetedSpend)} left of ${money(totalBudget)}",
+                        if (over) com.opensplit.ui.theme.monoText {
+                            appendMono(money(budgetedSpend - totalBudget))
+                            append(" over your ")
+                            appendMono(money(totalBudget))
+                            append(" budget")
+                        } else com.opensplit.ui.theme.monoText {
+                            appendMono(money(totalBudget - budgetedSpend))
+                            append(" left of ")
+                            appendMono(money(totalBudget))
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

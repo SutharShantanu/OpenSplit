@@ -201,7 +201,10 @@ fun BalanceBreakdownSheet(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Total: ${com.opensplit.util.CurrencyFormatter.format(totalAmount, primaryCurrency)}",
+                            text = com.opensplit.ui.theme.monoText {
+                                append("Total: ")
+                                appendMono(com.opensplit.util.CurrencyFormatter.format(totalAmount, primaryCurrency))
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isOwedToYou) posColor else negColor,
                             fontWeight = FontWeight.SemiBold
@@ -344,7 +347,7 @@ fun BalanceBreakdownSheet(
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = if (isOwedToYou) "+$formattedBal" else "-$formattedBal",
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
                                             fontWeight = FontWeight.Bold,
                                             color = if (isOwedToYou) MaterialTheme.colorScheme.financialPositive else MaterialTheme.colorScheme.financialNegative
                                         )
@@ -448,7 +451,7 @@ fun BalanceBreakdownSheet(
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
                                             text = if (isOwedToYou) "+$formattedAmt" else "-$formattedAmt",
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),
                                             fontWeight = FontWeight.Bold,
                                             color = if (isOwedToYou) MaterialTheme.colorScheme.financialPositive else MaterialTheme.colorScheme.financialNegative
                                         )
