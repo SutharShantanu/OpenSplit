@@ -71,7 +71,6 @@ import com.opensplit.ui.viewmodel.weekBoundsMillis
 import com.opensplit.util.CurrencyFormatter
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -1748,7 +1747,7 @@ private fun PeriodSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doub
         AnalyticsPeriodType.YEAR -> "Last year"
         AnalyticsPeriodType.ALL_TIME -> "Prior"
     }
-    val prevNameLower = prevLabel.lowercase(Locale.getDefault())
+    val prevNameLower = prevLabel.lowercase()
 
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
