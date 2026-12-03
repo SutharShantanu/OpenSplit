@@ -667,126 +667,103 @@ fun GroupDetailScreen(
                                     Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                                     Text("Settle up")
                                 }
-                                Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
+                                Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceLG))
                                 if (data.simplifiedSettlements.isNotEmpty()) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = MaterialTheme.shapes.extraLarge,
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                        ),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(OpenSplitTokens.SpaceLG),
-                                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "Suggested payments",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                StatusBadge(
-                                                    label = "${data.simplifiedSettlements.size} suggested",
-                                                    tone = ExpressiveTone.Tertiary
-                                                )
-                                            }
-                                            ExpressiveGroupedList(
-                                                items = data.simplifiedSettlements,
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                onItemClick = { _, s ->
-                                                    onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null)
-                                                }
-                                            ) { _, s ->
-                                                val fromUser = data.members.find { it.uid == s.fromUid }
-                                                val fromName = if (s.fromUid == currentUid) "You" else nameOf(s.fromUid)
-                                                val toName = if (s.toUid == currentUid) "You" else nameOf(s.toUid)
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .heightIn(min = 60.dp)
-                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    UserAvatar(
-                                                        photoUrl = fromUser?.photoUrl,
-                                                        displayName = fromName,
-                                                        size = 40.dp
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "$fromName \u2192 $toName",
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency),
-                                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                                fontFamily = com.opensplit.ui.theme.MoneyFontFamily
-                                                            ),
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.primary
-                                                        )
-                                                    }
-                                                    FilledTonalButton(
-                                                        onClick = { onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null) },
-                                                        shapes = com.opensplit.ui.theme.appButtonShapes(),
-                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                                        modifier = Modifier.heightIn(min = 48.dp)
-                                                    ) {
-                                                        Text("Settle", fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
-                                }
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.extraLarge,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                    ),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(OpenSplitTokens.SpaceLG),
-                                        verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Group Balances Summary",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            text = "Suggested payments",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
-
-                                        // Bars scale to the largest balance so members compare at a glance.
-                                        val sortedMembers = remember(data.members, data.balances) {
-                                            data.members.sortedByDescending { data.balances[it.uid] ?: 0.0 }
+                                        StatusBadge(
+                                            label = "${data.simplifiedSettlements.size} suggested",
+                                            tone = ExpressiveTone.Tertiary
+                                        )
+                                    }
+                                    ExpressiveGroupedList(
+                                        items = data.simplifiedSettlements,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        onItemClick = { _, s ->
+                                            onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null)
                                         }
-                                        val maxAbs = data.members.maxOfOrNull { kotlin.math.abs(data.balances[it.uid] ?: 0.0) }
-                                            ?.takeIf { it > 0.01 } ?: 1.0
-                                        ExpressiveGroupedList(
-                                            items = sortedMembers,
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                        ) { _, user ->
-                                            MemberBalanceBar(
-                                                user = user,
-                                                balance = data.balances[user.uid] ?: 0.0,
-                                                maxAbs = maxAbs,
-                                                currency = data.group.currency
+                                    ) { _, s ->
+                                        val fromUser = data.members.find { it.uid == s.fromUid }
+                                        val fromName = if (s.fromUid == currentUid) "You" else nameOf(s.fromUid)
+                                        val toName = if (s.toUid == currentUid) "You" else nameOf(s.toUid)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 60.dp)
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            UserAvatar(
+                                                photoUrl = fromUser?.photoUrl,
+                                                displayName = fromName,
+                                                size = 40.dp
                                             )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "$fromName \u2192 $toName",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = com.opensplit.util.CurrencyFormatter.format(s.amount, data.group.currency),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = com.opensplit.ui.theme.MoneyFontFamily
+                                                    ),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { onNavigateToSettleUp(s.fromUid, s.toUid, s.amount, null) },
+                                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("Settle", fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceLG))
+                                }
+                                Text(
+                                    text = "Group Balances Summary",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
+                                )
+
+                                // Bars scale to the largest balance so members compare at a glance.
+                                val sortedMembers = remember(data.members, data.balances) {
+                                    data.members.sortedByDescending { data.balances[it.uid] ?: 0.0 }
+                                }
+                                val maxAbs = data.members.maxOfOrNull { kotlin.math.abs(data.balances[it.uid] ?: 0.0) }
+                                    ?.takeIf { it > 0.01 } ?: 1.0
+                                ExpressiveGroupedList(
+                                    items = sortedMembers,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ) { _, user ->
+                                    MemberBalanceBar(
+                                        user = user,
+                                        balance = data.balances[user.uid] ?: 0.0,
+                                        maxAbs = maxAbs,
+                                        currency = data.group.currency
+                                    )
                                 }
                                 Spacer(modifier = Modifier.height(24.dp))
                                 }
