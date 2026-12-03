@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.opensplit.data.payment.DetectedPaymentStore
 import com.opensplit.data.repository.UserPreferencesRepositoryImpl
+import com.opensplit.service.PaymentDetector
 import com.opensplit.ui.components.LocalSnackbarController
 import com.opensplit.ui.components.SnackbarController
 import com.opensplit.ui.components.UpdateSheet
@@ -116,12 +117,18 @@ class UpdateSheetTest {
             }
         }
 
-        compose.onNodeWithText("Get the payment-detection build").assertIsDisplayed()
-        compose.onNodeWithText("Open GitHub releases").assertIsDisplayed().performClick()
+        if (PaymentDetector.isIncluded(app)) {
+            compose.onNodeWithText("Allow notification access").assertIsDisplayed()
+            compose.onNodeWithText("Nothing to review").assertIsDisplayed()
+            compose.onNodeWithText("Get the payment-detection build").assertDoesNotExist()
+        } else {
+            compose.onNodeWithText("Get the payment-detection build").assertIsDisplayed()
+            compose.onNodeWithText("Open GitHub releases").assertIsDisplayed().performClick()
 
-        val started = popStartedIntent(hostContext, app)
-        assertNotNull(started)
-        assertEquals(Intent.ACTION_VIEW, started?.action)
-        assertEquals("https://github.com/SutharShantanu/OpenSplit/releases", started?.dataString)
+            val started = popStartedIntent(hostContext, app)
+            assertNotNull(started)
+            assertEquals(Intent.ACTION_VIEW, started?.action)
+            assertEquals("https://github.com/SutharShantanu/OpenSplit/releases", started?.dataString)
+        }
     }
 }
