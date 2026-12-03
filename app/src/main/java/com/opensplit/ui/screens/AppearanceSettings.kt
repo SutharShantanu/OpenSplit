@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
@@ -187,19 +185,26 @@ private fun SettingsSwitchRow(title: String, subtitle: String, checked: Boolean,
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            thumbContent = if (checked) {
+                { SymbolIcon(OpenSplitIcons.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else null
+        )
     }
 }
 
 /* =========================================================================================
  * 2. THEME MODE SELECTOR (SYSTEM, LIGHT, DARK)
  * ========================================================================================= */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThemeModeSelectionCard(
     theme: String,
     onThemeChange: (String) -> Unit
 ) {
-    SettingsGroupCard(title = "Theme Mode", icon = OpenSplitIcons.Palette) {
+    SettingsGroupCard(title = "Theme mode", icon = OpenSplitIcons.Palette) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Choose how OpenSplit responds to light and dark environments.",

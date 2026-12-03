@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.opensplit.ui.components.FilterChip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.theme.Symbol
@@ -38,6 +37,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -87,6 +87,8 @@ import com.opensplit.domain.logic.SplitCalculator
 import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.ExpenseItem
 import com.opensplit.domain.model.ExpenseSplit
+import com.opensplit.domain.model.InviteLinkStatus
+import com.opensplit.domain.model.status
 import com.opensplit.domain.model.RecurrenceFrequency
 import com.opensplit.domain.model.RecurrenceRule
 import com.opensplit.domain.model.SplitType
@@ -121,7 +123,8 @@ fun AddExpenseScreen(
     ModalBottomSheet(
         onDismissRequest = onNavigateBack,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         // Inline state handling (StateLayout fills the whole sheet, which forced it full-height).
         when (val st = uiState) {
@@ -153,13 +156,25 @@ fun AddExpenseScreen(
                 if (categoryTouched || description.isBlank()) return@LaunchedEffect
                 kotlinx.coroutines.delay(500)
                 val local = AiHeuristics.categoryFor(description)
-                if (local != "Other") { category = local; categoryFromAi = false }
-                if (categorizeAvailable && description.length >= 3) {
+                if (local != "Other") {
+                    category = local
+                    categoryFromAi = false
+                } else if (categorizeAvailable && description.length >= 3) {
+                    // Only hit remote AI when local keywords didn't classify it, conserving free rate limits.
                     kotlinx.coroutines.delay(400)
                     aiService.suggestCategory(description)?.let { category = it; categoryFromAi = true; aiSource = aiService.lastSourceLabel() }
                 }
             }
-            var paidBy by remember { mutableStateOf(editingExpense?.paidBy ?: members.firstOrNull()?.uid ?: "") }
+            val currentUid = viewModel.currentUserId
+            val defaultPayerUid = remember(members, currentUid) {
+                defaultPayerUidFor(members, currentUid)
+            }
+            var paidBy by remember { mutableStateOf(editingExpense?.paidBy ?: defaultPayerUid) }
+            LaunchedEffect(defaultPayerUid) {
+                if (!isEditing && paidBy.isBlank() && defaultPayerUid.isNotBlank()) {
+                    paidBy = defaultPayerUid
+                }
+            }
             var isSaving by remember { mutableStateOf(false) }
             var saveError by remember { mutableStateOf<String?>(null) }
 
@@ -299,10 +314,7 @@ fun AddExpenseScreen(
                                 selectedSplitIndex = 4
                             }
                             receipt.paidByName?.let { n ->
-                                members.firstOrNull {
-                                    val mName = it.displayName.ifBlank { it.email }
-                                    mName.contains(n, ignoreCase = true) || n.contains(mName, ignoreCase = true)
-                                }?.let { paidBy = it.uid }
+                                resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it }
                             }
                             selectedEntryTab = 1
                             scanStatus = if (receipt.lowConfidence) "Low confidence: photo was hard to read. Review items."
@@ -472,8 +484,12 @@ fun AddExpenseScreen(
             }
             var showReceiptSource by remember { mutableStateOf(false) }
             if (showReceiptSource) {
-                androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showReceiptSource = false }) {
-                    Column(modifier = Modifier.responsiveDialogWidth(maxWidth = 520.dp)) {
+                androidx.compose.material3.ModalBottomSheet(
+                    onDismissRequest = { showReceiptSource = false },
+                    containerColor = BottomSheetDefaults.ContainerColor,
+                    shape = BottomSheetDefaults.ExpandedShape
+                ) {
+                    Column(modifier = Modifier.responsiveDialogWidth(maxWidth = 520.dp).navigationBarsPadding()) {
                         Text("Add receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                         listOf(
                             Triple(OpenSplitIcons.CameraAlt, "Take a photo", {
@@ -584,7 +600,8 @@ fun AddExpenseScreen(
                     .wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD),
+                    .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
             ) {
                 // Header Row
@@ -594,7 +611,7 @@ fun AddExpenseScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isEditing) "Edit Expense" else "Add Expense",
+                        text = if (isEditing) "Edit expense" else "Add expense",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -606,7 +623,7 @@ fun AddExpenseScreen(
                 // AI Entry vs Manual Entry Segmented Tab Row
                 com.opensplit.ui.components.PillTabs(
                     selected = selectedEntryTab,
-                    labels = listOf("AI Entry", "Manual Entry"),
+                    labels = listOf("AI entry", "Manual entry"),
                     icons = listOf(OpenSplitIcons.AutoAwesome, OpenSplitIcons.EditExpense),
                     onSelect = { selectedEntryTab = it }
                 )
@@ -639,9 +656,8 @@ fun AddExpenseScreen(
                     // ---- AI ENTRY & SMART SPLIT COMPOSER ----
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -658,7 +674,7 @@ fun AddExpenseScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Explain Split (Type or Speak)",
+                                        text = "Explain split (type or speak)",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -699,16 +715,20 @@ fun AddExpenseScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.padding(top = 2.dp)
                                         ) {
-                                            val dotTransition = rememberInfiniteTransition(label = "live_dot")
-                                            val dotAlpha by dotTransition.animateFloat(
-                                                initialValue = 0.35f,
-                                                targetValue = 1f,
-                                                animationSpec = infiniteRepeatable(
-                                                    animation = tween(400, easing = FastOutSlowInEasing),
-                                                    repeatMode = RepeatMode.Reverse
-                                                ),
-                                                label = "dot_alpha"
-                                            )
+                                            val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+                                            val dotAlpha = if (reduceMotion) 1f else {
+                                                val dotTransition = rememberInfiniteTransition(label = "live_dot")
+                                                val dotAlphaRaw by dotTransition.animateFloat(
+                                                    initialValue = 0.35f,
+                                                    targetValue = 1f,
+                                                    animationSpec = infiniteRepeatable(
+                                                        animation = tween(1000, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
+                                                        repeatMode = RepeatMode.Reverse
+                                                    ),
+                                                    label = "dot_alpha"
+                                                )
+                                                dotAlphaRaw
+                                            }
                                             Box(
                                                 modifier = Modifier
                                                     .size(8.dp)
@@ -733,7 +753,7 @@ fun AddExpenseScreen(
                                 shape = MaterialTheme.shapes.small,
                                 trailingIcon = if (aiNaturalInput.isNotBlank()) {
                                     {
-                                        IconButton(onClick = { aiNaturalInput = "" }) {
+                                        IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = { aiNaturalInput = "" }) {
                                             SymbolIcon(OpenSplitIcons.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                                         }
                                     }
@@ -800,13 +820,8 @@ fun AddExpenseScreen(
                     Surface(
                         onClick = { showReceiptSource = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = androidx.compose.foundation.BorderStroke(
-                            width = if (pickedReceiptUri != null) 2.dp else 1.5.dp,
-                            color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        tonalElevation = 1.dp
+                        shape = MaterialTheme.shapes.large,
+                        color = if (pickedReceiptUri != null) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Row(
                             modifier = Modifier
@@ -877,7 +892,7 @@ fun AddExpenseScreen(
                                     description = parsed.description
                                     parsed.amount?.let { amountText = it.toString().removeSuffix(".0") }
                                     parsed.category?.let { category = it; categoryTouched = true; categoryFromAi = parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI }
-                                    parsed.paidByName?.let { n -> members.firstOrNull { it.displayName.ifBlank { it.email } == n }?.let { paidBy = it.uid } }
+                                    parsed.paidByName?.let { n -> resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it } }
                                     if (parsed.participantNames.isNotEmpty()) {
                                         val uids = members.filter { it.displayName.ifBlank { it.email } in parsed.participantNames }.map { it.uid }
                                         if (uids.isNotEmpty()) { selectedParticipants.clear(); selectedParticipants.addAll((uids + paidBy).distinct()) }
@@ -888,8 +903,9 @@ fun AddExpenseScreen(
                                     selectedEntryTab = 1
                                     snackbar.showMessage(
                                         if (parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI) "AI filled in the expense. Review and save."
-                                        else if (aiService.isDailyQuotaExhausted.value) "Daily AI limit reached. Filled in with offline parser."
-                                        else "Filled in what could be read offline. Connect an AI key in Settings for cloud models."
+                                        else if (aiService.lastError?.contains("limit", ignoreCase = true) == true || aiService.lastError?.contains("402") == true || aiService.lastError?.contains("429") == true)
+                                            "Open-source AI rate limit reached. Filled in offline — retry in ~45s or add your key in AI settings."
+                                        else "Filled in what could be read offline. Try again or add an AI key in Settings."
                                     )
                                 }
                             } else {
@@ -905,7 +921,7 @@ fun AddExpenseScreen(
                         )
                     ) {
                         if (isParsingText || isScanning) {
-                            AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                         } else {
                             SymbolIcon(OpenSplitIcons.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
@@ -1035,7 +1051,7 @@ fun AddExpenseScreen(
                     Spacer(modifier = Modifier.weight(1f))
                     OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { showDatePicker = true }) {
                         Text(
-                            java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+                            java.text.SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
                                 .format(java.util.Date(selectedDateMillis))
                         )
                     }
@@ -1128,7 +1144,13 @@ fun AddExpenseScreen(
                 // Paid By Selection (single payer, or split across multiple payers)
                 Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = multiplePayers,
+                                role = Role.Switch,
+                                onValueChange = { multiplePayers = it }
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -1139,7 +1161,7 @@ fun AddExpenseScreen(
                         Spacer(modifier = Modifier.weight(1f))
                         Text("Multiple", style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceXS))
-                        Switch(checked = multiplePayers, onCheckedChange = { multiplePayers = it })
+                        com.opensplit.ui.components.AppSwitch(checked = multiplePayers, onCheckedChange = null)
                     }
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                     if (!multiplePayers) {
@@ -1288,8 +1310,7 @@ fun AddExpenseScreen(
                                         else -> null
                                     }
                                     icon?.let { SymbolIcon(it, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                },
-                                shape = MaterialTheme.shapes.medium
+                                }
                             )
                         }
                     }
@@ -1401,7 +1422,7 @@ fun AddExpenseScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (isScanning) {
-                                    AppLoadingIndicator(size = 16.dp)
+                                    AppLoadingIndicator(size = 24.dp)
                                     Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                                     Text("Scanning receipt...")
                                 } else {
@@ -1597,7 +1618,7 @@ fun AddExpenseScreen(
                             busy.show(if (isEditing) "Updating expense…" else "Saving expense…")
                             val (sType, splitsList) = evaluated
                             val effectivePaidBy = if (multiplePayers) (payerMap?.keys?.firstOrNull() ?: paidBy) else paidBy
-                            val builtExpense = (editingExpense ?: Expense(groupId = group.id, createdBy = paidBy)).copy(
+                            val builtExpense = (editingExpense ?: Expense(groupId = group.id, createdBy = currentUid.ifBlank { effectivePaidBy })).copy(
                                 groupId = group.id,
                                 description = description.trim(),
                                 amount = totalAmount,
@@ -1642,7 +1663,7 @@ fun AddExpenseScreen(
                     enabled = isFormValid || isSaving
                 ) {
                     if (isSaving) {
-                        AppLoadingIndicator(size = 22.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                         Text(if (isEditing) "Updating…" else "Saving…", fontWeight = FontWeight.Bold)
                     } else {
@@ -1690,17 +1711,17 @@ fun AddExpenseScreen(
                     com.opensplit.ui.components.GroupInviteSheet(
                         groupId = group.id,
                         groupName = group.name,
-                        inviteLink = links.firstOrNull(),
+                        inviteLink = links?.firstOrNull { it.status() == InviteLinkStatus.ACTIVE },
                         onDismiss = { showInvitePersonDialog = false },
                         onSubmitEmail = { email ->
                             viewModel.addMemberByEmail(email)
                             snackbar.showMessage("Invite sent — they'll appear as pending")
                         },
-                        onGenerateLink = { expires, maxUses ->
+                        onGenerateLink = if (links != null) { { expires, maxUses ->
                             viewModel.createInviteLink(expires, maxUses) { ok ->
                                 snackbar.showMessage(if (ok) "Invite link ready" else "Couldn't create link")
                             }
-                        }
+                        } } else null
                     )
                 }
             }
@@ -1784,30 +1805,40 @@ private fun VoiceVisualizerIconButton(
     val containerIdle = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
     val containerActive = MaterialTheme.colorScheme.primaryContainer
 
-    val infiniteTransition = rememberInfiniteTransition(label = "voice_visualizer")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val phase: Float
+    val pulseScale: Float
+    if (isListening && !reduceMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "voice_visualizer")
+        val phaseRaw by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        )
+        val pulseScaleRaw by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(500, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_scale"
+        )
+        phase = phaseRaw
+        pulseScale = pulseScaleRaw
+    } else {
+        phase = 0f
+        pulseScale = 1f
+    }
 
     val animatedRms by animateFloatAsState(
         targetValue = rmsLevel.coerceIn(0f, 10f),
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap()
+        else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "rms"
     )
 
@@ -1910,4 +1941,31 @@ private fun VoiceVisualizerIconButton(
             )
         }
     }
+}
+
+/** Picks the signed-in user adding the expense when present in [members], falling back to the first member. */
+internal fun defaultPayerUidFor(
+    members: List<com.opensplit.domain.model.User>,
+    currentUid: String
+): String = currentUid.takeIf { uid -> uid.isNotBlank() && members.any { it.uid == uid } }
+    ?: members.firstOrNull()?.uid
+    ?: ""
+
+/** Resolves an AI/receipt payer name (including "I"/"me") to a member uid, or null if unmatched. */
+internal fun resolvePayerUid(
+    payerName: String,
+    members: List<com.opensplit.domain.model.User>,
+    defaultPayerUid: String
+): String? {
+    val trimmed = payerName.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.equals("me", ignoreCase = true) || trimmed.equals("i", ignoreCase = true)) {
+        return defaultPayerUid.takeIf { it.isNotBlank() }
+    }
+    return members.firstOrNull {
+        val mName = it.displayName.ifBlank { it.email }
+        mName.equals(trimmed, ignoreCase = true) ||
+            mName.contains(trimmed, ignoreCase = true) ||
+            trimmed.contains(mName, ignoreCase = true)
+    }?.uid
 }

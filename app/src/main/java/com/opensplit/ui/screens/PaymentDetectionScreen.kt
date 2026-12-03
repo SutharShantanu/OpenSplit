@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.foundation.layout.*
@@ -88,7 +86,7 @@ fun PaymentDetectionScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        OutlinedButton(onClick = { runCatching { context.startActivity(PaymentDetector.accessSettingsIntent(context)) } }) {
+                        OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { runCatching { context.startActivity(PaymentDetector.accessSettingsIntent(context)) } }) {
                             Text(if (hasAccess) "Notification access settings" else "Allow notification access")
                         }
                     }
@@ -127,7 +125,7 @@ fun PaymentDetectionScreen(
             }
             if (items.isNotEmpty()) {
                 item {
-                    TextButton(onClick = { confirmClear = true }) {
+                    TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { confirmClear = true }) {
                         Text("Clear detected history", color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -140,12 +138,13 @@ fun PaymentDetectionScreen(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear detected history?") },
             text = { Text("Removes every detected payment from this phone. Expenses you already added stay.") },
-            confirmButton = { TextButton(onClick = { store.clear(); confirmClear = false }) { Text("Clear") } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+            confirmButton = { TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { store.clear(); confirmClear = false }) { Text("Clear") } },
+            dismissButton = { TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { confirmClear = false }) { Text("Cancel") } }
         )
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -158,10 +157,11 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        com.opensplit.ui.components.AppSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, onSettle: () -> Unit, onIgnore: () -> Unit) {
     val debit = p.direction == Direction.DEBIT
@@ -187,9 +187,9 @@ private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, on
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                Button(onClick = onAddExpense) { Text("Add expense") }
-                OutlinedButton(onClick = onSettle) { Text("Settle up") }
-                TextButton(onClick = onIgnore) { Text("Ignore") }
+                Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onAddExpense) { Text("Add expense") }
+                OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onSettle) { Text("Settle up") }
+                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onIgnore) { Text("Ignore") }
             }
         }
     }
@@ -199,8 +199,10 @@ private fun DetectedPaymentCard(p: DetectedPayment, onAddExpense: () -> Unit, on
  * Default build: the notification listener isn't declared (Play Protect blocks sideloading APKs
  * that declare one), so explain that and offer the payment-detection build from GitHub releases.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = com.opensplit.ui.components.LocalSnackbarController.current
     var checking by remember { mutableStateOf(false) }
@@ -237,8 +239,11 @@ private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNav
                             checking = true
                             scope.launch {
                                 updater.findPaymentDetectionBuild()
-                                    .onSuccess { r -> if (r != null) updater.offer(r) else snackbar.showMessage("No newer payment-detection build yet") }
-                                    .onFailure { snackbar.showMessage("Couldn't reach GitHub. Try again.") }
+                                    .onSuccess { r ->
+                                        if (r != null) updater.offer(r)
+                                        else snackbar.showMessage("No payment-detection release found yet")
+                                    }
+                                    .onFailure { snackbar.showMessage("Couldn't reach GitHub. Open releases in your browser below.") }
                                 checking = false
                             }
                         },
@@ -248,6 +253,22 @@ private fun NotInThisBuild(updater: com.opensplit.data.update.AppUpdater?, onNav
                     ) {
                         if (checking) com.opensplit.ui.components.InlineLoadingIndicator(color = MaterialTheme.colorScheme.onPrimary)
                         else Text("Get the payment-detection build", style = ButtonDefaults.textStyleFor(height))
+                    }
+                    TextButton(
+                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://github.com/SutharShantanu/OpenSplit/releases")
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure { snackbar.showMessage("Couldn't open browser") }
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Open GitHub releases")
                     }
                 }
             }

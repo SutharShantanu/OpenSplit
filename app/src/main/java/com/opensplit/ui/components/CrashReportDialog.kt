@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import android.content.ClipData
@@ -32,6 +30,7 @@ import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.util.CrashLog
 
 /** Shown on the launch after a crash: lets the user copy the report and file an issue. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CrashReportDialog() {
     val context = LocalContext.current

@@ -2,11 +2,15 @@ package com.opensplit.ui.components
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -17,6 +21,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opensplit.R
@@ -27,7 +32,7 @@ import com.opensplit.ui.theme.Symbol
  *
  * Drop-in for `Icon(imageVector, …)`: 24dp by default, the glyph scales to whatever size the
  * caller's [modifier] imposes, and [tint] follows [LocalContentColor]. [filled] overrides the
- * symbol's own fill (e.g. the active navigation destination).
+ * symbol's own fill (e.g. the active navigation destination). Directional glyphs flip in RTL.
  */
 @Composable
 fun SymbolIcon(
@@ -37,7 +42,9 @@ fun SymbolIcon(
     tint: Color = LocalContentColor.current,
     filled: Boolean = symbol.filled
 ) {
-    val family = remember(filled) { symbolFontFamily(filled) }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val mirror = symbol.autoMirrored && LocalLayoutDirection.current == LayoutDirection.Rtl
+    val family = remember(filled, isDark) { symbolFontFamily(filled, isDark) }
     val measurer = rememberTextMeasurer()
     val text = remember(symbol) { String(Character.toChars(symbol.codepoint)) }
     val semantics = if (contentDescription != null) {
@@ -46,6 +53,7 @@ fun SymbolIcon(
     androidx.compose.foundation.layout.Box(
         modifier
             .then(Modifier.size(24.dp))
+            .then(if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier)
             .then(semantics)
             .drawWithCache {
                 val px = minOf(size.width, size.height)
@@ -62,15 +70,14 @@ fun SymbolIcon(
     )
 }
 
-// Variable-font axes: FILL 0/1, wght 400, GRAD 0, opsz 24. Applied on API 26+; older devices
-// render the font's default instance (outlined, regular weight), which is still legible.
-private fun symbolFontFamily(filled: Boolean): FontFamily = FontFamily(
+// Variable-font axes: FILL 0/1, wght 400, GRAD 0 (light) / -25 (dark), opsz 24.
+private fun symbolFontFamily(filled: Boolean, isDark: Boolean): FontFamily = FontFamily(
     Font(
         resId = R.font.material_symbols_rounded,
         variationSettings = FontVariation.Settings(
             FontVariation.Setting("FILL", if (filled) 1f else 0f),
             FontVariation.weight(400),
-            FontVariation.grade(0),
+            FontVariation.grade(if (isDark) -25 else 0),
             FontVariation.Setting("opsz", 24f)
         )
     )

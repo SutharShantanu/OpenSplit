@@ -39,6 +39,17 @@ class InviteLinkRepositoryImpl(
     override suspend fun get(token: String): InviteLink? =
         runCatching { links.document(token).get().await().toObject(InviteLink::class.java)?.copy(token = token) }.getOrNull()
 
+    /**
+     * Group documents are only readable by members, so a successful server read means [uid] is
+     * already in the group. A permission denial (non-member) or any other failure is treated as
+     * "not a member" — [join] will still let Firestore rules reject an invalid write.
+     */
+    override suspend fun isMember(groupId: String, uid: String): Boolean = runCatching {
+        val snap = firestore.collection("groups").document(groupId)
+            .get(com.google.firebase.firestore.Source.SERVER).await()
+        snap.exists() && snap.toObject(Group::class.java)?.memberIds?.contains(uid) == true
+    }.getOrDefault(false)
+
     override fun linksForGroup(groupId: String): Flow<List<InviteLink>> = callbackFlow {
         val reg = links.whereEqualTo("groupId", groupId).whereEqualTo("revoked", false)
             .addSnapshotListener { snap, e ->
@@ -55,9 +66,12 @@ class InviteLinkRepositoryImpl(
     override suspend fun join(token: String, uid: String): Result<String> = try {
         val link = get(token) ?: throw JoinException(JoinError.NOT_FOUND)
         val groupRef = firestore.collection("groups").document(link.groupId)
-        // The group is not readable before joining (rules), so validate against the link only,
-        // then let the rules reject the write if the member list already contains the joiner.
+        // Validate the link first so revoked/expired/used-up links keep their specific error,
+        // then check membership explicitly. The group is only readable by members, so this also
+        // prevents an existing member from re-joining, bumping `uses`, and logging duplicate
+        // MEMBER_ADDED activity.
         link.validate(Timestamp.now().seconds, uid, emptyList())?.let { throw JoinException(it) }
+        if (isMember(link.groupId, uid)) throw JoinException(JoinError.ALREADY_MEMBER)
         groupRef.update(mapOf("memberIds" to FieldValue.arrayUnion(uid), "lastJoinToken" to token)).awaitWrite()
         links.document(token).update("uses", FieldValue.increment(1)).awaitWrite()
         activityRepository.logActivity(link.groupId, Activity(type = ActivityType.MEMBER_ADDED, actorUid = uid, message = "joined via invite link"))

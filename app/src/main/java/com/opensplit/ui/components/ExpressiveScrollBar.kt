@@ -70,9 +70,10 @@ fun ExpressiveScrollBar(
     }
 
     val displayedProgress = remember { Animatable(scrollProgress) }
+    val scrollSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     LaunchedEffect(scrollProgress) {
         if (!isDragging) {
-            displayedProgress.animateTo(scrollProgress, tween(100, easing = FastOutSlowInEasing))
+            displayedProgress.animateTo(scrollProgress, scrollSpec)
         }
     }
 
@@ -88,18 +89,19 @@ fun ExpressiveScrollBar(
 
     val alpha by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(300),
+        animationSpec = androidx.compose.material3.MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "ScrollBarAlpha"
     )
 
     val thumbWidth by animateDpAsState(
         targetValue = if (isDragging) 8.dp else 4.dp,
-        animationSpec = tween(150),
+        animationSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "ScrollBarWidth"
     )
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
 
     BoxWithConstraints(
         modifier = modifier
@@ -150,7 +152,7 @@ fun ExpressiveScrollBar(
             // Draw thumb handle
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val thumbWidthPx = thumbWidth.toPx()
-                val x = size.width - thumbWidthPx - 4.dp.toPx()
+                val x = if (isRtl) 4.dp.toPx() else size.width - thumbWidthPx - 4.dp.toPx()
 
                 // Subtle track guide
                 drawLine(

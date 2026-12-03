@@ -11,12 +11,15 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -64,7 +67,7 @@ fun FloatingNavBar(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .semantics {
@@ -80,46 +83,68 @@ fun FloatingNavBar(
                 )
             )
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Plain tonal pill like Pixel apps: no custom shadow or blur.
-        Surface(
-            shape = androidx.compose.foundation.shape.CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.weight(1f).height(72.dp)
+        val isNarrow = maxWidth < 360.dp
+        val hasAction = action != null
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isNarrow) 10.dp else 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 8.dp else 12.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .semantics {
-                        collectionInfo = CollectionInfo(rowCount = 1, columnCount = items.size)
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            // Plain tonal pill like Pixel apps: no custom shadow or blur.
+            Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.weight(1f).heightIn(min = if (isNarrow) 64.dp else 72.dp)
             ) {
-                items.forEachIndexed { index, item ->
-                    NavPill(item, index = index, totalCount = items.size)
+                Row(
+                    modifier = Modifier
+                        .height(IntrinsicSize.Min)
+                        .padding(if (isNarrow) 6.dp else 8.dp)
+                        .semantics {
+                            collectionInfo = CollectionInfo(rowCount = 1, columnCount = items.size)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 2.dp else 4.dp)
+                ) {
+                    items.forEachIndexed { index, item ->
+                        NavPill(
+                            item = item,
+                            index = index,
+                            totalCount = items.size,
+                            isNarrow = isNarrow,
+                            hasAction = hasAction
+                        )
+                    }
                 }
             }
+            AnimatedVisibility(
+                visible = hasAction,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
+            ) { action?.invoke() }
         }
-        AnimatedVisibility(
-            visible = action != null,
-            enter = fadeIn() + expandHorizontally(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)),
-            exit = fadeOut() + shrinkHorizontally()
-        ) { action?.invoke() }
     }
 }
 
 @Composable
-private fun RowScope.NavPill(item: FloatingNavItem, index: Int, totalCount: Int) {
+private fun RowScope.NavPill(
+    item: FloatingNavItem,
+    index: Int,
+    totalCount: Int,
+    isNarrow: Boolean,
+    hasAction: Boolean
+) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val container by animateColorAsState(
-        if (item.selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (item.selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "navPill"
     )
     val content = if (item.selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedWeight = if (isNarrow && hasAction) 3.4f else 2.8f
     Surface(
         onClick = {
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -129,7 +154,7 @@ private fun RowScope.NavPill(item: FloatingNavItem, index: Int, totalCount: Int)
         color = container,
         contentColor = content,
         modifier = Modifier
-            .weight(if (item.selected) 2.8f else 1f)
+            .weight(if (item.selected) selectedWeight else 1f)
             .fillMaxHeight()
             .semantics {
                 role = Role.Tab
@@ -146,20 +171,27 @@ private fun RowScope.NavPill(item: FloatingNavItem, index: Int, totalCount: Int)
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(
+                horizontal = when {
+                    !isNarrow -> 12.dp
+                    item.selected -> 8.dp
+                    else -> 0.dp
+                }
+            )
         ) {
             val icon: @Composable () -> Unit = {
                 SymbolIcon(item.icon, contentDescription = null, tint = content, filled = item.selected)
             }
             Box { item.badge?.invoke(icon) ?: icon() }
             AnimatedVisibility(visible = item.selected) {
-                Row {
-                    Spacer(Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(if (isNarrow) 4.dp else 8.dp))
                     Text(
                         item.label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (isNarrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         maxLines = 1,
-                        overflow = TextOverflow.Clip
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

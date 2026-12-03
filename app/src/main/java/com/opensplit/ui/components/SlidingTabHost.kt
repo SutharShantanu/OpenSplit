@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 
 /**
@@ -40,13 +43,19 @@ fun <T> SlidingTabHost(
     var shown by remember { mutableStateOf(selected) }
     var leaving by remember { mutableStateOf<T?>(null) }
     val progress = remember { Animatable(1f) }
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val slideSpec = androidx.compose.material3.MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     LaunchedEffect(selected) {
         if (selected == shown) return@LaunchedEffect
         leaving = shown
         shown = selected
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(durationMs, easing = LinearEasing))
+        if (reduceMotion) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(1f, slideSpec)
+        }
         leaving = null
     }
 
@@ -66,9 +75,23 @@ fun <T> SlidingTabHost(
     val outgoingShare = 0.4f
     val incomingStart = 0.15f
 
+    val rtlSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     Layout(
         modifier = modifier,
-        content = { composed.forEach { tab -> key(tab) { Box(Modifier.layoutId(TabId(tab))) { content(tab) } } } }
+        content = {
+            composed.forEach { tab ->
+                key(tab) {
+                    val active = tab == shown || tab == leaving
+                    // Hidden tabs stay warm in composition/measurement without exposing
+                    // ghost semantics to TalkBack or UI tests at (0, 0).
+                    Box(
+                        Modifier
+                            .layoutId(TabId(tab))
+                            .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                    ) { content(tab) }
+                }
+            }
+        }
     ) { measurables, constraints ->
         // Measure every composed tab, not just the visible ones: a hidden tab's first measure
         // (lists, text layout) otherwise lands in the first frame of the slide and stalls it.
@@ -84,9 +107,9 @@ fun <T> SlidingTabHost(
         val height = placeables.maxOfOrNull { it.second.height } ?: constraints.minHeight
         layout(width, height) {
             val t = progress.value
-            val eased = FastOutSlowInEasing.transform(t)
+            val eased = t
             val from = leaving
-            val dir = if (from != null && tabs.indexOf(shown) < tabs.indexOf(from)) -1 else 1
+            val dir = (if (from != null && tabs.indexOf(shown) < tabs.indexOf(from)) -1 else 1) * rtlSign
             val slidePx = width * 0.2f
             placeables.forEach { (tab, placeable) ->
                 placeable.placeWithLayer(0, 0) {

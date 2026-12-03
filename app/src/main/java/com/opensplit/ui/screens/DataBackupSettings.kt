@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.theme.Symbol
@@ -70,6 +68,8 @@ import dev.chrisbanes.haze.HazeState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataBackupSubScreen(
+    appContainer: AppContainer,
+    onGroupImported: (String) -> Unit,
     expenseCount: Int,
     onExportClick: () -> Unit,
     onClearCache: suspend () -> Long,
@@ -128,6 +128,9 @@ fun DataBackupSubScreen(
                 }
             }
             item {
+                GroupCsvImportCard(appContainer, onGroupImported)
+            }
+            item {
                 SettingsGroupCard(title = "Export Data", icon = OpenSplitIcons.Download) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
@@ -140,7 +143,7 @@ fun DataBackupSubScreen(
 
                         Button(
                             onClick = onExportClick,
-                            shape = MaterialTheme.shapes.small,
+                            shapes = com.opensplit.ui.theme.appButtonShapes(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             SymbolIcon(OpenSplitIcons.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -206,23 +209,23 @@ fun DataBackupSubScreen(
                                     clearedResult = null
                                     coroutineScope.launch {
                                         val freed = onClearCache()
-                                        clearedResult = "✓ Cleared ${com.opensplit.util.StorageStats.formatMb(freed)}"
+                                        clearedResult = "Cleared ${com.opensplit.util.StorageStats.formatMb(freed)}"
                                         isClearing = false
                                     }
                                 }
                             },
                             enabled = !isClearing,
-                            shape = MaterialTheme.shapes.small,
+                            shapes = com.opensplit.ui.theme.appButtonShapes(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isClearing) {
-                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.primary)
+                                com.opensplit.ui.components.InlineLoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Clearing...")
                             } else {
                                 SymbolIcon(OpenSplitIcons.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Clear Cache")
+                                Text("Clear cache")
                             }
                         }
                     }
@@ -235,6 +238,7 @@ fun DataBackupSubScreen(
 
 
 /** Save / restore app settings (theme, currency, notifications, budgets, pins...) as a JSON file. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsBackupCard(
     onBackupSettings: suspend () -> String,
@@ -283,7 +287,7 @@ private fun SettingsBackupCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { saveLauncher.launch("opensplit-settings.json") },
-                    shape = MaterialTheme.shapes.small,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     modifier = Modifier.weight(1f)
                 ) {
                     SymbolIcon(OpenSplitIcons.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -292,7 +296,7 @@ private fun SettingsBackupCard(
                 }
                 OutlinedButton(
                     onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    shape = MaterialTheme.shapes.small,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     modifier = Modifier.weight(1f)
                 ) {
                     SymbolIcon(OpenSplitIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))

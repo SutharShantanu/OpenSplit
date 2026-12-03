@@ -36,7 +36,7 @@ class SettingsScreenshotTest {
 
     private fun aiContent(dark: Boolean) {
         compose.setContent {
-            OpenSplitTheme(darkTheme = dark) {
+            OpenSplitTheme(darkTheme = dark, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     AiProvidersSubScreen(
                         activeProvider = "anthropic",
@@ -56,7 +56,7 @@ class SettingsScreenshotTest {
 
     private fun accountContent(dark: Boolean) {
         compose.setContent {
-            OpenSplitTheme(darkTheme = dark) {
+            OpenSplitTheme(darkTheme = dark, dynamicColor = false) {
                 val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val snackbarController = androidx.compose.runtime.remember {
@@ -109,16 +109,21 @@ class SettingsScreenshotTest {
         }
     }
 
-    private fun appearanceContent(dark: Boolean) {
+    private fun appearanceContent(dark: Boolean, fontScale: Float = 1f, rtl: Boolean = false) {
         compose.setContent {
-            OpenSplitTheme(darkTheme = dark) {
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, fontScale),
+                androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            ) {
+            OpenSplitTheme(darkTheme = dark, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     AppearanceSettingsSubScreen(
                         theme = if (dark) "dark" else "light",
                         onThemeChange = {},
                         font = "default",
                         onFontChange = {},
-                        dynamicColor = true,
+                        dynamicColor = false,
                         onDynamicColorChange = {},
                         reduceMotion = false,
                         onReduceMotionChange = {},
@@ -128,12 +133,17 @@ class SettingsScreenshotTest {
                     )
                 }
             }
+            }
         }
     }
 
-    private fun bugReportContent(dark: Boolean) {
+    private fun bugReportContent(dark: Boolean, fontScale: Float = 1f) {
         compose.setContent {
-            OpenSplitTheme(darkTheme = dark) {
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, fontScale)
+            ) {
+            OpenSplitTheme(darkTheme = dark, dynamicColor = false) {
                 val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val snackbarController = androidx.compose.runtime.remember {
@@ -146,6 +156,7 @@ class SettingsScreenshotTest {
                         BugReportSubScreen(onBack = {})
                     }
                 }
+            }
             }
         }
     }
@@ -169,14 +180,32 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun accountOverviewDark() {
+        accountContent(dark = true)
+        compose.onRoot().captureRoboImage("src/test/screenshots/settings_dark.png")
+    }
+
+    @Test
     fun appearanceSettingsLight() {
         appearanceContent(dark = false)
         compose.onRoot().captureRoboImage("src/test/screenshots/appearance_light.png")
     }
 
     @Test
+    fun appearanceSettingsDarkAndScaledAndRtl() {
+        appearanceContent(dark = true, fontScale = 2.0f, rtl = true)
+        compose.onRoot().captureRoboImage("src/test/screenshots/appearance_dark_2x_rtl.png")
+    }
+
+    @Test
     fun bugReportLight() {
         bugReportContent(dark = false)
         compose.onRoot().captureRoboImage("src/test/screenshots/bug_report_light.png")
+    }
+
+    @Test
+    fun bugReportDarkAndScaled() {
+        bugReportContent(dark = true, fontScale = 2.0f)
+        compose.onRoot().captureRoboImage("src/test/screenshots/bug_report_dark_2x.png")
     }
 }

@@ -66,6 +66,7 @@ class UserRepositoryImpl(
 
 
     override suspend fun getUser(uid: String): User? {
+        com.opensplit.data.importing.ImportedMember.user(uid)?.let { return it }
         if (uid.isBlank()) return null
         val cached = localUsers.value[uid]
         if (cached != null) return cached
@@ -93,6 +94,7 @@ class UserRepositoryImpl(
     }
 
     override fun getUserFlow(uid: String): Flow<User?> {
+        com.opensplit.data.importing.ImportedMember.user(uid)?.let { return flowOf(it) }
         if (uid.isBlank()) {
             return localUsers.map { local ->
                 local[uid]

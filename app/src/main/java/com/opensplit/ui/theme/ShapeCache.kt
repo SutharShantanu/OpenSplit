@@ -24,10 +24,9 @@ object ShapeCache {
     val smooth12 = RoundedCornerShape(12.dp)
     val smooth16 = RoundedCornerShape(16.dp)
     val smooth20 = RoundedCornerShape(20.dp)
-    val smooth24 = RoundedCornerShape(24.dp)
     val smooth28 = RoundedCornerShape(28.dp)
     val smooth32 = RoundedCornerShape(32.dp)
-    val smoothPill = RoundedCornerShape(50.dp)
+    val smoothPill = RoundedCornerShape(percent = 50)
 
     /** M3 Expressive cookie — avatars and profile placeholders */
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)

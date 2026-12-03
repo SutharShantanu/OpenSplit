@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +18,7 @@ import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.Symbol
 
 /** Round tonal 48dp icon button used in screen headers; each action gets its own container tint. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderAction(
     icon: Symbol,
@@ -44,6 +43,7 @@ data class MenuAction(val icon: Symbol, val label: String, val onClick: () -> Un
  * round outer ends and tight inner corners, each squeezing a little when pressed. All actions stay
  * visible, unlike a split button's menu.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) {
     androidx.compose.material3.ButtonGroup(
@@ -69,7 +69,7 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
                             pressedShape = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonPressShape
                         )
                         else -> androidx.compose.material3.IconButtonShapes(
-                            shape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonPressShape,
+                            shape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes().shape,
                             pressedShape = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonPressShape
                         )
                     }
@@ -79,7 +79,16 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
                         modifier = Modifier.size(width = 52.dp, height = 48.dp)
                     ) { SymbolIcon(action.icon, contentDescription = action.label) }
                 },
-                menuContent = {}
+                menuContent = { state ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(action.label) },
+                        leadingIcon = { SymbolIcon(action.icon, contentDescription = null) },
+                        onClick = {
+                            state.dismiss()
+                            action.onClick()
+                        }
+                    )
+                }
             )
         }
     }
@@ -93,8 +102,8 @@ fun RoundBackButton(onClick: () -> Unit) {
 
 /** Shape of row [index] of [count] in a segmented list: large outer corners, tight between rows. */
 fun segmentShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
-    val top = if (index == 0) 28.dp else 6.dp
-    val bottom = if (index == count - 1) 28.dp else 6.dp
+    val top = if (index == 0) 28.dp else 4.dp
+    val bottom = if (index == count - 1) 28.dp else 4.dp
     return androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)
 }
 

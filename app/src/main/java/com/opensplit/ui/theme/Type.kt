@@ -99,21 +99,36 @@ private fun style(
 )
 
 val Typography = Typography(
-    displayLarge = style(DisplayFontFamily, FontWeight.ExtraBold, 57, 64, -0.5),
-    displayMedium = style(DisplayFontFamily, FontWeight.ExtraBold, 45, 52, -0.25),
-    displaySmall = style(DisplayFontFamily, FontWeight.Bold, 36, 44),
-    headlineLarge = style(DisplayFontFamily, FontWeight.Bold, 34, 42),
-    headlineMedium = style(DisplayFontFamily, FontWeight.Bold, 28, 36),
-    headlineSmall = style(AppFontFamily, FontWeight.Bold, 24, 32),
-    titleLarge = style(AppFontFamily, FontWeight.SemiBold, 22, 28),
-    titleMedium = style(AppFontFamily, FontWeight.SemiBold, 16, 24, 0.1),
-    titleSmall = style(AppFontFamily, FontWeight.SemiBold, 14, 20, 0.1),
-    bodyLarge = style(AppFontFamily, FontWeight.Normal, 16, 24, 0.15),
-    bodyMedium = style(AppFontFamily, FontWeight.Normal, 14, 20, 0.2),
-    bodySmall = style(AppFontFamily, FontWeight.Normal, 12, 16, 0.3),
-    labelLarge = style(AppFontFamily, FontWeight.SemiBold, 14, 20, 0.1),
-    labelMedium = style(AppFontFamily, FontWeight.SemiBold, 12, 16, 0.4),
-    labelSmall = style(AppFontFamily, FontWeight.SemiBold, 11, 16, 0.4)
+    displayLarge = style(DisplayFontFamily, FontWeight.Normal, 57, 64, -0.2),
+    displayMedium = style(DisplayFontFamily, FontWeight.Normal, 45, 52, 0.0),
+    displaySmall = style(DisplayFontFamily, FontWeight.Normal, 36, 44, 0.0),
+    headlineLarge = style(DisplayFontFamily, FontWeight.Normal, 32, 40, 0.0),
+    headlineMedium = style(DisplayFontFamily, FontWeight.Normal, 28, 36, 0.0),
+    headlineSmall = style(AppFontFamily, FontWeight.Normal, 24, 32, 0.0),
+    titleLarge = style(AppFontFamily, FontWeight.Normal, 22, 28, 0.0),
+    titleMedium = style(AppFontFamily, FontWeight.Medium, 16, 24, 0.15),
+    titleSmall = style(AppFontFamily, FontWeight.Medium, 14, 20, 0.1),
+    bodyLarge = style(AppFontFamily, FontWeight.Normal, 16, 24, 0.5),
+    bodyMedium = style(AppFontFamily, FontWeight.Normal, 14, 20, 0.25),
+    bodySmall = style(AppFontFamily, FontWeight.Normal, 12, 16, 0.4),
+    labelLarge = style(AppFontFamily, FontWeight.Medium, 14, 20, 0.1),
+    labelMedium = style(AppFontFamily, FontWeight.Medium, 12, 16, 0.5),
+    labelSmall = style(AppFontFamily, FontWeight.Medium, 11, 16, 0.5),
+    displayLargeEmphasized = style(DisplayFontFamily, FontWeight.Medium, 57, 64, 0.0),
+    displayMediumEmphasized = style(DisplayFontFamily, FontWeight.Medium, 45, 52, 0.0),
+    displaySmallEmphasized = style(DisplayFontFamily, FontWeight.Medium, 36, 44, 0.0),
+    headlineLargeEmphasized = style(DisplayFontFamily, FontWeight.Medium, 32, 40, 0.0),
+    headlineMediumEmphasized = style(DisplayFontFamily, FontWeight.Medium, 28, 36, 0.0),
+    headlineSmallEmphasized = style(AppFontFamily, FontWeight.Medium, 24, 32, 0.0),
+    titleLargeEmphasized = style(AppFontFamily, FontWeight.Medium, 22, 28, 0.0),
+    titleMediumEmphasized = style(AppFontFamily, FontWeight.Bold, 16, 24, 0.15),
+    titleSmallEmphasized = style(AppFontFamily, FontWeight.Bold, 14, 20, 0.1),
+    bodyLargeEmphasized = style(AppFontFamily, FontWeight.Medium, 16, 24, 0.15),
+    bodyMediumEmphasized = style(AppFontFamily, FontWeight.Medium, 14, 20, 0.25),
+    bodySmallEmphasized = style(AppFontFamily, FontWeight.Medium, 12, 16, 0.4),
+    labelLargeEmphasized = style(AppFontFamily, FontWeight.Bold, 14, 20, 0.1),
+    labelMediumEmphasized = style(AppFontFamily, FontWeight.Bold, 12, 16, 0.5),
+    labelSmallEmphasized = style(AppFontFamily, FontWeight.Bold, 11, 16, 0.5)
 )
 
 /** Key, label, family for every base font the user can pick (Settings › Appearance › Font). */
@@ -134,7 +149,22 @@ fun openSplitTypography(font: String): androidx.compose.material3.Typography {
             headlineLarge = headlineLarge.f(), headlineMedium = headlineMedium.f(), headlineSmall = headlineSmall.f(),
             titleLarge = titleLarge.f(), titleMedium = titleMedium.f(), titleSmall = titleSmall.f(),
             bodyLarge = bodyLarge.f(), bodyMedium = bodyMedium.f(), bodySmall = bodySmall.f(),
-            labelLarge = labelLarge.f(), labelMedium = labelMedium.f(), labelSmall = labelSmall.f()
+            labelLarge = labelLarge.f(), labelMedium = labelMedium.f(), labelSmall = labelSmall.f(),
+            displayLargeEmphasized = displayLargeEmphasized.f(),
+            displayMediumEmphasized = displayMediumEmphasized.f(),
+            displaySmallEmphasized = displaySmallEmphasized.f(),
+            headlineLargeEmphasized = headlineLargeEmphasized.f(),
+            headlineMediumEmphasized = headlineMediumEmphasized.f(),
+            headlineSmallEmphasized = headlineSmallEmphasized.f(),
+            titleLargeEmphasized = titleLargeEmphasized.f(),
+            titleMediumEmphasized = titleMediumEmphasized.f(),
+            titleSmallEmphasized = titleSmallEmphasized.f(),
+            bodyLargeEmphasized = bodyLargeEmphasized.f(),
+            bodyMediumEmphasized = bodyMediumEmphasized.f(),
+            bodySmallEmphasized = bodySmallEmphasized.f(),
+            labelLargeEmphasized = labelLargeEmphasized.f(),
+            labelMediumEmphasized = labelMediumEmphasized.f(),
+            labelSmallEmphasized = labelSmallEmphasized.f()
         )
     }
 }

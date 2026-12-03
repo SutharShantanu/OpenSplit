@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -7,6 +5,8 @@ import com.opensplit.ui.components.SettingsGroupCard
 import com.opensplit.ui.components.SettingsGroupDivider
 import com.opensplit.ui.components.SymbolIcon
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,9 +90,9 @@ fun NotificationSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            SettingsGroupCard(title = "Expense Alerts", icon = OpenSplitIcons.ReceiptLong) {
+            SettingsGroupCard(title = "Expense alerts", icon = OpenSplitIcons.ReceiptLong) {
                 NotificationToggleRow(
-                    title = "New Expenses",
+                    title = "New expenses",
                     subtitle = "When someone adds a new expense involving you.",
                     checked = newExpensesEnabled,
                     onCheckedChange = {
@@ -104,7 +104,7 @@ fun NotificationSettingsScreen(
                 SettingsGroupDivider()
 
                 NotificationToggleRow(
-                    title = "Expense Updates",
+                    title = "Expense updates",
                     subtitle = "Changes to amount, date, or split logic on your expenses.",
                     checked = expenseUpdatesEnabled,
                     onCheckedChange = {
@@ -114,9 +114,9 @@ fun NotificationSettingsScreen(
                 )
             }
 
-            SettingsGroupCard(title = "Settlement Reminders", icon = OpenSplitIcons.Payments) {
+            SettingsGroupCard(title = "Settlement reminders", icon = OpenSplitIcons.Payments) {
                 NotificationToggleRow(
-                    title = "Payment Requests",
+                    title = "Payment requests",
                     subtitle = "When someone sends you a reminder to settle up.",
                     checked = paymentRequestsEnabled,
                     onCheckedChange = {
@@ -128,7 +128,7 @@ fun NotificationSettingsScreen(
                 SettingsGroupDivider()
 
                 NotificationToggleRow(
-                    title = "Automatic Reminders",
+                    title = "Automatic reminders",
                     subtitle = "Weekly digest of outstanding balances you owe.",
                     checked = automaticRemindersEnabled,
                     onCheckedChange = {
@@ -144,6 +144,7 @@ fun NotificationSettingsScreen(
 }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotificationToggleRow(
     title: String,
@@ -154,6 +155,11 @@ private fun NotificationToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -177,15 +183,9 @@ private fun NotificationToggleRow(
             )
         }
 
-        Switch(
+        com.opensplit.ui.components.AppSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+            onCheckedChange = null
         )
     }
 }

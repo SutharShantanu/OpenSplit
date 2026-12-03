@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.foundation.layout.*
@@ -58,13 +56,13 @@ fun CurrencySettingsSubScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                    SettingsGroupCard(title = "Current Currency", icon = OpenSplitIcons.Payments) {
+                    SettingsGroupCard(title = "Current currency", icon = OpenSplitIcons.Payments) {
                         SelectedCurrencyRow(current)
                     }
                 }
 
                 item {
-                    SettingsGroupCard(title = "Choose Currency", icon = OpenSplitIcons.Search) {
+                    SettingsGroupCard(title = "Choose currency", icon = OpenSplitIcons.Search) {
                         Box(modifier = Modifier.padding(16.dp)) {
                             CurrencySearchDropdown(selected = current, onSelect = onCurrencySelected)
                         }
@@ -75,7 +73,10 @@ fun CurrencySettingsSubScreen(
                     SettingsGroupCard(title = "Popular", icon = OpenSplitIcons.Star) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             popular.chunked(4).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     row.forEach { code ->
                                         val data = CurrencyFormatter.getCurrencyData(code)
                                         val selected = code.equals(defaultCurrency, ignoreCase = true)
@@ -84,9 +85,9 @@ fun CurrencySettingsSubScreen(
                                             shape = androidx.compose.foundation.shape.CircleShape,
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                             contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f).height(48.dp)
+                                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                                                 Text("${data.flag} ${data.code}", style = MaterialTheme.typography.labelLarge)
                                             }
                                         }

@@ -17,12 +17,12 @@ const val CLOUD_FREE_PROVIDER_ID = "cloud_free"
 
 val CLOUD_FREE_PROVIDER_INFO = AiProviderInfo(
     id = CLOUD_FREE_PROVIDER_ID,
-    name = "OpenSplit AI (Gemini)",
-    description = "Built-in Gemini AI with daily quota. Zero setup and no pay-as-you-go.",
-    defaultModel = "gemini-2.5-flash",
-    defaultBaseUrl = "cloud_functions",
+    name = "OpenSplit AI (Open Source)",
+    description = "Built-in pre-hosted open-source AI (gpt-oss-20b, Llama 3.3, Mistral, Qwen VL). Works with no API key or Google account.",
+    defaultModel = "openai-fast",
+    defaultBaseUrl = "https://text.pollinations.ai/openai",
     helpUrl = "https://github.com/SutharShantanu/OpenSplit",
-    testModel = "gemini-2.5-flash"
+    testModel = "openai-fast"
 )
 
 val AI_PROVIDERS_CATALOG = listOf(

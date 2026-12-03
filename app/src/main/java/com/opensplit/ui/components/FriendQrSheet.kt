@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.components
 
 import android.content.ActivityNotFoundException
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +58,7 @@ import com.opensplit.ui.theme.Symbol
  * failure through the snackbar, and scanned links land on [onOpenLink] (AcceptFriendScreen shows
  * the outcome).
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun InviteFriendSheet(
     link: FriendLink?,
@@ -81,10 +81,16 @@ fun InviteFriendSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
+        shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape
+    ) {
         Column(
             modifier = Modifier
                 .responsiveDialogWidth(maxWidth = 560.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG)
                 .padding(bottom = OpenSplitTokens.SpaceXL),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -108,6 +114,7 @@ fun InviteFriendSheet(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MyInviteTab(link: FriendLink?, linkError: String?, onRetry: () -> Unit) {
     val context = LocalContext.current
@@ -148,6 +155,7 @@ private fun MyInviteTab(link: FriendLink?, linkError: String?, onRetry: () -> Un
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ScanTab(onScanned: (String) -> Unit, pasted: String, onPasted: (String) -> Unit, onContinue: () -> Unit) {
     // Live camera preview inside the sheet; decodes as soon as a QR is in view.

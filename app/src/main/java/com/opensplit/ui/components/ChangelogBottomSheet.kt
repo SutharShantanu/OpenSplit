@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import android.content.Intent
@@ -61,6 +59,7 @@ val OpenSplitChangelog: List<ChangelogRelease> = listOf(
     )
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChangelogBottomSheet(
     onDismiss: () -> Unit
@@ -71,12 +70,13 @@ fun ChangelogBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = com.opensplit.ui.theme.OpenSplitTokens.BottomSheetShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = BottomSheetDefaults.ExpandedShape,
+        containerColor = BottomSheetDefaults.ContainerColor
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -89,7 +89,7 @@ fun ChangelogBottomSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        shape = ShapeCache.smooth16,
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(44.dp)
                     ) {
@@ -122,7 +122,7 @@ fun ChangelogBottomSheet(
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/SutharShantanu/OpenSplit/releases"))
                         context.startActivity(intent)
                     },
-                    shape = CircleShape,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text("Releases", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)

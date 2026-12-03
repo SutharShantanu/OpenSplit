@@ -71,16 +71,26 @@ fun getCategoryIcon(category: String): Symbol {
     }
 }
 
+fun categoryColors(category: String, isDark: Boolean): Pair<Color, Color> {
+    val base = if (category == "All") OpenSplitTokens.BrandPrimary else getCategoryColor(category)
+    return if (isDark) {
+        val lightened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.WHITE, 0.42f)
+        base.copy(alpha = 0.28f) to Color(lightened)
+    } else {
+        val darkened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.BLACK, 0.45f)
+        base.copy(alpha = 0.16f) to Color(darkened)
+    }
+}
+
 @Composable
 fun rememberCategoryColors(category: String): Pair<Color, Color> {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val base = if (category == "All") MaterialTheme.colorScheme.primary else getCategoryColor(category)
-    return remember(category, isDark, base) {
-        if (isDark) {
-            val lightened = ColorUtils.blendARGB(base.toArgb(), android.graphics.Color.WHITE, 0.35f)
-            base.copy(alpha = 0.28f) to Color(lightened)
+    val primary = MaterialTheme.colorScheme.primary
+    return remember(category, isDark, primary) {
+        if (category == "All") {
+            primary.copy(alpha = if (isDark) 0.28f else 0.16f) to primary
         } else {
-            base.copy(alpha = 0.16f) to base
+            categoryColors(category, isDark)
         }
     }
 }
@@ -144,8 +154,7 @@ fun CategoryChipRow(
                     contentDescription = "View categories grid",
                     modifier = Modifier.size(18.dp)
                 )
-            },
-            shape = CircleShape
+            }
         )
     }
 
@@ -171,8 +180,8 @@ fun CategoryGridSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = ShapeCache.smooth32
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
@@ -182,7 +191,7 @@ fun CategoryGridSheet(
                 .navigationBarsPadding()
         ) {
             Text(
-                text = "Select Category",
+                text = "Select category",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -197,7 +206,7 @@ fun CategoryGridSheet(
             ) {
                 items(ALL_CATEGORIES.filter { it != "All" }) { category ->
                     val isSelected = category.equals(selectedCategory, ignoreCase = true)
-                    val color = getCategoryColor(category)
+                    val (bgTint, fgColor) = rememberCategoryColors(category)
                     val icon = getCategoryIcon(category)
 
                     Surface(
@@ -205,10 +214,10 @@ fun CategoryGridSheet(
                             onCategorySelected(category)
                             onDismiss()
                         },
-                        shape = ShapeCache.smooth16,
-                        color = if (isSelected) color.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = if (isSelected) BorderStroke(2.dp, color) else null,
-                        modifier = Modifier.height(84.dp)
+                        shape = MaterialTheme.shapes.large,
+                        color = if (isSelected) bgTint else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = if (isSelected) BorderStroke(2.dp, fgColor) else null,
+                        modifier = Modifier.heightIn(min = 84.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,14 +226,14 @@ fun CategoryGridSheet(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = color.copy(alpha = 0.2f),
+                                color = bgTint,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     SymbolIcon(
                                         symbol = icon,
                                         contentDescription = null,
-                                        tint = color,
+                                        tint = fgColor,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -235,7 +244,9 @@ fun CategoryGridSheet(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }

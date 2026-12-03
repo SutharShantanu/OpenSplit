@@ -20,7 +20,22 @@ import com.google.firebase.firestore.persistentCacheSettings
  * Manual Dependency Injection Container.
  * (Hilt disabled due to AGP 9.1.1 compatibility in this environment)
  */
-class AppContainer(val applicationContext: Context) {
+class AppContainer(
+    val applicationContext: Context,
+    authRepositoryOverride: AuthRepository? = null,
+    userRepositoryOverride: UserRepository? = null,
+    activityRepositoryOverride: com.opensplit.domain.repository.ActivityRepository? = null,
+    groupRepositoryOverride: GroupRepository? = null,
+    expenseRepositoryOverride: ExpenseRepository? = null,
+    settlementRepositoryOverride: com.opensplit.domain.repository.SettlementRepository? = null,
+    pendingInviteRepositoryOverride: com.opensplit.domain.repository.PendingInviteRepository? = null,
+    friendInviteRepositoryOverride: com.opensplit.domain.repository.FriendInviteRepository? = null,
+    inviteLinkRepositoryOverride: com.opensplit.domain.repository.InviteLinkRepository? = null,
+    userPreferencesRepositoryOverride: UserPreferencesRepository? = null,
+    friendRepositoryOverride: com.opensplit.domain.repository.FriendRepository? = null,
+    storageRepositoryOverride: com.opensplit.domain.repository.StorageRepository? = null,
+    aiServiceOverride: com.opensplit.data.ai.AiService? = null
+) {
     val firebaseAuth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     val appUpdater: com.opensplit.data.update.AppUpdater by lazy {
         com.opensplit.data.update.AppUpdater(applicationContext)
@@ -49,7 +64,7 @@ class AppContainer(val applicationContext: Context) {
     }
     
     val inviteLinkRepository: com.opensplit.domain.repository.InviteLinkRepository by lazy {
-        com.opensplit.data.repository.InviteLinkRepositoryImpl(firestore, activityRepository)
+        inviteLinkRepositoryOverride ?: com.opensplit.data.repository.InviteLinkRepositoryImpl(firestore, activityRepository)
     }
 
     val detectedPayments: com.opensplit.data.payment.DetectedPaymentStore by lazy {
@@ -57,44 +72,45 @@ class AppContainer(val applicationContext: Context) {
     }
 
     val aiService: com.opensplit.data.ai.AiService by lazy {
-        com.opensplit.data.ai.AiService(userPreferencesRepository)
+        aiServiceOverride ?: com.opensplit.data.ai.AiService(userPreferencesRepository)
     }
 
     val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl(firebaseAuth)
+        authRepositoryOverride ?: AuthRepositoryImpl(firebaseAuth)
     }
 
     val userRepository: UserRepository by lazy {
-        UserRepositoryImpl(firestore, applicationContext)
+        userRepositoryOverride ?: UserRepositoryImpl(firestore, applicationContext)
     }
 
     val activityRepository: com.opensplit.domain.repository.ActivityRepository by lazy {
-        com.opensplit.data.repository.ActivityRepositoryImpl(firestore)
+        activityRepositoryOverride ?: com.opensplit.data.repository.ActivityRepositoryImpl(firestore)
     }
     
     val groupRepository: GroupRepository by lazy {
-        GroupRepositoryImpl(firestore, activityRepository)
+        groupRepositoryOverride ?: GroupRepositoryImpl(firestore, activityRepository)
     }
 
     val expenseRepository: ExpenseRepository by lazy {
-        ExpenseRepositoryImpl(firestore, activityRepository)
+        expenseRepositoryOverride ?: ExpenseRepositoryImpl(firestore, activityRepository)
     }
     val settlementRepository: com.opensplit.domain.repository.SettlementRepository by lazy {
-        com.opensplit.data.repository.SettlementRepositoryImpl(firestore, activityRepository)
+        settlementRepositoryOverride ?: com.opensplit.data.repository.SettlementRepositoryImpl(firestore, activityRepository)
     }
     val pendingInviteRepository: com.opensplit.domain.repository.PendingInviteRepository by lazy {
-        com.opensplit.data.repository.PendingInviteRepositoryImpl(firestore)
+        pendingInviteRepositoryOverride ?: com.opensplit.data.repository.PendingInviteRepositoryImpl(firestore)
     }
     val friendInviteRepository: com.opensplit.domain.repository.FriendInviteRepository by lazy {
-        com.opensplit.data.repository.FriendInviteRepositoryImpl(firestore, groupRepository)
+        friendInviteRepositoryOverride ?: com.opensplit.data.repository.FriendInviteRepositoryImpl(firestore, groupRepository)
     }
     val userPreferencesRepository: UserPreferencesRepository by lazy {
-        UserPreferencesRepositoryImpl(applicationContext)
+        userPreferencesRepositoryOverride ?: UserPreferencesRepositoryImpl(applicationContext)
     }
     val friendRepository: com.opensplit.domain.repository.FriendRepository by lazy {
-        com.opensplit.data.repository.FriendRepositoryImpl(groupRepository, expenseRepository, settlementRepository)
+        friendRepositoryOverride ?: com.opensplit.data.repository.FriendRepositoryImpl(groupRepository, expenseRepository, settlementRepository)
     }
     val storageRepository: com.opensplit.domain.repository.StorageRepository by lazy {
+        if (storageRepositoryOverride != null) return@lazy storageRepositoryOverride
         val storage = try {
             com.google.firebase.storage.FirebaseStorage.getInstance()
         } catch (e: Exception) {

@@ -50,21 +50,24 @@ fun TabAnimation(
     val offsetX = remember { Animatable(0f) }
     var hasAnimatedSelectionChange by remember { mutableStateOf(false) }
 
-    val animationSpec = tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val rtlSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
+    val animationSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effectsSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
 
     val backgroundColor by animateColorAsState(
         targetValue = if (isSelected) selectedColor else unselectedColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = effectsSpec,
         label = "TabBackgroundColor"
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) onSelectedColor else onUnselectedColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = effectsSpec,
         label = "TabContentColor"
     )
 
-    LaunchedEffect(selectedIndex) {
-        if (!hasAnimatedSelectionChange) {
+    LaunchedEffect(selectedIndex, reduceMotion) {
+        if (!hasAnimatedSelectionChange || reduceMotion) {
             hasAnimatedSelectionChange = true
             scale.snapTo(1f)
             offsetX.snapTo(0f)
@@ -102,13 +105,13 @@ fun TabAnimation(
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .graphicsLayer {
                 scaleX = scale.value
-                translationX = offsetX.value
+                translationX = offsetX.value * rtlSign
                 this.transformOrigin = transformOrigin
             }
             .clip(CircleShape)
             .background(
                 color = backgroundColor,
-                shape = RoundedCornerShape(50)
+                shape = CircleShape
             ),
         selected = isSelected,
         text = content,

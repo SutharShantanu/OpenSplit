@@ -23,13 +23,19 @@ fun AppSearchBar(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholderText) },
+        placeholder = {
+            Text(
+                text = placeholderText,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        },
         leadingIcon = {
             SymbolIcon(OpenSplitIcons.Search, contentDescription = "Search")
         },
         trailingIcon = {
             if (isLoading) {
-                AppLoadingIndicator(size = 20.dp)
+                AppLoadingIndicator(size = 24.dp)
             } else if (query.isNotEmpty()) {
                 IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = { onQueryChange("") }) {
                     SymbolIcon(OpenSplitIcons.Close, contentDescription = "Clear")
@@ -39,11 +45,11 @@ fun AppSearchBar(
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {}),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = androidx.compose.foundation.shape.CircleShape,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             focusedBorderColor = MaterialTheme.colorScheme.primary
         )
     )

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import android.widget.Toast
@@ -32,7 +30,7 @@ fun SectionErrorBanner(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        tonalElevation = 2.dp
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -73,7 +71,7 @@ fun SectionErrorBanner(
                 FilledTonalButton(
                     onClick = onRetry,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
@@ -90,6 +88,7 @@ fun SectionErrorBanner(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> StateLayout(
     state: ScreenState<T>,

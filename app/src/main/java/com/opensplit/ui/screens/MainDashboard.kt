@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -52,8 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -81,8 +81,9 @@ enum class DashboardTab(val label: String, val icon: Symbol) {
     SETTINGS("Settings", OpenSplitIcons.Settings)
 }
 
-/** Material 3 window-size breakpoint: medium and up gets a rail instead of a bar. */
+/** Material 3 window-size breakpoints: rail from Medium (600dp), 2-pane detail from Expanded (840dp). */
 internal fun useNavigationRail(screenWidthDp: Int): Boolean = screenWidthDp >= 600
+internal fun useTwoPaneDetail(screenWidthDp: Int): Boolean = screenWidthDp >= 840
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,7 +97,13 @@ fun MainDashboard(
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
-    val wide = useNavigationRail(LocalConfiguration.current.screenWidthDp)
+    val density = LocalDensity.current
+    val screenWidthDp = with(density) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
+    val fontScale = density.fontScale
+    val wide = useNavigationRail(screenWidthDp)
+    val wideDetail = useTwoPaneDetail(screenWidthDp)
 
     val mainViewModel: MainViewModel = viewModel(factory = ViewModelFactory(appContainer))
     val homeViewModel: HomeViewModel = viewModel(factory = ViewModelFactory(appContainer))
@@ -233,13 +240,14 @@ fun MainDashboard(
         FloatingActionButton(
             onClick = { mainViewModel.ensureFriendLink(); showQrSheet = true },
             shape = androidx.compose.foundation.shape.CircleShape,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(if (screenWidthDp < 360) 56.dp else 72.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) { SymbolIcon(OpenSplitIcons.PersonAdd, contentDescription = "Add friend") }
     }
     val fab: (@Composable () -> Unit)? = when (selectedTab) {
-        DashboardTab.GROUPS, DashboardTab.PEOPLE, DashboardTab.INSIGHTS -> groupsFab
+        DashboardTab.GROUPS -> groupsFab
+        DashboardTab.PEOPLE -> peopleFab
         else -> null
     }
 
@@ -252,11 +260,24 @@ fun MainDashboard(
     // Title and actions share one row (a two-row bar left a blank strip beside the buttons); the
     // pinned scroll behavior tints the bar once the tab's list scrolls under it.
     val dashboardHeader: @Composable (DashboardTab, androidx.compose.material3.TopAppBarScrollBehavior) -> Unit = { tab, scroll ->
+        val titleStyle = when {
+            screenWidthDp < 360 && fontScale >= 1.4f -> MaterialTheme.typography.titleLarge
+            screenWidthDp < 360 || fontScale >= 1.4f -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.headlineLarge
+        }
         TopAppBar(
             expandedHeight = 88.dp,
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             scrollBehavior = scroll,
-            title = { Text(tab.label, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary) },
+            title = {
+                Text(
+                    text = tab.label,
+                    style = titleStyle,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 scrolledContainerColor = MaterialTheme.colorScheme.background
@@ -379,12 +400,12 @@ fun MainDashboard(
                     if (tab != DashboardTab.SETTINGS) dashboardHeader(tab, headerScroll)
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                     when (tab) {
-                        DashboardTab.GROUPS -> ListDetail(wide = wide, detailKey = detailGroupId,
+                        DashboardTab.GROUPS -> ListDetail(wide = wideDetail, detailKey = detailGroupId,
                             list = {
                                 GroupsScreen(
                                     viewModel = mainViewModel,
                                     homeViewModel = homeViewModel,
-                                    onGroupClick = { if (wide) detailGroupId = it else rootNavController.navigate("group_detail/$it") },
+                                    onGroupClick = { if (wideDetail) detailGroupId = it else rootNavController.navigate("group_detail/$it") },
                                     onAddExpense = { rootNavController.navigate("add_expense/$it") },
                                     onSettleUp = { rootNavController.navigate("settle_up/$it") },
                                     onPersonClick = { rootNavController.navigate("person_balance/$it") }
@@ -417,12 +438,12 @@ fun MainDashboard(
                             },
                             placeholder = "Pick a group to see its expenses, balances and members here."
                         )
-                        DashboardTab.PEOPLE -> ListDetail(wide = wide, detailKey = detailFriendId,
+                        DashboardTab.PEOPLE -> ListDetail(wide = wideDetail, detailKey = detailFriendId,
                             list = {
                                 FriendsScreen(
                                     viewModel = mainViewModel,
                                     onAddFriend = { mainViewModel.ensureFriendLink(); showQrSheet = true },
-                                    onFriendClick = { if (wide) detailFriendId = it else rootNavController.navigate("person_balance/$it") },
+                                    onFriendClick = { if (wideDetail) detailFriendId = it else rootNavController.navigate("person_balance/$it") },
                                     onAddExpense = { rootNavController.navigate("add_expense/$it") },
                                     onSettleUp = { rootNavController.navigate("settle_up/$it") }
                                 )

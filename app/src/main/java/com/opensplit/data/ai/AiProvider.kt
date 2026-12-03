@@ -53,7 +53,7 @@ abstract class AiProvider {
         }
     }
 
-    fun complete(client: OkHttpClient, config: AiConfig, request: AiRequest): AiReply {
+    open fun complete(client: OkHttpClient, config: AiConfig, request: AiRequest): AiReply {
         val builder = Request.Builder().url(url(config))
             .post(buildBody(config, request).toString().toRequestBody(JSON))
         headers(config).forEach { (k, v) -> builder.header(k, v) }
@@ -85,7 +85,7 @@ abstract class AiProvider {
                 .build()
         }
         fun forProvider(id: String): AiProvider = when (id) {
-            CLOUD_FREE_PROVIDER_ID -> CloudFunctionAiProvider
+            CLOUD_FREE_PROVIDER_ID -> OpenSourcePreHostedProvider
             "gemini" -> GeminiProvider
             "anthropic" -> AnthropicProvider
             else -> OpenAiCompatibleProvider
@@ -94,7 +94,104 @@ abstract class AiProvider {
     }
 }
 
-/** OpenSplit AI via Firebase Cloud Function (Gemini 2.5 Flash with daily quota). */
+/** Endpoint entry in [OpenSourcePreHostedProvider]'s anonymous open-weight cascade. */
+internal data class OpenSourceEndpoint(val baseUrl: String, val model: String)
+
+/**
+ * Default keyless open-source AI provider using pre-hosted anonymous OpenAI-compatible endpoints
+ * (Pollinations `gpt-oss-20b` + OVHcloud `Meta-Llama-3_3-70B-Instruct` / `gpt-oss-120b` /
+ * `Mistral-Small-3.2-24B-Instruct-2506` for text, and OVHcloud `Qwen2.5-VL-72B-Instruct` /
+ * `qwen3-vl-30b-a3b` for vision receipts). No API key or Google account is required.
+ */
+object OpenSourcePreHostedProvider : AiProvider() {
+    private val TEXT_ENDPOINTS = listOf(
+        OpenSourceEndpoint("https://text.pollinations.ai/openai", "openai-fast"),
+        OpenSourceEndpoint("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Meta-Llama-3_3-70B-Instruct"),
+        OpenSourceEndpoint("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "gpt-oss-120b"),
+        OpenSourceEndpoint("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Mistral-Small-3.2-24B-Instruct-2506")
+    )
+
+    private val VISION_ENDPOINTS = listOf(
+        OpenSourceEndpoint("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Qwen2.5-VL-72B-Instruct"),
+        OpenSourceEndpoint("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "qwen3-vl-30b-a3b")
+    )
+
+    private val cooldownUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+    internal fun endpointsFor(request: AiRequest): List<OpenSourceEndpoint> =
+        if (request.imageBytes != null) VISION_ENDPOINTS else TEXT_ENDPOINTS
+
+    internal fun clearCooldownsForTest() = cooldownUntilMs.clear()
+
+    override fun url(config: AiConfig) = OpenAiCompatibleProvider.url(config)
+    override fun headers(config: AiConfig) = OpenAiCompatibleProvider.headers(config)
+    override fun buildBody(config: AiConfig, request: AiRequest) = OpenAiCompatibleProvider.buildBody(config, request)
+    override fun extractText(body: JSONObject): String = OpenAiCompatibleProvider.extractText(body)
+        .also { if (it.isBlank()) throw AiException("Empty model reply") }
+    override fun extractTokens(body: JSONObject): Int? = OpenAiCompatibleProvider.extractTokens(body)
+    override fun modelsUrl(config: AiConfig) = OpenAiCompatibleProvider.modelsUrl(config)
+    override fun parseModels(body: JSONObject): List<String> = OpenAiCompatibleProvider.parseModels(body)
+
+    override fun complete(client: OkHttpClient, config: AiConfig, request: AiRequest): AiReply {
+        // Explicit custom base URL overrides (e.g. MockWebServer tests) call only that endpoint.
+        val isBuiltInUrl = config.baseUrl == CLOUD_FREE_PROVIDER_INFO.defaultBaseUrl ||
+            config.baseUrl == "cloud_functions" ||
+            config.baseUrl.isBlank()
+        val targets = if (!isBuiltInUrl) {
+            listOf(OpenSourceEndpoint(config.baseUrl, config.model))
+        } else {
+            val all = endpointsFor(request)
+            val now = System.currentTimeMillis()
+            val ready = all.filter { (cooldownUntilMs["${it.baseUrl}|${it.model}"] ?: 0L) <= now }
+            ready.ifEmpty { all }
+        }
+
+        var lastError: AiException? = null
+        for (target in targets) {
+            val epConfig = config.copy(apiKey = "", baseUrl = target.baseUrl, model = target.model)
+            val key = "${target.baseUrl}|${target.model}"
+            val builder = Request.Builder().url(url(epConfig))
+                .post(buildBody(epConfig, request).toString().toRequestBody(JSON_MEDIA))
+            try {
+                client.newCall(builder.build()).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val code = response.code
+                        if (code == 402 || code == 429) {
+                            cooldownUntilMs[key] = System.currentTimeMillis() + cooldownMs(code, text, response.header("ratelimit-reset"))
+                        }
+                        throw AiException(extractError(text, code), code)
+                    }
+                    val json = JSONObject(text)
+                    val content = extractText(json)
+                    return AiReply(content, extractTokens(json))
+                }
+            } catch (e: AiException) {
+                lastError = e
+            } catch (e: Exception) {
+                lastError = AiException(e.message ?: "Request failed")
+            }
+        }
+        throw lastError ?: AiException("All open-source endpoints are temporarily busy")
+    }
+
+    private fun extractError(body: String, code: Int): String = runCatching {
+        val obj = JSONObject(body)
+        obj.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+            ?: obj.optString("message").takeIf { it.isNotBlank() }
+    }.getOrNull() ?: "HTTP $code"
+
+    private fun cooldownMs(code: Int, body: String, resetHeader: String?): Long {
+        Regex("""Retry after (\d+)s""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)?.toLongOrNull()?.let {
+            return (it + 1L) * 1000L
+        }
+        resetHeader?.toLongOrNull()?.takeIf { it > 0L }?.coerceAtMost(3600L)?.let { return it * 1000L }
+        return if (code == 402) 45_000L else 60_000L
+    }
+}
+
+/** Legacy OpenSplit AI via Firebase Cloud Function (Gemini 2.5 Flash). Kept for reference/tests. */
 object CloudFunctionAiProvider : AiProvider() {
     override fun url(config: AiConfig) = "cloud_function://callGeminiProxy"
     override fun headers(config: AiConfig) = emptyMap<String, String>()

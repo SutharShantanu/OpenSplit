@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +42,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupSelectionDialog(
     title: String,
@@ -156,11 +155,14 @@ fun BalanceBreakdownSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BottomSheetDefaults.ContainerColor,
+        shape = BottomSheetDefaults.ExpandedShape
     ) {
         Column(
             modifier = Modifier
                 .responsiveDialogWidth(maxWidth = 640.dp)
+                .navigationBarsPadding()
                 .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
         ) {
             // Header
@@ -219,7 +221,7 @@ fun BalanceBreakdownSheet(
                 selectedTabIndex = selectedTab,
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 divider = {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             ) {
                 Tab(
@@ -353,10 +355,10 @@ fun BalanceBreakdownSheet(
                                                     onDismiss()
                                                     onNavigateToSettleUp(group.id)
                                                 },
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                                modifier = Modifier.heightIn(min = 30.dp)
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                                modifier = Modifier.heightIn(min = 40.dp)
                                             ) {
-                                                Text("Settle Up", style = MaterialTheme.typography.labelSmall)
+                                                Text("Settle Up", style = MaterialTheme.typography.labelLarge)
                                             }
                                         }
                                     }
@@ -456,10 +458,10 @@ fun BalanceBreakdownSheet(
                                                 onDismiss()
                                                 onNavigateToPersonBalance?.invoke(user.uid)
                                             },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            modifier = Modifier.heightIn(min = 30.dp)
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                            modifier = Modifier.heightIn(min = 40.dp)
                                         ) {
-                                            Text(if (!isOwedToYou) "Settle Up" else "View", style = MaterialTheme.typography.labelSmall)
+                                            Text(if (!isOwedToYou) "Settle Up" else "View", style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }

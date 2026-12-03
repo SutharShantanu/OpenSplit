@@ -10,7 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ private fun textIntent(message: String) = Intent(Intent.ACTION_SEND).setType("te
  * shows the real icon of the app that handles it on this phone, falling back to a symbol when the
  * app isn't installed or no default is set. Outcomes are reported through the snackbar.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShareViaRow(message: String, subject: String, chooserTitle: String) {
     val context = LocalContext.current
@@ -70,20 +72,24 @@ fun ShareViaRow(message: String, subject: String, chooserTitle: String) {
 
     Text("Share via", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
-    Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         targets.forEachIndexed { i, t ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable {
                 try { context.startActivity(t.intent(message)); snackbar.showMessage("Opening ${t.label}…") }
                 catch (e: ActivityNotFoundException) { snackbar.showMessage("${t.label} isn't installed on this phone") }
                 catch (e: Exception) { snackbar.showMessage("Couldn't share via ${t.label}") }
-            }.padding(6.dp)) {
+            }.padding(4.dp)) {
                 val icon = appIcons[i]
                 if (icon != null) {
-                    Image(bitmap = icon, contentDescription = "Share via ${t.label}", modifier = Modifier.size(52.dp))
+                    Image(bitmap = icon, contentDescription = "Share via ${t.label}", modifier = Modifier.size(48.dp))
                 } else {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(52.dp)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(48.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            SymbolIcon(t.icon, contentDescription = "Share via ${t.label}", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                            SymbolIcon(t.icon, contentDescription = "Share via ${t.label}", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
                         }
                     }
                 }

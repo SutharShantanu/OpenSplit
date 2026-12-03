@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.components
 
 import android.content.Intent
@@ -24,7 +22,7 @@ import com.opensplit.ui.theme.OpenSplitTokens
 import com.google.firebase.auth.FirebaseAuth
 import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDropdownMenu(
     expanded: Boolean,
@@ -45,7 +43,7 @@ fun AccountDropdownMenu(
         modifier = Modifier.width(280.dp),
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
+        tonalElevation = 3.dp,
         shadowElevation = 3.dp
     ) {
         // 1. Identity header row (non-clickable)

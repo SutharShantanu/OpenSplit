@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.theme.success
@@ -47,7 +45,7 @@ private fun computeStrength(password: String): PasswordStrength {
  * App Link intent-filter in AndroidManifest.xml + MainActivity's deep-link extraction).
  * Confirms the reset in-app with [oobCode] instead of Firebase's hosted web page.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SetNewPasswordScreen(
     oobCode: String,
@@ -166,11 +164,9 @@ fun SetNewPasswordScreen(
                         Column {
                             androidx.compose.material3.LinearWavyProgressIndicator(
                                 progress = { fraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 color = barColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
                             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                             Text(
@@ -224,7 +220,7 @@ fun SetNewPasswordScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (isSubmitting) {
-                            AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
                             Text("Updating...")
                         } else {

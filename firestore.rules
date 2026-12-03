@@ -69,10 +69,12 @@ service cloud.firestore {
       }
     }
 
-    // Groups: readable/writable only by members, plus a self-join path for valid invite links.
+    // Groups: readable/writable only by members, owner-only delete, plus a self-join path for valid invite links.
     match /groups/{groupId} {
-      allow read, delete: if request.auth != null
+      allow read: if request.auth != null
         && request.auth.uid in resource.data.memberIds;
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.createdBy;
       allow update: if request.auth != null && (
         request.auth.uid in resource.data.memberIds
         || isValidSelfJoin(groupId)

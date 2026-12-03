@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens.auth
 
 import com.opensplit.ui.components.SymbolIcon
@@ -42,7 +40,7 @@ import com.opensplit.ui.theme.OpenSplitTokens
  * - Phone Number field
  * - Finish Setup 56dp primary button
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSetupScreen(
     initialName: String = "",
@@ -89,7 +87,7 @@ fun ProfileSetupScreen(
                     progress = { 1.0f },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    trackColor = MaterialTheme.colorScheme.secondaryContainer
                 )
             }
         }

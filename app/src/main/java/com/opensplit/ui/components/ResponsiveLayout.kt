@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -25,11 +26,14 @@ enum class WindowWidthClass {
 
 @Composable
 fun rememberWindowWidthClass(): WindowWidthClass {
-    val configuration = LocalConfiguration.current
-    val screenWidthDp = configuration.screenWidthDp
+    // Window-metrics width, not Configuration.screenWidthDp: the latter ignores
+    // app-window insets in multi-window/freeform and goes stale on resize.
+    val widthDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    }
     return when {
-        screenWidthDp < 600 -> WindowWidthClass.COMPACT
-        screenWidthDp < 840 -> WindowWidthClass.MEDIUM
+        widthDp < 600.dp -> WindowWidthClass.COMPACT
+        widthDp < 840.dp -> WindowWidthClass.MEDIUM
         else -> WindowWidthClass.EXPANDED
     }
 }

@@ -27,4 +27,14 @@ class InviteLinkTest {
         assertEquals(JoinError.ALREADY_MEMBER, base.validate(now, "u", listOf("u")))
         assertEquals(JoinError.NOT_FOUND, base.copy(revoked = true).validate(now, "u", emptyList()))
     }
+
+    @Test
+    fun `status reflects expiry uses and revocation`() {
+        val now = 1_000_000L
+        assertEquals(InviteLinkStatus.ACTIVE, base.status(now))
+        assertEquals(InviteLinkStatus.EXPIRED, base.copy(expiresAt = Timestamp(now - 1, 0)).status(now))
+        assertEquals(InviteLinkStatus.USED_UP, base.copy(maxUses = 1, uses = 1).status(now))
+        assertEquals(InviteLinkStatus.REVOKED, base.copy(revoked = true).status(now))
+        assertEquals(InviteLinkStatus.ACTIVE, base.copy(maxUses = 0, uses = 99).status(now))
+    }
 }

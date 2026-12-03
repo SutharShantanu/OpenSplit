@@ -1,10 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.opensplit.ui.screens
 
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,8 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import com.opensplit.ui.components.FilterChip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -89,10 +90,9 @@ fun AiProvidersSubScreen(
     onTestKey: (providerId: String, key: String, endpoint: String?, model: String?, onResult: (Result<AiService.AiTestResult>) -> Unit) -> Unit,
     dailyQuotaRemaining: Int? = null,
     dailyQuotaLimit: Int = 20,
-    userAiPlan: String = "free",
+    userAiPlan: String = "open_source",
     isDailyQuotaExhausted: Boolean = false,
     onRefreshQuota: () -> Unit = {},
-    onUpdatePlan: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -144,7 +144,17 @@ fun AiProvidersSubScreen(
             androidx.compose.material3.TopAppBar(
                 title = { Text("AI", fontWeight = FontWeight.Bold) },
                 navigationIcon = { com.opensplit.ui.components.RoundBackButton(onClick = onBack) },
-                actions = { Switch(checked = aiEnabled, onCheckedChange = onToggleAi, modifier = Modifier.padding(end = 12.dp)) },
+                actions = {
+                    com.opensplit.ui.components.AppSwitch(
+                        checked = aiEnabled,
+                        onCheckedChange = onToggleAi,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .semantics {
+                                contentDescription = "Enable OpenSplit AI"
+                            }
+                    )
+                },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
             LazyColumn(
@@ -156,12 +166,17 @@ fun AiProvidersSubScreen(
                 LaunchedEffect(Unit) {
                     onRefreshQuota()
                 }
+                val isOpenSource = userAiPlan.equals("open_source", ignoreCase = true)
                 val planDisplayName = when (userAiPlan.lowercase()) {
                     "ultra" -> "OpenSplit Ultra AI"
                     "pro" -> "OpenSplit Pro AI"
                     else -> "OpenSplit AI"
                 }
-                val tierLabel = if (userAiPlan.equals("free", ignoreCase = true)) "Standard Plan" else "${userAiPlan.replaceFirstChar { it.uppercase() }} Plan"
+                val tierLabel = when {
+                    isOpenSource -> "Free · No key"
+                    userAiPlan.equals("free", ignoreCase = true) -> "Standard plan"
+                    else -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan"
+                }
                 SettingsGroupCard(title = planDisplayName, icon = OpenSplitIcons.AutoAwesome) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -171,23 +186,27 @@ fun AiProvidersSubScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Google Gemini 2.5 Flash",
+                                    text = if (isOpenSource) "Open-Source Pre-Hosted AI" else "Google Gemini 2.5 Flash",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "$dailyQuotaLimit daily requests · $tierLabel",
+                                    text = if (isOpenSource) "gpt-oss-20b · Llama 3.3 · Qwen VL" else "$dailyQuotaLimit daily requests · $tierLabel",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                                color = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                             ) {
                                 Text(
-                                    text = if (isDailyQuotaExhausted) "Daily Limit Reached" else "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining",
+                                    text = when {
+                                        isOpenSource -> "Pre-hosted"
+                                        isDailyQuotaExhausted -> "Daily limit reached"
+                                        else -> "${dailyQuotaRemaining ?: dailyQuotaLimit}/$dailyQuotaLimit remaining"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -196,45 +215,35 @@ fun AiProvidersSubScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (isDailyQuotaExhausted)
-                                "You have used all $dailyQuotaLimit of your daily requests for your $tierLabel. Quota resets tomorrow at 00:00 UTC with zero pay-as-you-go. You can continue entering expenses manually or add your own custom API key below for unlimited requests."
-                            else
-                                "Provided by OpenSplit. Zero setup, no credit cards, and strictly no pay-as-you-go. Resets daily at 00:00 UTC.",
+                            text = when {
+                                isOpenSource -> "Pre-hosted open-source models (Pollinations & OVHcloud anonymous tiers) with offline on-device fallback. Works with zero API keys and no Google account."
+                                isDailyQuotaExhausted -> "You have used all $dailyQuotaLimit of your daily requests for your $tierLabel. Quota resets tomorrow at 00:00 UTC with zero pay-as-you-go. You can continue entering expenses manually or add your own custom API key below for unlimited requests."
+                                else -> "Provided by OpenSplit. Zero setup, no credit cards, and strictly no pay-as-you-go. Resets daily at 00:00 UTC."
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isDailyQuotaExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (!isOpenSource && isDailyQuotaExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Plan Tier (Dynamic Quota):",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            listOf(
-                                Triple("standard", "Standard", "20/day"),
-                                Triple("pro", "Pro", "100/day"),
-                                Triple("ultra", "Ultra", "500/day")
-                            ).forEach { (planKey, planTitle, planQuota) ->
-                                val isSelected = userAiPlan.equals(planKey, ignoreCase = true) ||
-                                    (planKey == "standard" && (userAiPlan.equals("free", ignoreCase = true) || userAiPlan.isBlank()))
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onUpdatePlan(planKey) },
-                                    label = {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 4.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(planTitle, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
-                                            Text(planQuota, style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isOpenSource) "Mode" else "Current plan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = tierLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -245,7 +254,7 @@ fun AiProvidersSubScreen(
                                 shapes = com.opensplit.ui.theme.appButtonShapes(),
                                 onClick = { onSelectProvider(CLOUD_FREE_PROVIDER_ID) }
                             ) {
-                                Text("Use Built-in AI Proxy")
+                                Text(if (isOpenSource) "Use built-in open-source AI" else "Use built-in AI proxy")
                             }
                         }
                     }
@@ -253,9 +262,9 @@ fun AiProvidersSubScreen(
             }
 
             item {
-                SettingsGroupCard(title = "Custom API Keys (Optional)", icon = OpenSplitIcons.Key) {
+                SettingsGroupCard(title = "Custom API keys (optional)", icon = OpenSplitIcons.Key) {
                     Text(
-                        if (saved.isEmpty()) "Want unlimited requests, or want to use Gemini Pro, Claude 3.5 Sonnet, or GPT-4o? You can connect your own developer API key from Google AI Studio, Anthropic, or OpenAI. Personal keys are stored encrypted on this device."
+                        if (saved.isEmpty()) "Want higher rate limits or your own preferred model? You can connect an optional API key from Groq, Mistral, Google Gemini, Anthropic, OpenAI, or Ollama. Personal keys are stored encrypted on this device."
                         else "The active key answers first. If it fails (quota, outage, retired model) the next one is tried automatically.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -367,16 +376,36 @@ fun AiProvidersSubScreen(
 
             item {
                 SettingsGroupCard(title = "Features", icon = OpenSplitIcons.AutoAwesome) {
+                    if (!aiEnabled) {
+                        Text(
+                            text = "Turn on OpenSplit AI above to enable or configure AI features.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        SettingsGroupDivider()
+                    }
                     AiFeature.entries.forEachIndexed { index, feature ->
                         if (index > 0) SettingsGroupDivider()
                         val on = feature.name !in disabledFeatures
-                        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = on && aiEnabled,
+                                    enabled = aiEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { onToggleFeature(feature.name, it) }
+                                )
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(feature.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(feature.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(feature.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(checked = on && aiEnabled, enabled = aiEnabled, onCheckedChange = { onToggleFeature(feature.name, it) })
+                            com.opensplit.ui.components.AppSwitch(checked = on && aiEnabled, enabled = aiEnabled, onCheckedChange = null)
                         }
                     }
                 }

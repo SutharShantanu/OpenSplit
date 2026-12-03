@@ -57,6 +57,8 @@ internal val SageLightColorScheme = lightColorScheme(
     surfaceBright = Color(0xFFF9FAEF), surfaceDim = Color(0xFFDADBD0),
     background = Color(0xFFF9FAEF), onBackground = Color(0xFF1A1C16),
     outline = Color(0xFF75796C), outlineVariant = Color(0xFFC5C8BA),
+    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
     inverseSurface = Color(0xFF2F312A), inverseOnSurface = Color(0xFFF1F2E6),
     inversePrimary = Color(0xFFB1D18A)
 )
@@ -76,6 +78,8 @@ internal val SageDarkColorScheme = darkColorScheme(
     surfaceBright = Color(0xFF383A32), surfaceDim = Color(0xFF12140E),
     background = Color(0xFF12140E), onBackground = Color(0xFFE2E3D8),
     outline = Color(0xFF8F9285), outlineVariant = Color(0xFF44483D),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
     inverseSurface = Color(0xFFE2E3D8), inverseOnSurface = Color(0xFF2F312A),
     inversePrimary = Color(0xFF4C662B)
 )
@@ -124,26 +128,29 @@ fun OpenSplitStatusBarStyle(
     }
 }
 
-/** Button shapes: pill at rest, softer square when pressed. */
+/** Button shapes: pill at rest, M3 Expressive CornerSmall (8dp) squircle when pressed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun appButtonShapes() = androidx.compose.material3.ButtonShapes(
     shape = androidx.compose.foundation.shape.CircleShape,
-    pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun appIconButtonShapes() = androidx.compose.material3.IconButtonShapes(
     shape = androidx.compose.foundation.shape.CircleShape,
-    pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
 )
 
-/** Large, soft corners throughout, as in Pixel / M3 Expressive apps. */
+/** M3 Expressive corner scale (4 / 8 / 12 / 16 / 20 / 28 / 32 / 48 dp). */
 val OpenSplitShapes = androidx.compose.material3.Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(36.dp)
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    largeIncreased = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+    extraLargeIncreased = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
+    extraExtraLarge = androidx.compose.foundation.shape.RoundedCornerShape(48.dp)
 )
 
 @Composable
@@ -334,7 +341,7 @@ internal fun pickColorScheme(context: Context, dark: Boolean, dynamicColor: Bool
   } else null
   return when {
     dynamic != null && isColourful(dynamic.primary) -> dynamic
-    dynamicColor && wallpaper != null -> {
+    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && wallpaper != null -> {
       val primary = wallpaper.primaryColor.toArgb()
       val secondary = wallpaper.secondaryColor?.toArgb() ?: primary
       val tertiary = wallpaper.tertiaryColor?.toArgb() ?: secondary

@@ -151,7 +151,7 @@ class AccountViewModel(
                 val allExpensesFlow: Flow<List<com.opensplit.domain.model.Expense>> = if (expenseFlows.isEmpty()) {
                     flowOf(emptyList())
                 } else {
-                    combine(expenseFlows) { arrays -> arrays.flatMap { it }.distinctBy { it.id } }
+                    combine(expenseFlows) { arrays -> arrays.flatMap { it }.distinctBy { it.groupId to it.id } }
                 }
 
                 combine(friendsBalancesFlow, allExpensesFlow, userFlow) { friendsBalances, allExpenses, user ->

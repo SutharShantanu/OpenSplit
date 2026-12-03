@@ -1,8 +1,3 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    androidx.compose.foundation.ExperimentalFoundationApi::class
-)
-
 package com.opensplit.ui.screens
 
 import com.opensplit.ui.components.FilterChip
@@ -72,7 +67,7 @@ enum class GroupStatusFilter(val label: String) {
     SETTLED("Settled")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(
     viewModel: MainViewModel,
@@ -432,7 +427,7 @@ fun GroupsScreen(
                                     }
                                     FilterChip(
                                         selected = isSelected,
-                                        onClick = { showFilterSheet = true },
+                                        onClick = { if (isSelected) selectedCurrencyFilter = null else showFilterSheet = true },
                                         label = {
                                             Text(
                                                 text = if (isSelected) "Currency: $currencyLabel" else "Currency",
@@ -449,19 +444,11 @@ fun GroupsScreen(
                                         },
                                         trailingIcon = {
                                             if (isSelected) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable { selectedCurrencyFilter = null },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    SymbolIcon(
-                                                        symbol = OpenSplitIcons.Close,
-                                                        contentDescription = "Clear currency filter",
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
+                                                SymbolIcon(
+                                                    symbol = OpenSplitIcons.Close,
+                                                    contentDescription = "Clear currency filter",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
                                             } else {
                                                 SymbolIcon(
                                                     symbol = OpenSplitIcons.Dropdown,
@@ -678,11 +665,15 @@ fun GroupsScreen(
     if (showSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BottomSheetDefaults.ContainerColor,
+            shape = BottomSheetDefaults.ExpandedShape,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
                 modifier = Modifier
                     .responsiveDialogWidth(maxWidth = 560.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceSM)
             ) {
                 Row(
@@ -801,11 +792,15 @@ fun GroupsScreen(
         }
         ModalBottomSheet(
             onDismissRequest = { showFilterSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BottomSheetDefaults.ContainerColor,
+            shape = BottomSheetDefaults.ExpandedShape,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
                 modifier = Modifier
                     .responsiveDialogWidth(maxWidth = 560.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceSM)
             ) {
                 Row(
@@ -1039,18 +1034,33 @@ private fun GroupRow(
             leadingContent = {
                 com.opensplit.ui.components.GroupAvatar(name = group.name, avatarKey = group.avatarKey)
             },
-            trailingContent = if (isPinned) {
-                {
-                    IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onTogglePin) {
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isPinned) {
+                        IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = onTogglePin) {
+                            SymbolIcon(
+                                symbol = OpenSplitIcons.PinFilled,
+                                contentDescription = "Unpin group",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.rotate(45f)
+                            )
+                        }
+                    }
+                    IconButton(
+                        shapes = com.opensplit.ui.theme.appIconButtonShapes(),
+                        onClick = {
+                            internalMenuExpanded = true
+                            onShowOptions()
+                        }
+                    ) {
                         SymbolIcon(
-                            symbol = OpenSplitIcons.PinFilled,
-                            contentDescription = "Unpin group",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.rotate(45f)
+                            symbol = OpenSplitIcons.More,
+                            contentDescription = "Group options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            } else null
+            }
         )
 
         if (menuExpanded) {
@@ -1083,6 +1093,7 @@ private fun GroupRow(
 }
 
 /** "You owe ₹1,250" / "You are owed ₹1,200" / "Settled" as a tonal pill. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GroupBalanceChip(balance: Double, currency: String) {
     val amount = CurrencyFormatter.format(kotlin.math.abs(balance), currencyCode = currency, showSymbol = true)

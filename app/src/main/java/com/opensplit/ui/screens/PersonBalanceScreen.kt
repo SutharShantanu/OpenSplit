@@ -1,7 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.theme.Symbol
 import com.opensplit.ui.components.SymbolIcon
@@ -27,7 +26,6 @@ import com.opensplit.ui.theme.financialNegative
 import com.opensplit.ui.viewmodel.PersonBalanceViewModel
 import com.opensplit.util.CurrencyFormatter
 import java.text.SimpleDateFormat
-import java.util.Locale
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +43,7 @@ fun PersonBalanceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Friend Balance", fontWeight = FontWeight.Bold) },
+                title = { Text("Friend balance", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
                 }
@@ -141,10 +139,10 @@ fun PersonBalanceScreen(
 
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            // Action buttons row (Remind & Settle Up)
+                            // Action buttons row (Add expense & Settle up)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
                             ) {
                                 OutlinedButton(
                                     onClick = {
@@ -152,10 +150,11 @@ fun PersonBalanceScreen(
                                             if (gId != null) onNavigateToAddExpense?.invoke(gId) else snackbar.showMessage("Couldn't start a direct expense")
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .fillMaxHeight()
+                                        .heightIn(min = 48.dp)
                                 ) {
                                     SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -173,10 +172,11 @@ fun PersonBalanceScreen(
                                             viewModel.openDirectGroup { gId -> if (gId != null) onNavigateToSettleUp?.invoke(gId) }
                                         }
                                     },
-                                    shape = CircleShape,
+                                    shapes = com.opensplit.ui.theme.appButtonShapes(),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp),
+                                        .fillMaxHeight()
+                                        .heightIn(min = 48.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -184,7 +184,7 @@ fun PersonBalanceScreen(
                                 ) {
                                     SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Settle Up", fontWeight = FontWeight.Bold)
+                                    Text("Settle up", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -194,7 +194,7 @@ fun PersonBalanceScreen(
                     if (visibleSharedGroups.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Shared Groups",
+                            text = "Shared groups",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -287,7 +287,7 @@ fun PersonBalanceScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(uiState.sharedExpenses, key = { it.id }) { expense ->
+                            items(uiState.sharedExpenses, key = { "${it.groupId}/${it.id}" }) { expense ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = MaterialTheme.shapes.medium,
@@ -308,7 +308,7 @@ fun PersonBalanceScreen(
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-                                            val df = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+                                            val df = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
                                             Text(
                                                 text = df.format(expense.date.toDate()),
                                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = com.opensplit.ui.theme.MoneyFontFamily),

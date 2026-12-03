@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.opensplit.ui.screens
 
 import android.content.ClipData
@@ -53,6 +51,7 @@ private val FREQUENCIES = listOf("Every time", "Sometimes", "Only once")
  * A short form that fills a structured email (summary, steps, expected vs actual, frequency,
  * device) and hands it to the user's mail app with up to five screenshots or videos attached.
  * ========================================================================================= */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BugReportSubScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -169,15 +168,22 @@ fun BugReportSubScreen(onBack: () -> Unit) {
                                         model = uri, contentDescription = "Attachment", contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
                                     )
-                                    Surface(
-                                        onClick = { attachments = attachments - uri },
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.inverseSurface,
-                                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp)
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(48.dp)
+                                            .clickable { attachments = attachments - uri }
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove attachment", modifier = Modifier.size(16.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.inverseSurface,
+                                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove attachment", modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }

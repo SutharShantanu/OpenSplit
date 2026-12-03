@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
  * TalkBack always reads the final value. Pair with the mono money font so digits don't jitter.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun AnimatedAmountText(
     value: Double,
     format: (Double) -> String,
@@ -41,9 +42,10 @@ fun AnimatedAmountText(
 ) {
     val reduce = com.opensplit.ui.theme.LocalReduceMotion.current
     val animated = remember { androidx.compose.animation.core.Animatable(if (reduce) value.toFloat() else 0f) }
+    val spec = androidx.compose.material3.MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     LaunchedEffect(value, reduce) {
         if (reduce) animated.snapTo(value.toFloat())
-        else animated.animateTo(value.toFloat(), androidx.compose.animation.core.tween(700, easing = com.opensplit.ui.theme.OpenSplitMotion.EmphasizedDecelerateEasing))
+        else animated.animateTo(value.toFloat(), spec)
     }
     // Float steps are only for the roll; the resting text is the exact value.
     val shown = if (animated.isRunning) animated.value.toDouble() else value
@@ -71,12 +73,20 @@ fun AnimatedNumberText(
     textAlign: TextAlign? = null,
     maxLines: Int = 1
 ) {
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val effectsSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val spatialSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            val up = targetState.length >= initialState.length
-            (slideInVertically { h -> if (up) h / 2 else -h / 2 } + fadeIn(spring(stiffness = 400f)))
-                .togetherWith(slideOutVertically { h -> if (up) -h / 2 else h / 2 } + fadeOut(spring(stiffness = 400f)))
+            if (reduceMotion) {
+                androidx.compose.animation.EnterTransition.None
+                    .togetherWith(androidx.compose.animation.ExitTransition.None)
+            } else {
+                val up = targetState.length >= initialState.length
+                (slideInVertically(animationSpec = spatialSpec) { h -> if (up) h / 2 else -h / 2 } + fadeIn(effectsSpec))
+                    .togetherWith(slideOutVertically(animationSpec = spatialSpec) { h -> if (up) -h / 2 else h / 2 } + fadeOut(effectsSpec))
+            }
         },
         label = "number"
     ) { value ->

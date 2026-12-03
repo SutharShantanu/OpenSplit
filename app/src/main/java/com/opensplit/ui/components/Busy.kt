@@ -51,23 +51,27 @@ val LocalBusy = staticCompositionLocalOf<BusyController> { BusyController() }
 
 /** The pill itself. Rendered once, by MainActivity, above the snackbar host. */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun BusyPill(controller: BusyController, modifier: Modifier = Modifier) {
     val label = controller.label
+    val reduceMotion = com.opensplit.ui.theme.LocalReduceMotion.current
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     AnimatedVisibility(
         visible = label != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = if (reduceMotion) androidx.compose.animation.EnterTransition.None else fadeIn(effectsSpec) + slideInVertically(spatialSpec) { it / 2 },
+        exit = if (reduceMotion) androidx.compose.animation.ExitTransition.None else fadeOut(effectsSpec) + slideOutVertically(spatialSpec) { it / 2 },
         modifier = modifier
     ) {
         Surface(
             shape = OpenSplitTokens.PillShape,
             color = MaterialTheme.colorScheme.inverseSurface,
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                AppLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.inversePrimary)
+                AppLoadingIndicator(size = 24.dp, color = MaterialTheme.colorScheme.inversePrimary)
                 Spacer(Modifier.width(10.dp))
                 Text(label ?: "", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.inverseOnSurface)
             }
@@ -79,7 +83,7 @@ fun BusyPill(controller: BusyController, modifier: Modifier = Modifier) {
 @Composable
 fun InlineBusy(text: String, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        AppLoadingIndicator(size = 18.dp)
+        AppLoadingIndicator(size = 24.dp)
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
