@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
@@ -45,7 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.flow.collect
 import com.opensplit.di.AppContainer
 import com.opensplit.ui.components.CreateGroupDialog
 import com.opensplit.ui.components.GlobalSearchSheet
@@ -95,6 +98,7 @@ fun MainDashboard(
     onUnreadCountChanged: (Int) -> Unit = {}
 ) {
     var selectedTab by tabState
+    var headerCollapsed by remember { mutableStateOf(false) }
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
@@ -281,12 +285,7 @@ fun MainDashboard(
             else -> MaterialTheme.typography.headlineLarge
         }
         Box(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.matchParentSize().background(
-                    headerColor,
-                    RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-                )
-            )
+            Box(Modifier.matchParentSize().background(headerColor))
             TopAppBar(
                 expandedHeight = 88.dp,
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -403,13 +402,38 @@ fun MainDashboard(
                 ) { tab ->
                     // One scroll behavior per tab, so each page's header reacts to its own list.
                     val headerScroll = TopAppBarDefaults.pinnedScrollBehavior()
+                    androidx.compose.runtime.LaunchedEffect(tab, selectedTab, headerScroll) {
+                        androidx.compose.runtime.snapshotFlow { headerScroll.state.collapsedFraction > 0f }
+                            .collect { collapsed ->
+                                if (tab == selectedTab) headerCollapsed = collapsed
+                            }
+                    }
                     androidx.compose.foundation.layout.Column(
-                        Modifier.fillMaxSize().then(
-                            if (tab != DashboardTab.SETTINGS) Modifier.nestedScroll(headerScroll.nestedScrollConnection) else Modifier
-                        )
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                if (tab != DashboardTab.SETTINGS && headerScroll.state.collapsedFraction == 0f) {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                } else {
+                                    MaterialTheme.colorScheme.background
+                                }
+                            )
+                            .then(
+                                if (tab != DashboardTab.SETTINGS) Modifier.nestedScroll(headerScroll.nestedScrollConnection) else Modifier
+                            )
                     ) {
                     if (tab != DashboardTab.SETTINGS) dashboardHeader(tab, headerScroll)
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.weight(1f).then(
+                            if (tab != DashboardTab.SETTINGS) {
+                                Modifier
+                                    .clip(com.opensplit.ui.theme.OpenSplitTokens.BottomSheetShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                            } else {
+                                Modifier
+                            }
+                        )
+                    ) {
                     when (tab) {
                         DashboardTab.GROUPS -> ListDetail(wide = wideDetail, detailKey = detailGroupId,
                             list = {
@@ -536,6 +560,18 @@ fun MainDashboard(
         if (fab === groupsFab) groupsFabMenu(actionModifier)
         else if (fab != null) Box(actionModifier) { fab() }
 
+    }
+    if (selectedTab != DashboardTab.SETTINGS) {
+        Box(
+            Modifier
+                .align(androidx.compose.ui.Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                .background(
+                    if (headerCollapsed) MaterialTheme.colorScheme.background
+                    else MaterialTheme.colorScheme.surfaceContainer
+                )
+        )
     }
     }
 

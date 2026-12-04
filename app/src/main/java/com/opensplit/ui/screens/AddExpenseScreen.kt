@@ -692,6 +692,24 @@ fun AddExpenseScreen(
                     }
                 }
 
+                scanStatus?.let { message ->
+                    val isError = message.contains("couldn't", ignoreCase = true)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (isError) MaterialTheme.colorScheme.errorContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(OpenSplitTokens.SpaceSM)
+                        )
+                    }
+                }
+
                 if (selectedEntryTab == 0) { com.opensplit.ui.components.AiLocked(unlocked = aiUnlocked) { Column {
                     // ---- AI ENTRY & SMART SPLIT COMPOSER ----
                     Card(

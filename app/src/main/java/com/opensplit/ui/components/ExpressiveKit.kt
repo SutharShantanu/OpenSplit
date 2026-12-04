@@ -440,25 +440,41 @@ fun <T> ExpressiveGroupedList(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items.forEachIndexed { index, item ->
-            val shape = segmentShape(index, items.size)
-            Surface(
-                shape = shape,
-                color = containerColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .then(
-                        if (onItemClick != null) {
-                            Modifier.clickable { onItemClick(index, item) }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    itemContent(index, item)
-                }
+            val itemModifier = if (onItemClick != null) {
+                Modifier.clickable { onItemClick(index, item) }
+            } else {
+                Modifier
             }
+            ExpressiveGroupedListItem(
+                index = index,
+                count = items.size,
+                modifier = itemModifier,
+                containerColor = containerColor,
+            ) {
+                itemContent(index, item)
+            }
+        }
+    }
+}
+
+@Composable
+fun ExpressiveGroupedListItem(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable () -> Unit,
+) {
+    val shape = segmentShape(index, count)
+    Surface(
+        shape = shape,
+        color = containerColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }

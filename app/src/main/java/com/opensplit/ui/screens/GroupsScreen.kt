@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -47,6 +47,7 @@ import com.opensplit.ui.viewmodel.MainViewModel
 import com.opensplit.ui.viewmodel.HomeViewModel
 import com.opensplit.ui.viewmodel.ScreenState
 import com.opensplit.ui.components.HeroBalanceCard
+import com.opensplit.ui.components.ExpressiveGroupedListItem
 import com.opensplit.util.CurrencyFormatter
 
 enum class GroupSortOption(
@@ -197,7 +198,8 @@ fun GroupsScreen(
                         pinnedList to unpinnedList
                     }
 
-                    val rowFor: @Composable (Group, Boolean) -> Unit = { group, isPinned ->
+                    val rowFor: @Composable (Group, Boolean, Int, Int) -> Unit = { group, isPinned, index, count ->
+                        val shape = com.opensplit.ui.components.segmentShape(index, count)
                         val togglePin = {
                             viewModel.togglePinnedGroup(group.id)
                             val nowPinned = !pinnedGroupIds.contains(group.id)
@@ -214,6 +216,7 @@ fun GroupsScreen(
                             }
                         }
                         SwipeActionRow(
+                            shape = shape,
                             startAction = SwipeAction(
                                 icon = OpenSplitIcons.More,
                                 label = "More options",
@@ -229,43 +232,46 @@ fun GroupsScreen(
                                 onAction = { optionsGroupId = group.id }
                             )
                         ) {
-                        val groupInfo = groupInfoById[group.id]
-                        GroupRow(
-                            group = group,
-                            balance = groupInfo?.balance,
-                            hasTransactions = groupInfo?.hasTransactions ?: false,
-                            lastActivity = groupLastActivity[group.id] ?: groupInfo?.lastActivity ?: group.createdAt,
-                            isPinned = isPinned,
-                            showOptions = optionsGroupId == group.id,
-                            onShowOptions = { optionsGroupId = group.id },
-                            onDismissOptions = { if (optionsGroupId == group.id) optionsGroupId = null },
-                            onClick = { onGroupClick(group.id) },
-                            onTogglePin = togglePin,
-                            onAddExpense = { onAddExpense(group.id) },
-                            onSettleUp = { onSettleUp(group.id) },
-                            isOwner = group.createdBy == currentUid,
-                            onLeave = {
-                                val bal = groupInfo?.balance ?: 0.0
-                                if (kotlin.math.abs(bal) > 0.01) {
-                                    snackbar.showMessage("Settle up first: you still have a balance in ${group.name}.")
-                                } else {
-                                    viewModel.leaveGroup(group)
-                                    snackbar.showUndo("Left ${group.name}") {
-                                        viewModel.rejoinGroup(group)
-                                    }
-                                }
-                            },
-                            onDelete = { groupPendingDelete = group },
-                            isArchived = isArchived,
-                            onToggleArchive = toggleArchive
-                        )
+                            ExpressiveGroupedListItem(index = index, count = count) {
+                                val groupInfo = groupInfoById[group.id]
+                                GroupRow(
+                                    group = group,
+                                    balance = groupInfo?.balance,
+                                    hasTransactions = groupInfo?.hasTransactions ?: false,
+                                    lastActivity = groupLastActivity[group.id] ?: groupInfo?.lastActivity ?: group.createdAt,
+                                    isPinned = isPinned,
+                                    shape = shape,
+                                    showOptions = optionsGroupId == group.id,
+                                    onShowOptions = { optionsGroupId = group.id },
+                                    onDismissOptions = { if (optionsGroupId == group.id) optionsGroupId = null },
+                                    onClick = { onGroupClick(group.id) },
+                                    onTogglePin = togglePin,
+                                    onAddExpense = { onAddExpense(group.id) },
+                                    onSettleUp = { onSettleUp(group.id) },
+                                    isOwner = group.createdBy == currentUid,
+                                    onLeave = {
+                                        val bal = groupInfo?.balance ?: 0.0
+                                        if (kotlin.math.abs(bal) > 0.01) {
+                                            snackbar.showMessage("Settle up first: you still have a balance in ${group.name}.")
+                                        } else {
+                                            viewModel.leaveGroup(group)
+                                            snackbar.showUndo("Left ${group.name}") {
+                                                viewModel.rejoinGroup(group)
+                                            }
+                                        }
+                                    },
+                                    onDelete = { groupPendingDelete = group },
+                                    isArchived = isArchived,
+                                    onToggleArchive = toggleArchive
+                                )
+                            }
                         }
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = listState,
-                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                             contentPadding = PaddingValues(
                                 start = OpenSplitTokens.SpaceLG, end = OpenSplitTokens.SpaceLG,
                                 top = OpenSplitTokens.SpaceMD, bottom = com.opensplit.ui.components.AppNavigationBarClearance
@@ -499,7 +505,9 @@ fun GroupsScreen(
                                     modifier = Modifier.padding(vertical = OpenSplitTokens.SpaceXS)
                                 )
                             }
-                            items(pinned, key = { "pinned_${it.id}" }) { group -> rowFor(group, true) }
+                            itemsIndexed(pinned, key = { _, group -> "pinned_${group.id}" }) { index, group ->
+                                rowFor(group, true, index, pinned.size)
+                            }
                             if (unpinned.isNotEmpty()) {
                                 item(key = "all_header") {
                                     Text(
@@ -526,7 +534,9 @@ fun GroupsScreen(
                                 )
                             }
                         }
-                        items(unpinned, key = { it.id }) { group -> rowFor(group, false) }
+                        itemsIndexed(unpinned, key = { _, group -> group.id }) { index, group ->
+                            rowFor(group, false, index, unpinned.size)
+                        }
 
                         if (pinned.isEmpty() && unpinned.isEmpty()) {
                             item(key = "empty_filter_results") {
@@ -965,6 +975,7 @@ private fun GroupRow(
     hasTransactions: Boolean,
     lastActivity: com.google.firebase.Timestamp?,
     isPinned: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
     isOwner: Boolean,
     showOptions: Boolean = false,
     onShowOptions: () -> Unit = {},
@@ -987,11 +998,10 @@ private fun GroupRow(
 
     Box {
         ListItem(
-            // Each group is its own rounded tile, not a divided list row.
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
+                .clip(shape)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {

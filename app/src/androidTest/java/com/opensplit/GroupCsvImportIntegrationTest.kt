@@ -6,9 +6,11 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.opensplit.data.importing.GroupCsv
+import com.opensplit.data.importing.GroupCsvDestination
 import com.opensplit.data.importing.GroupCsvImporter
 import com.opensplit.domain.logic.BalanceCalculator
 import com.opensplit.domain.model.Expense
+import com.opensplit.domain.model.Group
 import com.opensplit.domain.model.Settlement
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -37,12 +39,12 @@ class GroupCsvImportIntegrationTest {
             val csv = GroupCsv.parse(input)
             val importer = GroupCsvImporter(db)
             val digest = GroupCsvImporter.fingerprint(input)
-            val id = importer.import(csv, digest, owner, "Trip", 0, emptyMap())
+            val id = importer.import(csv, digest, owner, GroupCsvDestination.NewGroup("Trip"), listOf(owner, null))
             val group = db.collection("groups").document(id)
             val members = group.get(Source.SERVER).await().get("memberIds") as List<*>
             assertEquals(2, members.size)
             group.update("name", "Renamed trip").await()
-            assertEquals(id, importer.import(csv, digest, owner, "Trip", 0, emptyMap()))
+            assertEquals(id, importer.import(csv, digest, owner, GroupCsvDestination.NewGroup("Trip"), listOf(owner, null)))
             assertEquals("Renamed trip", group.get(Source.SERVER).await().getString("name"))
             val expenses = group.collection("expenses").get(Source.SERVER).await().toObjects(Expense::class.java)
             val payments = group.collection("settlements").get(Source.SERVER).await().toObjects(Settlement::class.java)
@@ -51,12 +53,30 @@ class GroupCsvImportIntegrationTest {
             assertEquals(993.0, BalanceCalculator.netBalances(expenses, payments).getValue(owner), 0.001)
             val otherInput = input.replace("Lunch", "Dinner")
             val otherId = importer.import(GroupCsv.parse(otherInput), GroupCsvImporter.fingerprint(otherInput),
-                owner, "Second trip", 0, emptyMap())
+                owner, GroupCsvDestination.NewGroup("Second trip"), listOf(owner, null))
             val other = db.collection("groups").document(otherId)
             val otherExpenses = other.collection("expenses").get(Source.SERVER).await().toObjects(Expense::class.java)
             val otherPayments = other.collection("settlements").get(Source.SERVER).await().toObjects(Settlement::class.java)
             assertEquals(400, (expenses + otherExpenses).distinctBy { it.id }.size)
             assertEquals(2, (payments + otherPayments).distinctBy { it.id }.size)
+
+            val existingId = "existing-${UUID.randomUUID()}"
+            val existing = db.collection("groups").document(existingId)
+            existing.set(Group(id = existingId, name = "Current", createdBy = owner, memberIds = listOf(owner, "friend"), currency = "INR")).await()
+            val existingImportId = importer.import(
+                csv,
+                digest,
+                owner,
+                GroupCsvDestination.ExistingGroup(existingId),
+                listOf("friend", owner)
+            )
+            assertEquals(existingId, existingImportId)
+            assertEquals(listOf(owner, "friend"), existing.get(Source.SERVER).await().get("memberIds"))
+            val importedExpense = existing.collection("expenses").document("$existingId-csv-$digest-row-1")
+            importedExpense.update("description", "Edited after import").await()
+            importer.import(csv, digest, owner, GroupCsvDestination.ExistingGroup(existingId), listOf("friend", owner))
+            assertEquals("Edited after import", importedExpense.get(Source.SERVER).await().getString("description"))
+            assertEquals(200, existing.collection("expenses").get(Source.SERVER).await().size())
         } finally {
             db.terminate().await()
             app.delete()
