@@ -34,10 +34,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -263,11 +259,12 @@ fun MainDashboard(
         else -> null
     }
 
-    val tabItem: @Composable (DashboardTab, @Composable () -> Unit) -> Unit = { tab, content ->
-        if (tab == DashboardTab.ACTIVITY && unreadCount > 0) {
-            BadgedBox(badge = { Badge { Text(if (unreadCount > 99) "99+" else "$unreadCount") } }) { content() }
-        } else content()
-    }
+    val activityBadge: (@Composable (@Composable () -> Unit) -> Unit)? =
+        if (unreadCount > 0) {
+            { content ->
+                BadgedBox(badge = { Badge { Text(if (unreadCount > 99) "99+" else "$unreadCount") } }) { content() }
+            }
+        } else null
 
     // Title and actions share one row (a two-row bar left a blank strip beside the buttons); the
     // pinned scroll behavior tints the bar once the tab's list scrolls under it.
@@ -498,7 +495,8 @@ fun MainDashboard(
             }
         }
 
-    // Floats over the content; lists scroll behind it and keep FloatingNavBarClearance at the end.
+    // Full-width M3 Expressive bar styled like OpenFinance's; lists scroll behind it and keep
+    // AppNavigationBarClearance at the end.
     val showBottomBar = !wide && !(selectedTab == DashboardTab.SETTINGS && isSettingsSubScreenOpen)
     androidx.compose.animation.AnimatedVisibility(
         visible = showBottomBar,
@@ -506,24 +504,23 @@ fun MainDashboard(
         exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it },
         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
     ) {
-        com.opensplit.ui.components.FloatingNavBar(
+        com.opensplit.ui.components.AppNavigationBar(
             items = DashboardTab.entries.map { tab ->
-                com.opensplit.ui.components.FloatingNavItem(
+                com.opensplit.ui.components.AppNavigationItem(
                     label = tab.label,
                     icon = tab.icon,
                     selected = selectedTab == tab,
                     onClick = { selectedTab = tab },
-                    badge = { icon -> tabItem(tab, icon) }
+                    badge = if (tab == DashboardTab.ACTIVITY) activityBadge else null
                 )
-            },
-            action = fab.takeIf { it !== groupsFab }
+            }
         )
     }
     if (wide || showBottomBar) {
         val actionModifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
             .navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 100.dp)
         if (fab === groupsFab) groupsFabMenu(actionModifier)
-        else if (wide && fab != null) Box(actionModifier) { fab() }
+        else if (fab != null) Box(actionModifier) { fab() }
 
     }
     }

@@ -560,7 +560,7 @@ private fun InsightsOverviewTab(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = OpenSplitTokens.SpaceLG)
-            .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
+            .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
         filterSummary()
@@ -888,7 +888,7 @@ private fun InsightsCategoriesTab(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = OpenSplitTokens.SpaceLG),
-        contentPadding = PaddingValues(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
+        contentPadding = PaddingValues(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
         item { filterSummary() }
@@ -1084,7 +1084,7 @@ private fun InsightsBudgetsAndAiTab(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = OpenSplitTokens.SpaceLG)
-            .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
+            .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
         filterSummary()

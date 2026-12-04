@@ -268,7 +268,7 @@ fun GroupsScreen(
                             verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM),
                             contentPadding = PaddingValues(
                                 start = OpenSplitTokens.SpaceLG, end = OpenSplitTokens.SpaceLG,
-                                top = OpenSplitTokens.SpaceMD, bottom = com.opensplit.ui.components.FloatingNavBarClearance
+                                top = OpenSplitTokens.SpaceMD, bottom = com.opensplit.ui.components.AppNavigationBarClearance
                             ),
                             modifier = Modifier.fillMaxSize()
                     ) {

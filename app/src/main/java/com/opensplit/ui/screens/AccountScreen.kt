@@ -594,7 +594,7 @@ fun AccountOverviewScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
             // ---------------------------------------------------------------------------------

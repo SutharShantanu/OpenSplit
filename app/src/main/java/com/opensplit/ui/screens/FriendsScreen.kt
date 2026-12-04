@@ -108,7 +108,7 @@ fun FriendsScreen(
                             start = OpenSplitTokens.SpaceLG,
                             end = OpenSplitTokens.SpaceLG,
                             top = OpenSplitTokens.SpaceMD,
-                            bottom = com.opensplit.ui.components.FloatingNavBarClearance
+                            bottom = com.opensplit.ui.components.AppNavigationBarClearance
                         ),
                         modifier = Modifier.fillMaxSize()
                     ) {

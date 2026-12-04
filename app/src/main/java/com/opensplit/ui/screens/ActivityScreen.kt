@@ -440,7 +440,7 @@ fun ActivityScreen(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                                contentPadding = PaddingValues(bottom = com.opensplit.ui.components.FloatingNavBarClearance)
+                                contentPadding = PaddingValues(bottom = com.opensplit.ui.components.AppNavigationBarClearance)
                             ) {
                                 groupedEntries.forEachIndexed { sectionIdx, (label, activitiesForBucket) ->
                                     item(key = "header_$label") {

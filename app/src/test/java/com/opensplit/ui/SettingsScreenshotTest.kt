@@ -11,8 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.opensplit.domain.model.User
-import com.opensplit.ui.components.FloatingNavBar
-import com.opensplit.ui.components.FloatingNavItem
+import com.opensplit.ui.components.AppNavigationBar
+import com.opensplit.ui.components.AppNavigationItem
 import com.opensplit.ui.screens.AccountOverviewScreen
 import com.opensplit.ui.screens.AiProvidersSubScreen
 import com.opensplit.ui.screens.AppearanceSettingsSubScreen
@@ -92,13 +92,13 @@ class SettingsScreenshotTest {
                                     onNavigateToActivity = {}
                                 )
                             }
-                            FloatingNavBar(
+                            AppNavigationBar(
                                 items = listOf(
-                                    FloatingNavItem("Groups", OpenSplitIcons.Groups, false, {}),
-                                    FloatingNavItem("People", OpenSplitIcons.Friends, false, {}),
-                                    FloatingNavItem("Activity", OpenSplitIcons.Activity, false, {}),
-                                    FloatingNavItem("Insights", OpenSplitIcons.Insights, false, {}),
-                                    FloatingNavItem("Settings", OpenSplitIcons.Account, true, {})
+                                    AppNavigationItem("Groups", OpenSplitIcons.Groups, false, {}),
+                                    AppNavigationItem("People", OpenSplitIcons.Friends, false, {}),
+                                    AppNavigationItem("Activity", OpenSplitIcons.Activity, false, {}),
+                                    AppNavigationItem("Insights", OpenSplitIcons.Insights, false, {}),
+                                    AppNavigationItem("Settings", OpenSplitIcons.Account, true, {})
                                 ),
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
