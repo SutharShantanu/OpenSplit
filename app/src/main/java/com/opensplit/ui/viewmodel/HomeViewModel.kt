@@ -44,9 +44,21 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
 
     private val _dismissedNudgeKeys = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Bumped by [refresh] to tear down and re-create the balance/expense listeners. */
+    private val refreshTrigger = MutableStateFlow(0)
+
+    /** True once a state has been shown; a resume refresh must not flash the loading skeleton. */
+    @Volatile
+    private var hasContent = false
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val uiState: StateFlow<ScreenState<HomeUiState>> = flow {
-        emit(ScreenState.Loading)
+    val uiState: StateFlow<ScreenState<HomeUiState>> = refreshTrigger
+        .flatMapLatest { loadHome() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ScreenState.Loading)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun loadHome(): Flow<ScreenState<HomeUiState>> = flow {
+        if (!hasContent) emit(ScreenState.Loading)
         val currentUserId = appContainer.authRepository.getCurrentUserId()
         if (currentUserId == null) {
             emit(ScreenState.Error("User not authenticated"))
@@ -169,9 +181,18 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
                 )
             }
         }.flatMapLatest { it }
-            .collect { emit(it) }
+            .collect { hasContent = true; emit(it) }
     }.catch { emit(ScreenState.Error(it.message ?: "Failed to load home")) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ScreenState.Loading)
+
+    /**
+     * Re-subscribes the home flows, e.g. when the app returns to the foreground. Snapshot
+     * listeners can be left holding a stale cache while backgrounded; restarting them forces
+     * a fresh server read so balances do not keep showing a debt that has already been paid.
+     */
+    fun refresh() {
+        if (uiState.value is ScreenState.Loading) return
+        refreshTrigger.value++
+    }
 
     fun dismissNudge(suggestion: DebtSimplifier.SettlementSuggestion) {
         _dismissedNudgeKeys.value = _dismissedNudgeKeys.value + nudgeKey(suggestion)

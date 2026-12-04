@@ -2,6 +2,8 @@ package com.opensplit.ui.screens
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.theme.Symbol
 import com.opensplit.ui.components.SymbolIcon
@@ -107,6 +109,10 @@ fun MainDashboard(
 
     val mainViewModel: MainViewModel = viewModel(factory = ViewModelFactory(appContainer))
     val homeViewModel: HomeViewModel = viewModel(factory = ViewModelFactory(appContainer))
+    // Coming back from the background re-subscribes the home balances. Snapshot listeners can
+    // sit on a stale cache while backgrounded; without this the Groups/Balances tabs kept
+    // showing a debt that had already been settled until the app was restarted.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { homeViewModel.refresh() }
     val analyticsViewModel: AnalyticsViewModel = viewModel(factory = ViewModelFactory(appContainer))
     val activityViewModel: ActivityViewModel = viewModel(factory = ViewModelFactory(appContainer))
     val accountViewModel: AccountViewModel = viewModel(factory = ViewModelFactory(appContainer))
@@ -357,6 +363,10 @@ fun MainDashboard(
                 enabled = pullRefreshEnabled.value,
                 onRefresh = {
                     refreshing = true
+                    // Home balances are safe to restart (the ViewModel keeps the last frame up),
+                    // so a manual refresh always re-reads them. The other flows still only
+                    // restart when they are in an error state to avoid an empty-state flash.
+                    homeViewModel.refresh()
                     if (mainViewModel.userGroups.value is ScreenState.Error || mainViewModel.friendsBalances.value is ScreenState.Error) mainViewModel.retry()
                     if (activityViewModel.uiState.value is ScreenState.Error) activityViewModel.retry()
                     if (analyticsViewModel.uiState.value is ScreenState.Error) analyticsViewModel.retry()

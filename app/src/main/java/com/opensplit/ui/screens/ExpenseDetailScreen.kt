@@ -206,6 +206,7 @@ internal fun ExpenseDetailBody(
     onSendComment: () -> Unit = {}
 ) {
     val locale = LocalConfiguration.current.locales[0]
+    val context = androidx.compose.ui.platform.LocalContext.current
     val dateFormatted = remember(exp.date, locale) {
         SimpleDateFormat("MMM d, yyyy", locale).format(exp.date.toDate())
     }
@@ -626,14 +627,18 @@ internal fun ExpenseDetailBody(
                 }
             }
 
-            // Receipt image thumbnail (when attached/uploaded)
+            // Receipt/attachment thumbnail or file row (when attached/uploaded)
             if (!exp.receiptImageUrl.isNullOrBlank()) {
                 item(key = "receipt_image") {
+                    val isDocument = exp.receiptIsDocument()
+                    val url = exp.receiptImageUrl!!
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.extraLarge)
-                            .clickable { showReceiptPreview = true },
+                            .clickable {
+                                if (isDocument) openRemoteDocument(context, url) else showReceiptPreview = true
+                            },
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
@@ -644,27 +649,57 @@ internal fun ExpenseDetailBody(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "RECEIPT",
+                                    text = if (isDocument) "ATTACHMENT" else "RECEIPT",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Tap to view",
+                                    text = if (isDocument) "Tap to open" else "Tap to view",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            AsyncImage(
-                                model = exp.receiptImageUrl,
-                                contentDescription = "Uploaded receipt",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 140.dp, max = 240.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                            )
+                            if (isDocument) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SymbolIcon(
+                                        symbol = OpenSplitIcons.Pdf,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = exp.receiptName ?: "Attached document",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = exp.receiptMimeType ?: "Document",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = "Uploaded receipt",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 140.dp, max = 240.dp)
+                                        .clip(MaterialTheme.shapes.medium)
+                                )
+                            }
                         }
                     }
                 }
@@ -825,6 +860,33 @@ private fun DetailPillChip(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
+    }
+}
+
+/** PDFs and text documents can't be drawn by the image loader; open them in a viewer instead. */
+internal fun Expense.receiptIsDocument(): Boolean {
+    val documentExtensions = setOf("pdf", "txt", "csv", "tsv", "doc", "docx", "xls", "xlsx")
+    val mime = receiptMimeType
+    val name = receiptName
+    val url = receiptImageUrl
+    val documentMime = mime == "application/pdf" ||
+        (mime != null && mime.startsWith("text/")) ||
+        (mime != null && mime.startsWith("application/") &&
+            mime != "application/zip" && mime != "application/octet-stream")
+    val documentName = name != null && name.substringAfterLast('.', "").lowercase() in documentExtensions
+    val documentUrl = url != null &&
+        url.substringBefore('?').substringAfterLast('.', "").lowercase() == "pdf"
+    return documentMime || documentName || documentUrl
+}
+
+private fun openRemoteDocument(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        android.widget.Toast.makeText(context, "No app can open this document.", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

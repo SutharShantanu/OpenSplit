@@ -29,8 +29,13 @@ class GroupRepositoryImpl(
                     val groups = snapshot?.documents?.mapNotNull { doc ->
                         // A CSV import publishes the group name after its last transaction.
                         if (doc.id.startsWith("csv-") && doc.getString("name") == null) null
-                        else doc.toObject(Group::class.java)
+                        // Take the id from the document path too: groups created by imports or
+                        // scripts don't necessarily store an "id" field inside the document.
+                        else doc.toObject(Group::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
+                    // Warm the session cache so opening a group from this list is instant (and
+                    // survives a cold start where the Firestore disk cache has nothing yet).
+                    groups.forEach { com.opensplit.data.local.InMemoryDataStore.updateGroup(it) }
                     trySend(groups)
                 }
             awaitClose { listener.remove() }
@@ -47,20 +52,42 @@ class GroupRepositoryImpl(
         if (local != null) return local
         return try {
             val cached = runCatching {
-                groupsCollection.document(groupId).get(com.google.firebase.firestore.Source.CACHE).await().toObject(Group::class.java)
+                groupsCollection.document(groupId).get(com.google.firebase.firestore.Source.CACHE).await()
+                    .toObject(Group::class.java)?.copy(id = groupId)
             }.getOrNull()
             if (cached != null) {
                 com.opensplit.data.local.InMemoryDataStore.updateGroup(cached)
                 return cached
             }
-            kotlinx.coroutines.withTimeoutOrNull(1000) {
-                groupsCollection.document(groupId).get().await().toObject(Group::class.java)
+            kotlinx.coroutines.withTimeoutOrNull(5000) {
+                groupsCollection.document(groupId).get().await()
+                    .toObject(Group::class.java)?.copy(id = groupId)
             }?.also {
                 com.opensplit.data.local.InMemoryDataStore.updateGroup(it)
             } ?: local
         } catch (e: Exception) {
             local
         }
+    }
+
+    override fun getGroupFlow(groupId: String): Flow<Group?> = callbackFlow {
+        var received = false
+        val registration = groupsCollection.document(groupId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    // A terminal error (e.g. the user was removed or the group was deleted) must
+                    // reach the screen; after the first value we keep showing what we have.
+                    if (!received) close(error)
+                    return@addSnapshotListener
+                }
+                received = true
+                val group = snapshot?.toObject(Group::class.java)?.copy(id = groupId)
+                if (group != null) com.opensplit.data.local.InMemoryDataStore.updateGroup(group)
+                trySend(group)
+            }
+        awaitClose { registration.remove() }
+    }.onStart {
+        emit(com.opensplit.data.local.InMemoryDataStore.groups.value.find { it.id == groupId })
     }
 
     override suspend fun createGroup(group: Group): Result<String> {
@@ -109,7 +136,7 @@ class GroupRepositoryImpl(
 
     override suspend fun getOrCreateDirectGroup(me: String, other: String, currency: String): Result<Group> = try {
         val existing = groupsCollection.whereEqualTo("isDirect", true).whereArrayContains("memberIds", me).get().await()
-            .documents.mapNotNull { it.toObject(Group::class.java) }
+            .documents.mapNotNull { it.toObject(Group::class.java)?.copy(id = it.id) }
             .firstOrNull { other in it.memberIds }
         if (existing != null) Result.success(existing) else {
             val group = Group(name = "Direct", createdBy = me, memberIds = listOf(me, other), currency = currency, isDirect = true)

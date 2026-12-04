@@ -66,5 +66,8 @@ data class Expense(
     val isDeleted: Boolean = false,
     /** Set on soft delete; "Recently deleted" keeps entries for 90 days after this. */
     val deletedAt: Timestamp? = null,
-    val history: List<ExpenseChange> = emptyList()
+    val history: List<ExpenseChange> = emptyList(),
+    /** Original receipt/attachment filename and MIME, so PDFs open as documents, not images. */
+    val receiptName: String? = null,
+    val receiptMimeType: String? = null
 )

@@ -339,27 +339,57 @@ class AiService(
         return parseStringArray(text)
     }
 
+    private fun receiptSplitContext(splitInstructions: String?, memberNames: List<String>): String =
+        if (!splitInstructions.isNullOrBlank()) {
+            "User split instructions: \"$splitInstructions\". Group members: ${memberNames.joinToString(", ")}. " +
+                "If instructions specify who paid, set \"paidBy\". For each item, set \"assignedTo\" to an array of member names who should pay for it based on the instructions. "
+        } else ""
+
+    private fun receiptPrompt(
+        splitInstructions: String?,
+        memberNames: List<String>,
+        documentText: String? = null
+    ): String {
+        val splitContext = receiptSplitContext(splitInstructions, memberNames)
+        val source = if (documentText == null) "Read this receipt." else "Read this receipt or statement text."
+        val textBlock = documentText?.let { "\n\nReceipt text:\n\"\"\"\n${it.take(60_000)}\n\"\"\"\n" } ?: ""
+        return "$source $splitContext" +
+            "Respond ONLY with JSON: {\"merchant\": string|null, \"total\": number|null, " +
+            "\"tax\": number|null, \"tip\": number|null, " +
+            "\"currency\": ISO-4217 string|null, \"date\": \"YYYY-MM-DD\"|null, \"paidBy\": member name|null, " +
+            "\"items\": [{\"name\": string, \"price\": number, \"assignedTo\": [string]}], \"confidence\": \"high\"|\"low\"}. " +
+            "Prices are per line including quantity. Put tax/GST/VAT in \"tax\" and gratuity/service tip in \"tip\", omitting tax and tip lines from \"items\"." +
+            textBlock
+    }
+
     suspend fun parseReceipt(
         imageBytes: ByteArray,
         mime: String = "image/jpeg",
         splitInstructions: String? = null,
         memberNames: List<String> = emptyList()
     ): ParsedReceipt? {
-        val splitContext = if (!splitInstructions.isNullOrBlank()) {
-            "User split instructions: \"$splitInstructions\". Group members: ${memberNames.joinToString(", ")}. " +
-                "If instructions specify who paid, set \"paidBy\". For each item, set \"assignedTo\" to an array of member names who should pay for it based on the instructions. "
-        } else ""
-
         val text = ask(
             AiFeature.RECEIPT_SCAN,
             AiRequest(
-                "Read this receipt. $splitContext" +
-                    "Respond ONLY with JSON: {\"merchant\": string|null, \"total\": number|null, " +
-                    "\"tax\": number|null, \"tip\": number|null, " +
-                    "\"currency\": ISO-4217 string|null, \"date\": \"YYYY-MM-DD\"|null, \"paidBy\": member name|null, " +
-                    "\"items\": [{\"name\": string, \"price\": number, \"assignedTo\": [string]}], \"confidence\": \"high\"|\"low\"}. " +
-                    "Prices are per line including quantity. Put tax/GST/VAT in \"tax\" and gratuity/service tip in \"tip\", omitting tax and tip lines from \"items\".",
+                receiptPrompt(splitInstructions, memberNames),
                 imageBytes = imageBytes, imageMime = mime, maxTokens = 1500
+            )
+        ) ?: return null
+        return parseReceiptJson(text)
+    }
+
+    /** Reads a text/CSV/statement attachment; used when the picked file has no page to render. */
+    suspend fun parseReceiptText(
+        receiptText: String,
+        splitInstructions: String? = null,
+        memberNames: List<String> = emptyList()
+    ): ParsedReceipt? {
+        if (receiptText.isBlank()) return null
+        val text = ask(
+            AiFeature.RECEIPT_SCAN,
+            AiRequest(
+                receiptPrompt(splitInstructions, memberNames, receiptText),
+                maxTokens = 1500
             )
         ) ?: return null
         return parseReceiptJson(text)

@@ -79,52 +79,82 @@ class GroupDetailViewModel(
     private val retryTrigger = MutableStateFlow(0)
     private var lastKnownGroup: Group? = null
 
+    /** True once a group has been shown; later retries must not flash Loading and reset the form. */
+    @Volatile
+    private var hasContent = false
+
     val uiState: StateFlow<ScreenState<GroupDetailUiState>> = retryTrigger.flatMapLatest {
         flow {
-            emit(ScreenState.Loading)
-            try {
-                val g = groupRepository.getGroup(groupId) ?: lastKnownGroup ?: throw Exception("Group not found")
+            // Only the very first load shows a spinner. Re-emitting Loading on a retry (or when
+            // the screen resumes after a file picker/camera) would dispose the whole Success
+            // branch, resetting the Add Expense form and unregistering its picker launchers.
+            if (!hasContent) emit(ScreenState.Loading)
+            // Navigation should never produce this, but a blank id must surface as a clean
+            // "not found" instead of a Firestore "Invalid document reference" crash.
+            if (groupId.isBlank()) throw IllegalArgumentException("Missing group ID")
+            val initialGroup = groupRepository.getGroup(groupId) ?: lastKnownGroup
+            if (initialGroup != null) lastKnownGroup = initialGroup
+            // Observe the group document, not a one-shot read: members joining from an invite
+            // link must appear here without leaving and reopening the screen. The in-memory
+            // copy can be older than the server document, so it is only the first frame.
+            val groupFlow = groupRepository.getGroupFlow(groupId)
+                .filterNotNull()
+                .onStart { if (initialGroup != null) emit(initialGroup) }
+
+            combine(
+                groupFlow,
+                expenseRepository.getExpensesForGroup(groupId),
+                settlementRepository.getSettlementsForGroup(groupId),
+                pendingInviteRepository.getPendingInvites(groupId)
+            ) { g, expList, settleList, pendingList ->
                 lastKnownGroup = g
                 val members = loadMembers(g.memberIds)
                 val former = loadMembers(g.formerMemberIds.filterNot { it in g.memberIds })
-
-                combine(
-                    expenseRepository.getExpensesForGroup(groupId),
-                    settlementRepository.getSettlementsForGroup(groupId),
-                    pendingInviteRepository.getPendingInvites(groupId)
-                ) { expList, settleList, pendingList -> Triple(expList, settleList, pendingList) }
-                    .collect { (expList, settleList, pendingList) ->
-                        val balances = BalanceCalculator.netBalances(expList, settleList)
-                        val suggestions = BalanceCalculator.settlementSuggestions(expList, settleList, g.simplifyDebts)
-                        val resolvedMembers = members.map { member ->
-                            if (com.opensplit.data.importing.ImportedMember.isGuest(member.uid)) {
-                                member
-                            } else if (member.displayName == "Member" || member.email.isBlank()) {
-                                val match = pendingList.firstOrNull { it.groupId == groupId }
-                                if (match != null && match.email.isNotBlank()) {
-                                    val name = match.email.substringBefore("@")
-                                        .replace(".", " ")
-                                        .split(" ")
-                                        .joinToString(" ") { word -> word.replaceFirstChar { c -> c.uppercase() } }
-                                    val updated = member.copy(displayName = name, email = match.email)
-                                    userRepository.saveUser(updated)
-                                    updated
-                                } else member
-                            } else member
-                        }
-                        emit(
-                            ScreenState.Success(
-                                GroupDetailUiState(g, expList, resolvedMembers, balances, suggestions, settleList, pendingList, former)
-                            )
-                        )
-                    }
-            } catch (e: Exception) {
-                emit(ScreenState.Error(e.message ?: "Unknown error") { retry() })
+                val balances = BalanceCalculator.netBalances(expList, settleList)
+                val suggestions = BalanceCalculator.settlementSuggestions(expList, settleList, g.simplifyDebts)
+                val resolvedMembers = members.map { member ->
+                    if (com.opensplit.data.importing.ImportedMember.isGuest(member.uid)) {
+                        member
+                    } else if (member.displayName == "Member" || member.email.isBlank()) {
+                        val match = pendingList.firstOrNull { it.groupId == groupId }
+                        if (match != null && match.email.isNotBlank()) {
+                            val name = match.email.substringBefore("@")
+                                .replace(".", " ")
+                                .split(" ")
+                                .joinToString(" ") { word -> word.replaceFirstChar { c -> c.uppercase() } }
+                            val updated = member.copy(displayName = name, email = match.email)
+                            userRepository.saveUser(updated)
+                            updated
+                        } else member
+                    } else member
+                }
+                GroupDetailUiState(g, expList, resolvedMembers, balances, suggestions, settleList, pendingList, former)
+            }.collect { state ->
+                hasContent = true
+                emit(ScreenState.Success(state))
             }
+        }.catch { e ->
+            val message = when {
+                e is com.google.firebase.firestore.FirebaseFirestoreException &&
+                    e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Group not found"
+                else -> e.message ?: "Unknown error"
+            }
+            emit(ScreenState.Error(message) { retry() })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ScreenState.Loading)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenState.Loading)
 
     fun retry() { retryTrigger.value++ }
+
+    /**
+     * Re-subscribes the group/expense/settlement listeners when the screen becomes visible
+     * again. A listener that went quiet in the background could otherwise keep serving a
+     * cached balance (e.g. "Priya owes you ₹600") after the debt was already settled.
+     */
+    fun refresh() {
+        if (uiState.value is ScreenState.Loading) return
+        retry()
+    }
 
     val currentUserId: String get() = authRepository?.currentUserId ?: ""
 

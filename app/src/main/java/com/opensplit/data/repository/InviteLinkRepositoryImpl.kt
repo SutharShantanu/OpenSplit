@@ -37,7 +37,13 @@ class InviteLinkRepositoryImpl(
     } catch (e: Exception) { Result.failure(e) }
 
     override suspend fun get(token: String): InviteLink? =
-        runCatching { links.document(token).get().await().toObject(InviteLink::class.java)?.copy(token = token) }.getOrNull()
+        runCatching {
+            val doc = links.document(token)
+            // Prefer the server so a revoked/used-up link is not served from a stale cache.
+            val snap = runCatching { doc.get(com.google.firebase.firestore.Source.SERVER).await() }
+                .getOrElse { doc.get().await() }
+            snap.toObject(InviteLink::class.java)?.copy(token = token)
+        }.getOrNull()
 
     /**
      * Group documents are only readable by members, so a successful server read means [uid] is
@@ -64,7 +70,12 @@ class InviteLinkRepositoryImpl(
         runCatching { links.document(token).update("revoked", true).awaitWrite(); Unit }
 
     override suspend fun join(token: String, uid: String): Result<String> = try {
-        val link = get(token) ?: throw JoinException(JoinError.NOT_FOUND)
+        // Right after sign-in the first server read can fail transiently; retrying once avoids
+        // reporting a perfectly valid invite as "not found".
+        val link = (get(token) ?: run {
+            kotlinx.coroutines.delay(500)
+            get(token)
+        }) ?: throw JoinException(JoinError.NOT_FOUND)
         val groupRef = firestore.collection("groups").document(link.groupId)
         // Validate the link first so revoked/expired/used-up links keep their specific error,
         // then check membership explicitly. The group is only readable by members, so this also
@@ -73,8 +84,19 @@ class InviteLinkRepositoryImpl(
         link.validate(Timestamp.now().seconds, uid, emptyList())?.let { throw JoinException(it) }
         if (isMember(link.groupId, uid)) throw JoinException(JoinError.ALREADY_MEMBER)
         groupRef.update(mapOf("memberIds" to FieldValue.arrayUnion(uid), "lastJoinToken" to token)).awaitWrite()
-        links.document(token).update("uses", FieldValue.increment(1)).awaitWrite()
-        activityRepository.logActivity(link.groupId, Activity(type = ActivityType.MEMBER_ADDED, actorUid = uid, message = "joined via invite link"))
+        // Membership is already committed at this point. A failed usage bump must not turn a
+        // successful join into an error the UI reports as an invalid link; retry once, then move on.
+        val bumped = runCatching {
+            links.document(token).update("uses", FieldValue.increment(1)).awaitWrite()
+        }.isSuccess || runCatching {
+            links.document(token).update("uses", FieldValue.increment(1)).awaitWrite()
+        }.isSuccess
+        if (!bumped) android.util.Log.w("InviteLink", "Joined ${link.groupId} but could not bump uses for $token")
+        // Best effort: the member is already in the group, so a failed activity write must not
+        // surface as a failed join.
+        runCatching {
+            activityRepository.logActivity(link.groupId, Activity(type = ActivityType.MEMBER_ADDED, actorUid = uid, message = "joined via invite link"))
+        }
         Result.success(link.groupId)
     } catch (e: Exception) { Result.failure(e) }
 
