@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,6 +83,16 @@ enum class DashboardTab(val label: String, val icon: Symbol) {
 /** Material 3 window-size breakpoints: rail from Medium (600dp), 2-pane detail from Expanded (840dp). */
 internal fun useNavigationRail(screenWidthDp: Int): Boolean = screenWidthDp >= 600
 internal fun useTwoPaneDetail(screenWidthDp: Int): Boolean = screenWidthDp >= 840
+
+private val DashboardHeaderShape = GenericShape { size, _ ->
+    val edgeY = size.height * 0.88f
+    moveTo(0f, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width, edgeY)
+    cubicTo(size.width * 0.76f, edgeY, size.width * 0.72f, size.height, size.width * 0.5f, size.height)
+    cubicTo(size.width * 0.28f, size.height, size.width * 0.24f, edgeY, 0f, edgeY)
+    close()
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -269,48 +280,56 @@ fun MainDashboard(
     // Title and actions share one row (a two-row bar left a blank strip beside the buttons); the
     // pinned scroll behavior tints the bar once the tab's list scrolls under it.
     val dashboardHeader: @Composable (DashboardTab, androidx.compose.material3.TopAppBarScrollBehavior) -> Unit = { tab, scroll ->
+        val headerColor = if (scroll.state.collapsedFraction > 0f) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        }
         val titleStyle = when {
             screenWidthDp < 360 && fontScale >= 1.4f -> MaterialTheme.typography.titleLarge
             screenWidthDp < 360 || fontScale >= 1.4f -> MaterialTheme.typography.headlineSmall
             else -> MaterialTheme.typography.headlineLarge
         }
-        TopAppBar(
-            expandedHeight = 88.dp,
-            windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-            scrollBehavior = scroll,
-            title = {
-                Text(
-                    text = tab.label,
-                    style = titleStyle,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                scrolledContainerColor = MaterialTheme.colorScheme.background
-            ),
-            actions = {
-                val c = MaterialTheme.colorScheme
-                val search = com.opensplit.ui.components.MenuAction(OpenSplitIcons.Search, "Search") { showGlobalSearch = true }
-                when (tab) {
-                    // Related actions as one connected button group.
-                    DashboardTab.GROUPS -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.GroupAdd, "New group") { showCreateGroup = true },
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Settlement history") { rootNavController.navigate("settlement_history") },
-                        search
-                    ))
-                    DashboardTab.PEOPLE -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.QrCode, "Show or scan a QR code") { mainViewModel.ensureFriendLink(); showQrSheet = true },
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Active invites and invite history") { mainViewModel.ensureFriendLink(); showInviteHistorySheet = true },
-                        search
-                    ))
-                    else -> com.opensplit.ui.components.HeaderAction(OpenSplitIcons.Search, "Search", c.primaryContainer, c.onPrimaryContainer) { showGlobalSearch = true }
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.matchParentSize().background(headerColor, DashboardHeaderShape))
+            TopAppBar(
+                expandedHeight = 88.dp,
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                scrollBehavior = scroll,
+                title = {
+                    Text(
+                        text = tab.label,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent
+                ),
+                actions = {
+                    val c = MaterialTheme.colorScheme
+                    val search = com.opensplit.ui.components.MenuAction(OpenSplitIcons.Search, "Search") { showGlobalSearch = true }
+                    when (tab) {
+                        // Related actions as one connected button group.
+                        DashboardTab.GROUPS -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
+                            com.opensplit.ui.components.MenuAction(OpenSplitIcons.GroupAdd, "New group") { showCreateGroup = true },
+                            com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Settlement history") { rootNavController.navigate("settlement_history") },
+                            search
+                        ))
+                        DashboardTab.PEOPLE -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
+                            com.opensplit.ui.components.MenuAction(OpenSplitIcons.QrCode, "Show or scan a QR code") { mainViewModel.ensureFriendLink(); showQrSheet = true },
+                            com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Active invites and invite history") { mainViewModel.ensureFriendLink(); showInviteHistorySheet = true },
+                            search
+                        ))
+                        else -> com.opensplit.ui.components.HeaderAction(OpenSplitIcons.Search, "Search", c.primaryContainer, c.onPrimaryContainer) { showGlobalSearch = true }
+                    }
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(8.dp))
-            }
-        )
+            )
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
