@@ -16,4 +16,14 @@
     <string name="shortcut_settle_up">Settle up</string>
     <string name="shortcut_scan_qr">Scan QR</string>
     <string name="tile_add_expense">Add expense</string>
+    <string name="rail_expand">Expand navigation rail</string>
+    <string name="rail_collapse">Collapse navigation rail</string>
+    <string name="expense_time">Time</string>
+    <string name="type_time">Type time</string>
+    <string name="use_clock">Use clock dial</string>
+    <string name="change_expense_time">Change expense time</string>
+    <string name="insights_filters">Filters</string>
+    <string name="insights_period">Period</string>
+    <string name="insights_spend_basis">Spending basis</string>
+    <string name="insights_done">Done</string>
 </resources>

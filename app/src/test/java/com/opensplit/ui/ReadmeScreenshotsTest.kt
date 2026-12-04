@@ -329,6 +329,11 @@ class ReadmeScreenshotsTest {
         compose.onNodeWithText("Add expense").assertIsDisplayed()
         compose.onNodeWithText("Food").assertIsDisplayed()
         captureScreenDoc("add_expense.png")
+        compose.onNodeWithContentDescription("Change expense time").performScrollTo().performClick()
+        compose.onNodeWithText("Type time").performScrollTo().performClick()
+        compose.onNodeWithText("Use clock dial").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithContentDescription("Change expense time").assertIsDisplayed()
     }
 
     @Test

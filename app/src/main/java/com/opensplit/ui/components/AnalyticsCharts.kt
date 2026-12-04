@@ -2,7 +2,14 @@
 
 package com.opensplit.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import com.opensplit.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -50,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -175,7 +183,7 @@ fun AnalyticsBarChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "No spending in this period",
+                text = stringResource(R.string.chart_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -193,12 +201,12 @@ fun AnalyticsBarChart(
     val haptic = LocalHapticFeedback.current
     val reduced = LocalReduceMotion.current
 
-    val reveal by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
-        label = "analytics_bar_reveal"
-    )
-    val k = if (reduced) 1f else reveal.coerceIn(0f, 1.08f)
+    val reveal = remember(values) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    val revealSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    androidx.compose.runtime.LaunchedEffect(reveal, reduced) {
+        if (reduced) reveal.snapTo(1f) else reveal.animateTo(1f, revealSpec)
+    }
+    val k = if (reduced) 1f else reveal.value.coerceIn(0f, 1.08f)
     val textMeasurer = rememberTextMeasurer()
     val axisStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = MoneyFontFamily,
@@ -206,179 +214,185 @@ fun AnalyticsBarChart(
     )
     val peakIndex = values.indices.maxByOrNull { values[it] }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "$selectedLabel · $currency${formatCompactChartAmount(selectedValue)}",
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MoneyFontFamily),
-                fontWeight = FontWeight.SemiBold,
-                color = c.onSurface
-            )
-            Text(
-                text = "Drag or tap bars",
-                style = MaterialTheme.typography.labelSmall,
-                color = c.onSurfaceVariant
-            )
-        }
-
-        var widthPx by remember { mutableFloatStateOf(0f) }
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 50.dp)
-                    .height(148.dp)
-                    .onSizeChanged { widthPx = it.width.toFloat() }
-
-            ) {
-                val w = size.width
-                val h = size.height
-                val top = 14.dp.toPx()
-
-                // Gridlines at 0, 50% and 100% with compact axis labels cleanly clear of bars.
-                listOf(0f, 0.5f, 1f).forEach { f ->
-                    val y = h - (h - top) * f
-                    drawLine(
-                        color = c.outlineVariant.copy(alpha = if (f == 0f) 1f else 0.4f),
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    if (f > 0f) {
-                        drawText(
-                            textMeasurer = textMeasurer,
-                            text = "$currency${formatCompactChartAmount(maxVal * f)}",
-                            topLeft = Offset(0f, y - 14.dp.toPx()),
-                            style = axisStyle
-                        )
-                    }
-                }
-
-                val slotW = w / values.size.coerceAtLeast(1)
-                val barW = (slotW * 0.44f).coerceIn(8.dp.toPx(), 34.dp.toPx())
-                val radius = CornerRadius(barW / 2f, barW / 2f)
-                values.forEachIndexed { i, v ->
-                    val centerX = i * slotW + slotW / 2f
-                    val isSel = i == currentIndex
-                    val isPeak = i == peakIndex
-                    if (isSel) {
-                        drawRoundRect(
-                            color = c.outlineVariant.copy(alpha = 0.28f),
-                            topLeft = Offset(i * slotW + 2.dp.toPx(), 0f),
-                            size = Size((slotW - 4.dp.toPx()).coerceAtLeast(1f), h),
-                            cornerRadius = CornerRadius(12.dp.toPx())
-                        )
-                    }
-                    val bh = ((v.toFloat() / maxVal.toFloat()) * (h - top) * k)
-                        .coerceAtLeast(if (v > 0.0) 4.dp.toPx() else 0f)
-                    val baseColor = when {
-                        isSel -> c.primary
-                        isPeak -> c.tertiary
-                        else -> c.primary.copy(alpha = 0.42f)
-                    }
-                    if (bh > 0f) {
-                        drawRoundRect(
-                            color = baseColor,
-                            topLeft = Offset(centerX - barW / 2f, h - bh),
-                            size = Size(barW, bh),
-                            cornerRadius = radius
-                        )
-                    }
-                }
-            }
-
-            // Accessible clickable slots aligned with bars for tap & TalkBack / UI tests.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val plotWidth = maxOf(maxWidth, 48.dp * values.size)
+        val scrollable = plotWidth > maxWidth
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 50.dp)
-                    .height(148.dp)
-                    .pointerInput(values.size) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { pos ->
-                                val idx = (pos.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
-                                if (idx != activeIndex) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectIndex(idx)
-                                }
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                val idx = (change.position.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
-                                if (idx != activeIndex) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectIndex(idx)
-                                }
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$selectedLabel · $currency${formatCompactChartAmount(selectedValue)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = MoneyFontFamily),
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onSurface
+                )
+                Text(
+                    text = stringResource(if (scrollable) R.string.chart_scroll_bars else R.string.chart_bars),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+
+            Column(Modifier.horizontalScroll(rememberScrollState()).width(plotWidth)) {
+                var widthPx by remember { mutableFloatStateOf(0f) }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 50.dp)
+                            .height(148.dp)
+                            .onSizeChanged { widthPx = it.width.toFloat() }
+
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val top = 14.dp.toPx()
+
+                        // Gridlines at 0, 50% and 100% with compact axis labels cleanly clear of bars.
+                        listOf(0f, 0.5f, 1f).forEach { f ->
+                            val y = h - (h - top) * f
+                            drawLine(
+                                color = c.outlineVariant.copy(alpha = if (f == 0f) 1f else 0.4f),
+                                start = Offset(0f, y),
+                                end = Offset(w, y),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            if (f > 0f) {
+                                drawText(
+                                    textMeasurer = textMeasurer,
+                                    text = "$currency${formatCompactChartAmount(maxVal * f)}",
+                                    topLeft = Offset(0f, y - 14.dp.toPx()),
+                                    style = axisStyle
+                                )
                             }
+                        }
+
+                        val slotW = w / values.size.coerceAtLeast(1)
+                        val barW = (slotW * 0.44f).coerceIn(8.dp.toPx(), 34.dp.toPx())
+                        val radius = CornerRadius(barW / 2f, barW / 2f)
+                        values.forEachIndexed { i, v ->
+                            val centerX = i * slotW + slotW / 2f
+                            val isSel = i == currentIndex
+                            val isPeak = i == peakIndex
+                            if (isSel) {
+                                drawRoundRect(
+                                    color = c.outlineVariant.copy(alpha = 0.28f),
+                                    topLeft = Offset(i * slotW + 2.dp.toPx(), 0f),
+                                    size = Size((slotW - 4.dp.toPx()).coerceAtLeast(1f), h),
+                                    cornerRadius = CornerRadius(12.dp.toPx())
+                                )
+                            }
+                            val bh = ((v.toFloat() / maxVal.toFloat()) * (h - top) * k)
+                                .coerceAtLeast(if (v > 0.0) 4.dp.toPx() else 0f)
+                            val baseColor = when {
+                                isSel -> c.primary
+                                isPeak -> c.tertiary
+                                else -> c.primary.copy(alpha = 0.42f)
+                            }
+                            if (bh > 0f) {
+                                drawRoundRect(
+                                    color = baseColor,
+                                    topLeft = Offset(centerX - barW / 2f, h - bh),
+                                    size = Size(barW, bh),
+                                    cornerRadius = radius
+                                )
+                            }
+                        }
+                    }
+
+                    // Accessible clickable slots aligned with bars for tap & TalkBack / UI tests.
+                    Row(
+                        horizontalArrangement = Arrangement.Absolute.Left,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 50.dp)
+                            .height(148.dp)
+                            .pointerInput(values.size, scrollable) {
+                                if (scrollable) return@pointerInput
+                                detectHorizontalDragGestures(
+                                    onDragStart = { pos ->
+                                        val idx = (pos.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
+                                        if (idx != activeIndex) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectIndex(idx)
+                                        }
+                                    },
+                                    onHorizontalDrag = { change, _ ->
+                                        val idx = (change.position.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
+                                        if (idx != activeIndex) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectIndex(idx)
+                                        }
+                                    }
+                                )
+                            }
+                    ) {
+                        values.forEachIndexed { i, v ->
+                            val label = labels.getOrElse(i) { stringResource(R.string.chart_period, i + 1) }
+                            val isSel = i == currentIndex
+                            val spokenValue = stringResource(R.string.chart_value, label, "$currency${formatCompactChartAmount(v)}")
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(R.string.chart_show, label)
+                                    ) {
+                                        if (i != currentIndex) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(i)
+                                    }
+                                    .semantics {
+                                        contentDescription = spokenValue
+                                        selected = isSel
+                                    }
+                            )
+                        }
+                    }
+
+                    if (widthPx > 0f) {
+                        val slotW = widthPx / values.size
+                        val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
+                        val lines = buildList {
+                            add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to c.primary)
+                            if (prevVal != null && prevVal > 0.01) {
+                                val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
+                                val arrow = if (deltaPct >= 0) "▲" else "▼"
+                                val col = if (deltaPct >= 0) c.financialNegative else c.financialPositive
+                                add(stringResource(R.string.chart_prior_pct, arrow, abs(deltaPct)) to col)
+                            }
+                        }
+                        AnalyticsChartTooltip(
+                            anchorX = currentIndex * slotW + slotW / 2f,
+                            title = selectedLabel,
+                            lines = lines
                         )
                     }
-            ) {
-                values.forEachIndexed { i, v ->
-                    val label = labels.getOrElse(i) { "Period ${i + 1}" }
-                    val isSel = i == currentIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = "Show spending for $label"
-                            ) {
-                                if (i != currentIndex) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(i)
-                            }
-                            .semantics {
-                                contentDescription = "$label, $currency${formatCompactChartAmount(v)}"
-                                stateDescription = if (isSel) "Selected" else "Not selected"
-                            }
-                    )
                 }
-            }
 
-            if (widthPx > 0f) {
-                val slotW = widthPx / values.size
-                val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
-                val lines = buildList {
-                    add("Spent ${CurrencyFormatter.format(selectedValue, currency)}" to c.primary)
-                    if (prevVal != null && prevVal > 0.01) {
-                        val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
-                        val arrow = if (deltaPct >= 0) "▲" else "▼"
-                        val col = if (deltaPct >= 0) c.financialNegative else c.financialPositive
-                        add("$arrow ${abs(deltaPct)}% vs prior" to col)
+                // Keep labels aligned with the chronological Canvas axis in RTL.
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Absolute.Left) {
+                    val dense = values.size > 8
+                    values.forEachIndexed { i, _ ->
+                        val label = labels.getOrElse(i) { "" }
+                        val showText = !dense || i % 2 == 0 || i == values.lastIndex || i == currentIndex
+                        Text(
+                            text = if (showText) label else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (i == currentIndex) c.primary else c.onSurfaceVariant,
+                            fontWeight = if (i == currentIndex) FontWeight.Bold else null,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clearAndSetSemantics {}
+                        )
                     }
                 }
-                AnalyticsChartTooltip(
-                    anchorX = currentIndex * slotW + slotW / 2f,
-                    title = selectedLabel,
-                    lines = lines
-                )
-            }
-        }
-
-        // Bottom X-axis labels cleanly spaced.
-        Row(modifier = Modifier.fillMaxWidth()) {
-            val dense = values.size > 8
-            values.forEachIndexed { i, _ ->
-                val label = labels.getOrElse(i) { "" }
-                val showText = !dense || i % 2 == 0 || i == values.lastIndex || i == currentIndex
-                Text(
-                    text = if (showText) label else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (i == currentIndex) c.primary else c.onSurfaceVariant,
-                    fontWeight = if (i == currentIndex) FontWeight.Bold else null,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clearAndSetSemantics {}
-                )
             }
         }
     }
@@ -437,7 +451,7 @@ fun SpendTrendLineChart(
                 color = c.onSurface
             )
             Text(
-                text = "Drag or tap points",
+                text = stringResource(R.string.chart_points),
                 style = MaterialTheme.typography.labelSmall,
                 color = c.onSurfaceVariant
             )
@@ -451,6 +465,11 @@ fun SpendTrendLineChart(
                     .fillMaxWidth()
                     .padding(top = 52.dp)
                     .height(146.dp)
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(currentIndex.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
+                        stateDescription = "$selectedLabel, $currency${formatCompactChartAmount(selectedValue)}"
+                        setProgress { selectIndex(it.roundToInt().coerceIn(values.indices)); true }
+                    }
                     .onSizeChanged { widthPx = it.width.toFloat() }
                     .pointerInput(values.size, currentIndex) {
                         detectTapGestures { pos ->
@@ -540,12 +559,12 @@ fun SpendTrendLineChart(
                 val padX = with(density) { 8.dp.toPx() }
                 val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
                 val lines = buildList {
-                    add("Spent ${CurrencyFormatter.format(selectedValue, currency)}" to lineColor)
+                    add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to lineColor)
                     if (prevVal != null && prevVal > 0.01) {
                         val diff = selectedValue - prevVal
                         val arrow = if (diff >= 0) "▲" else "▼"
                         val col = if (diff >= 0) c.financialNegative else c.financialPositive
-                        add("$arrow $currency${formatCompactChartAmount(abs(diff))} vs prior" to col)
+                        add(stringResource(R.string.chart_prior, arrow, "$currency${formatCompactChartAmount(abs(diff))}") to col)
                     }
                 }
                 AnalyticsChartTooltip(
@@ -598,15 +617,23 @@ fun DailySpendPulseChart(
     }
 
     val desc = if (spendDays.isEmpty()) {
-        "No daily spending recorded for this period."
+        stringResource(R.string.chart_daily_empty)
     } else {
-        "Daily spending pulse across ${series.size} days. Peak $currency${formatCompactChartAmount(peak?.amount ?: 0.0)} on ${peak?.label}."
+        stringResource(R.string.chart_daily_desc, series.size, "$currency${formatCompactChartAmount(peak?.amount ?: 0.0)}", peak?.label.orEmpty())
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = desc }
+            .semantics {
+                contentDescription = desc
+                if (series.isNotEmpty()) {
+                    val index = selected ?: 0
+                    progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..series.lastIndex.toFloat(), (series.size - 2).coerceAtLeast(0))
+                    stateDescription = "${series[index].label}, $currency${formatCompactChartAmount(series[index].amount)}"
+                    setProgress { onSelect(it.roundToInt().coerceIn(series.indices)); true }
+                }
+            }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -614,13 +641,13 @@ fun DailySpendPulseChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Daily spend pulse",
+                text = stringResource(R.string.chart_daily),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = c.onSurface
             )
             Text(
-                text = "Max $currency${formatCompactChartAmount(peak?.amount ?: 0.0)} · Avg $currency${formatCompactChartAmount(average)}",
+                text = stringResource(R.string.chart_stats, "$currency${formatCompactChartAmount(peak?.amount ?: 0.0)}", "$currency${formatCompactChartAmount(average)}"),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MoneyFontFamily),
                 color = c.onSurfaceVariant
             )
@@ -680,12 +707,12 @@ fun DailySpendPulseChart(
             if (sel != null && widthPx > 0f) {
                 val slotW = widthPx / series.size
                 val lines = buildList {
-                    add((if (sel.amount <= 0.01) "No spending" else "Spent ${CurrencyFormatter.format(sel.amount, currency)}") to c.primary)
+                    add((if (sel.amount <= 0.01) stringResource(R.string.chart_none) else stringResource(R.string.chart_spent, CurrencyFormatter.format(sel.amount, currency))) to c.primary)
                     if (average > 0.01 && sel.amount > 0.01) {
                         val note = if (sel.amount >= average) {
-                            "$currency${formatCompactChartAmount(sel.amount - average)} above avg"
+                            stringResource(R.string.chart_above, "$currency${formatCompactChartAmount(sel.amount - average)}")
                         } else {
-                            "$currency${formatCompactChartAmount(average - sel.amount)} below avg"
+                            stringResource(R.string.chart_below, "$currency${formatCompactChartAmount(average - sel.amount)}")
                         }
                         add(note to null)
                     }
@@ -747,10 +774,12 @@ fun InteractiveCategoryDonutChart(
     val haptic = LocalHapticFeedback.current
 
     val chartDesc = if (categories.isEmpty()) {
-        "Category spending donut chart, no expenses recorded."
+        stringResource(R.string.chart_category_empty)
     } else {
-        val top = categories.take(3).joinToString(", ") { "${it.category} ${(it.percentage * 100).roundToInt()} percent" }
-        "Category spending breakdown. Top categories: $top. Tap a slice to inspect."
+        val top = categories.take(3).map {
+            stringResource(R.string.chart_category_share, it.category, (it.percentage * 100).roundToInt())
+        }.joinToString(", ")
+        stringResource(R.string.chart_categories, top)
     }
 
     Box(
@@ -823,7 +852,7 @@ fun InteractiveCategoryDonutChart(
             modifier = Modifier.width(120.dp)
         ) {
             Text(
-                text = sel?.category?.uppercase() ?: "TOTAL",
+                text = sel?.category?.uppercase() ?: stringResource(R.string.chart_total),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -841,7 +870,7 @@ fun InteractiveCategoryDonutChart(
             )
             if (sel != null) {
                 Text(
-                    text = "${(sel.percentage * 100).roundToInt()}% of spend",
+                    text = stringResource(R.string.chart_share, (sel.percentage * 100).roundToInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )

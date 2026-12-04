@@ -91,9 +91,11 @@ fun MainDashboard(
     appContainer: AppContainer,
     rootNavController: NavHostController,
     pendingWidgetAction: String? = null,
-    onWidgetActionConsumed: () -> Unit = {}
+    onWidgetActionConsumed: () -> Unit = {},
+    tabState: androidx.compose.runtime.MutableState<DashboardTab> = rememberSaveable { mutableStateOf(DashboardTab.GROUPS) },
+    onUnreadCountChanged: (Int) -> Unit = {}
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(DashboardTab.GROUPS) }
+    var selectedTab by tabState
     var isSettingsSubScreenOpen by remember { mutableStateOf(false) }
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
@@ -127,6 +129,7 @@ fun MainDashboard(
         // Your own actions are never "unread"; only other members' activity counts.
         activities.count { it.timestamp.seconds > lastSeen && it.actorUid != currentUid }
     }
+    androidx.compose.runtime.LaunchedEffect(unreadCount) { onUnreadCountChanged(unreadCount) }
     // Opening the Activity tab (or new items arriving while it is open) marks everything read.
     androidx.compose.runtime.LaunchedEffect(selectedTab, activities.firstOrNull()?.id) {
         if (selectedTab == DashboardTab.ACTIVITY) mainViewModel.markActivitySeen()
@@ -323,23 +326,6 @@ fun MainDashboard(
                     )
                 )
         ) {
-            if (wide) {
-                // M3 Expressive wide navigation rail (collapsed): same items, expressive indicator and spacing.
-                androidx.compose.material3.WideNavigationRail(header = { fab?.let { Spacer(Modifier.height(8.dp)); if (it === groupsFab) groupsFabMenu(Modifier) else it() } }) {
-                    // Short landscape windows can't fit five destinations; let the rail scroll.
-                    androidx.compose.foundation.layout.Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        DashboardTab.entries.forEach { tab ->
-                            androidx.compose.material3.WideNavigationRailItem(
-                                railExpanded = false,
-                                selected = selectedTab == tab,
-                                onClick = { selectedTab = tab },
-                                icon = { tabItem(tab) { SymbolIcon(tab.icon, contentDescription = null, filled = selectedTab == tab) } },
-                                label = { Text(tab.label) }
-                            )
-                        }
-                    }
-                }
-            }
             androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
             com.opensplit.ui.components.OfflineBanner()
             // Pull down on any tab to refresh. Firestore streams live, so a refresh means: flush queued
@@ -523,9 +509,12 @@ fun MainDashboard(
             action = fab.takeIf { it !== groupsFab }
         )
     }
-    if (!wide && showBottomBar && fab === groupsFab) {
-        // Above the nav bar: its 12dp padding + 72dp height + 16dp gap.
-        groupsFabMenu(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 100.dp))
+    if (wide || showBottomBar) {
+        val actionModifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+            .navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 100.dp)
+        if (fab === groupsFab) groupsFabMenu(actionModifier)
+        else if (wide && fab != null) Box(actionModifier) { fab() }
+
     }
     }
 

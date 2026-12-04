@@ -38,51 +38,21 @@ import kotlin.math.hypot
 
 
 
-// ==========================================
-// Sage (default): Material tonal scheme from a green seed, so surfaces carry a
-// soft tint instead of flat grey, like Pixel apps.
-// ==========================================
-internal val SageLightColorScheme = lightColorScheme(
-    primary = Color(0xFF4C662B), onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCDEDA3), onPrimaryContainer = Color(0xFF354E16),
-    secondary = Color(0xFF586249), onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDCE7C8), onSecondaryContainer = Color(0xFF404A33),
-    tertiary = Color(0xFF386663), onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFBCECE7), onTertiaryContainer = Color(0xFF1F4E4B),
-    surface = Color(0xFFF9FAEF), onSurface = Color(0xFF1A1C16),
-    surfaceVariant = Color(0xFFE1E4D5), onSurfaceVariant = Color(0xFF44483D),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF3F4E9),
-    surfaceContainer = Color(0xFFEEEFE3), surfaceContainerHigh = Color(0xFFE8E9DE),
-    surfaceContainerHighest = Color(0xFFE2E3D8),
-    surfaceBright = Color(0xFFF9FAEF), surfaceDim = Color(0xFFDADBD0),
-    background = Color(0xFFF9FAEF), onBackground = Color(0xFF1A1C16),
-    outline = Color(0xFF75796C), outlineVariant = Color(0xFFC5C8BA),
-    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
-    inverseSurface = Color(0xFF2F312A), inverseOnSurface = Color(0xFFF1F2E6),
-    inversePrimary = Color(0xFFB1D18A)
-)
+private const val SageSeed = 0xFF4C662B
+internal val SageLightColorScheme by lazy { sageScheme(false) }
+internal val SageDarkColorScheme by lazy { sageScheme(true) }
 
-internal val SageDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFB1D18A), onPrimary = Color(0xFF1F3701),
-    primaryContainer = Color(0xFF354E16), onPrimaryContainer = Color(0xFFCDEDA3),
-    secondary = Color(0xFFBFCBAD), onSecondary = Color(0xFF2A331E),
-    secondaryContainer = Color(0xFF404A33), onSecondaryContainer = Color(0xFFDCE7C8),
-    tertiary = Color(0xFFA0D0CB), onTertiary = Color(0xFF003735),
-    tertiaryContainer = Color(0xFF1F4E4B), onTertiaryContainer = Color(0xFFBCECE7),
-    surface = Color(0xFF12140E), onSurface = Color(0xFFE2E3D8),
-    surfaceVariant = Color(0xFF44483D), onSurfaceVariant = Color(0xFFC5C8BA),
-    surfaceContainerLowest = Color(0xFF0C0F09), surfaceContainerLow = Color(0xFF1A1C16),
-    surfaceContainer = Color(0xFF1E201A), surfaceContainerHigh = Color(0xFF282B24),
-    surfaceContainerHighest = Color(0xFF33362E),
-    surfaceBright = Color(0xFF383A32), surfaceDim = Color(0xFF12140E),
-    background = Color(0xFF12140E), onBackground = Color(0xFFE2E3D8),
-    outline = Color(0xFF8F9285), outlineVariant = Color(0xFF44483D),
-    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE2E3D8), inverseOnSurface = Color(0xFF2F312A),
-    inversePrimary = Color(0xFF4C662B)
-)
+private fun sageScheme(dark: Boolean): ColorScheme {
+  val seed = SageSeed.toInt()
+  val lab = DoubleArray(3)
+  ColorUtils.colorToLAB(seed, lab)
+  val hue = kotlin.math.atan2(lab[2], lab[1])
+  fun accent(chroma: Double, rotation: Double): Int {
+    val angle = hue + Math.toRadians(rotation)
+    return ColorUtils.LABToColor(50.0, chroma * kotlin.math.cos(angle), chroma * kotlin.math.sin(angle))
+  }
+  return wallpaperColorScheme(seed, accent(16.0, 0.0), accent(24.0, 60.0), dark)
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -175,11 +145,21 @@ fun OpenSplitTheme(
   )
 
   // System "Remove animations" sets the animator scale to 0; honour it like the in-app toggle.
-  val reduce = reduceMotion || remember(context) {
-    android.provider.Settings.Global.getFloat(
-      context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-    ) == 0f
+  val resolver = context.contentResolver
+  fun systemMotionDisabled() = android.provider.Settings.Global.getFloat(
+    resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+  ) == 0f
+  var systemReduced by remember(resolver) { mutableStateOf(systemMotionDisabled()) }
+  DisposableEffect(resolver) {
+    val observer = object : android.database.ContentObserver(Handler(Looper.getMainLooper())) {
+      override fun onChange(selfChange: Boolean) { systemReduced = systemMotionDisabled() }
+    }
+    resolver.registerContentObserver(android.provider.Settings.Global.getUriFor(
+      android.provider.Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+    systemReduced = systemMotionDisabled()
+    onDispose { resolver.unregisterContentObserver(observer) }
   }
+  val reduce = reduceMotion || systemReduced
   SideEffect { OpenSplitMotion.reduced = reduce }
 
   MaterialExpressiveTheme(
@@ -292,7 +272,7 @@ internal fun wallpaperColorScheme(primary: Int, secondary: Int, tertiary: Int, d
   val t = TonalPalette(tertiary, maxChroma = 40.0)
   val n = TonalPalette(primary, maxChroma = 6.0)
   val v = TonalPalette(primary, maxChroma = 12.0)
-  return if (dark) darkColorScheme(
+  val scheme = if (dark) darkColorScheme(
     primary = p.tone(80), onPrimary = p.tone(20),
     primaryContainer = p.tone(30), onPrimaryContainer = p.tone(90),
     secondary = s.tone(80), onSecondary = s.tone(20),
@@ -326,6 +306,17 @@ internal fun wallpaperColorScheme(primary: Int, secondary: Int, tertiary: Int, d
     outline = v.tone(50), outlineVariant = v.tone(80),
     inverseSurface = n.tone(20), inverseOnSurface = n.tone(95),
     inversePrimary = p.tone(80)
+  )
+  // Fixed accent roles retain their tones across light and dark themes.
+  // Material error roles deliberately retain their semantic red.
+  return scheme.copy(
+    surfaceTint = scheme.primary,
+    primaryFixed = p.tone(90), primaryFixedDim = p.tone(80),
+    onPrimaryFixed = p.tone(10), onPrimaryFixedVariant = p.tone(30),
+    secondaryFixed = s.tone(90), secondaryFixedDim = s.tone(80),
+    onSecondaryFixed = s.tone(10), onSecondaryFixedVariant = s.tone(30),
+    tertiaryFixed = t.tone(90), tertiaryFixedDim = t.tone(80),
+    onTertiaryFixed = t.tone(10), onTertiaryFixedVariant = t.tone(30)
   )
 }
 

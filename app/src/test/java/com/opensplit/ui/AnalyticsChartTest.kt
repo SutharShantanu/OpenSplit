@@ -1,5 +1,8 @@
 package com.opensplit.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,6 +28,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class AnalyticsChartTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp-xxhdpi")
+    fun denseBarsRemainReachableAtLargeFontScaleInRtl() {
+        val selected = mutableIntStateOf(0)
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 2f)
+            ) {
+                OpenSplitTheme(dynamicColor = false) {
+                    CashFlowBarChart(List(12) { 100.0 }, (1..12).map { "Month $it" }, "₹",
+                        selected.intValue, { selected.intValue = it })
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Month 12,", substring = true)
+            .performScrollTo().assertWidthIsAtLeast(48.dp).assertIsDisplayed().performClick()
+        assertEquals(11, selected.intValue)
+    }
 
     @Test
     fun selectingBarUpdatesAccessiblePeriodSummary() {

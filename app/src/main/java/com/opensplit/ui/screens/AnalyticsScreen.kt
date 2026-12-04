@@ -97,8 +97,9 @@ fun AnalyticsScreen(
     var chartMode by rememberSaveable { mutableStateOf("Weekly") } // "Weekly" or "Monthly" in Month mode
     var chartStyle by rememberSaveable { mutableStateOf(ChartStyle.BARS) }
     var selectedChartIndex by remember { mutableIntStateOf(0) }
-    var showPeriodPickerDialog by remember { mutableStateOf(false) }
-    var showGroupPickerSheet by remember { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showPeriodPickerDialog by rememberSaveable { mutableStateOf(false) }
+    var showGroupPickerSheet by rememberSaveable { mutableStateOf(false) }
     var budgetEditCategory by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -154,81 +155,33 @@ fun AnalyticsScreen(
                             .wrapContentWidth(Alignment.CenterHorizontally)
                             .widthIn(max = 860.dp)
                     ) {
-                        // Top Controls: Group picker + Week/Month/Year/All + Navigator + Spend basis + Sub-tabs
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = OpenSplitTokens.SpaceLG)
-                                .padding(top = OpenSplitTokens.SpaceSM, bottom = OpenSplitTokens.SpaceXS),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = OpenSplitTokens.SpaceLG),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            GroupScopeBar(
-                                state = analyticsState,
-                                onOpenPicker = { showGroupPickerSheet = true },
-                                onClearGroup = { viewModel.selectGroupScope(null) }
-                            )
-
-                            com.opensplit.ui.components.ConnectedChoiceGroup(
-                                options = AnalyticsPeriodType.entries.map { it.label },
-                                selectedIndex = analyticsState.periodType.ordinal,
-                                onSelect = {
-                                    viewModel.setPeriodType(AnalyticsPeriodType.entries[it])
-                                    selectedChartIndex = 0
-                                }
-                            )
-
-                            if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME) {
-                                PeriodSelectorBar(
-                                    label = analyticsState.periodLabel,
-                                    canGoForward = analyticsState.canGoForward,
-                                    onPrevious = {
-                                        viewModel.previousPeriod()
-                                        selectedChartIndex = 0
-                                    },
-                                    onNext = {
-                                        viewModel.nextPeriod()
-                                        selectedChartIndex = 0
-                                    },
-                                    onOpenPicker = { showPeriodPickerDialog = true }
+                            Box(Modifier.weight(1f)) {
+                                com.opensplit.ui.components.ConnectedChoiceGroup(
+                                    options = InsightsSubTab.entries.map { it.label },
+                                    selectedIndex = selectedSubTab.ordinal,
+                                    onSelect = { selectedSubTab = InsightsSubTab.entries[it] }
                                 )
                             }
-
-                            // Spend basis & active category filter strip
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AnalyticsSpendBasis.entries.forEach { basis ->
-                                    FilterChip(
-                                        selected = analyticsState.spendBasis == basis,
-                                        onClick = { viewModel.setSpendBasis(basis) },
-                                        label = { Text(basis.label) }
-                                    )
-                                }
-                                analyticsState.selectedCategory?.let { activeCat ->
-                                    FilterChip(
-                                        selected = true,
-                                        onClick = { viewModel.selectCategory(null) },
-                                        label = { Text(activeCat) },
-                                        trailingIcon = {
-                                            SymbolIcon(
-                                                symbol = OpenSplitIcons.Close,
-                                                contentDescription = "Clear $activeCat filter",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    )
-                                }
+                            IconButton(onClick = { showFilters = true }) {
+                                SymbolIcon(OpenSplitIcons.Tune, androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_filters))
                             }
+                        }
 
-                            com.opensplit.ui.components.ConnectedChoiceGroup(
-                                options = InsightsSubTab.entries.map { it.label },
-                                selectedIndex = selectedSubTab.ordinal,
-                                onSelect = { selectedSubTab = InsightsSubTab.entries[it] }
-                            )
+                        val scopeSummary = listOfNotNull(
+                            analyticsState.periodLabel,
+                            analyticsState.spendBasis.label,
+                            analyticsState.selectedGroupId?.let { id ->
+                                analyticsState.groupDisplayNames[id] ?: analyticsState.groups.find { it.id == id }?.name
+                            } ?: "All groups",
+                            analyticsState.selectedCategory
+                        ).joinToString(" · ")
+                        val filterSummary: @Composable () -> Unit = {
+                            Text(scopeSummary, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         SlidingTabHost(
@@ -240,6 +193,7 @@ fun AnalyticsScreen(
                         ) { tab ->
                             when (tab) {
                                 InsightsSubTab.OVERVIEW -> InsightsOverviewTab(
+                                    filterSummary = filterSummary,
                                     analyticsState = analyticsState,
                                     budgets = budgets,
                                     chartMode = chartMode,
@@ -254,6 +208,7 @@ fun AnalyticsScreen(
                                 )
 
                                 InsightsSubTab.CATEGORIES -> InsightsCategoriesTab(
+                                    filterSummary = filterSummary,
                                     analyticsState = analyticsState,
                                     budgets = budgets,
                                     onSelectCategory = { cat -> viewModel.selectCategory(cat) },
@@ -262,6 +217,7 @@ fun AnalyticsScreen(
                                 )
 
                                 InsightsSubTab.BUDGETS_AI -> InsightsBudgetsAndAiTab(
+                                    filterSummary = filterSummary,
                                     analyticsState = analyticsState,
                                     budgets = budgets,
                                     insightsState = insights,
@@ -273,6 +229,83 @@ fun AnalyticsScreen(
                         }
                     }
 
+                    if (showFilters && !showGroupPickerSheet && !showPeriodPickerDialog) {
+                        ModalBottomSheet(onDismissRequest = { showFilters = false }) {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = OpenSplitTokens.SpaceLG).navigationBarsPadding().padding(bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_filters),
+                                    style = MaterialTheme.typography.headlineSmall)
+                                GroupScopeBar(
+                                    state = analyticsState,
+                                    onOpenPicker = { showGroupPickerSheet = true },
+                                    onClearGroup = { viewModel.selectGroupScope(null) }
+                                )
+
+                                Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_period), style = MaterialTheme.typography.titleSmall)
+                                com.opensplit.ui.components.ConnectedChoiceGroup(
+                                    options = AnalyticsPeriodType.entries.map { it.label },
+                                    selectedIndex = analyticsState.periodType.ordinal,
+                                    onSelect = {
+                                        viewModel.setPeriodType(AnalyticsPeriodType.entries[it])
+                                        selectedChartIndex = 0
+                                    }
+                                )
+
+                                if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME) {
+                                    PeriodSelectorBar(
+                                        label = analyticsState.periodLabel,
+                                        canGoForward = analyticsState.canGoForward,
+                                        onPrevious = {
+                                            viewModel.previousPeriod()
+                                            selectedChartIndex = 0
+                                        },
+                                        onNext = {
+                                            viewModel.nextPeriod()
+                                            selectedChartIndex = 0
+                                        },
+                                        onOpenPicker = { showPeriodPickerDialog = true }
+                                    )
+                                }
+
+                                Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_spend_basis), style = MaterialTheme.typography.titleSmall)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AnalyticsSpendBasis.entries.forEach { basis ->
+                                        FilterChip(
+                                            selected = analyticsState.spendBasis == basis,
+                                            onClick = { viewModel.setSpendBasis(basis) },
+                                            label = { Text(basis.label) }
+                                        )
+                                    }
+                                    analyticsState.selectedCategory?.let { activeCat ->
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { viewModel.selectCategory(null) },
+                                            label = { Text(activeCat) },
+                                            trailingIcon = {
+                                                SymbolIcon(
+                                                    symbol = OpenSplitIcons.Close,
+                                                    contentDescription = "Clear $activeCat filter",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                                Button(onClick = { showFilters = false }, modifier = Modifier.align(Alignment.End)) {
+                                    Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_done))
+                                }
+                            }
+                        }
+                    }
                     if (showGroupPickerSheet) {
                         AnalyticsGroupPickerSheet(
                             groups = analyticsState.groups,
@@ -508,6 +541,7 @@ private fun PeriodSelectorBar(
 
 @Composable
 private fun InsightsOverviewTab(
+    filterSummary: @Composable () -> Unit,
     analyticsState: AnalyticsUiState,
     budgets: Map<String, Double>,
     chartMode: String,
@@ -529,6 +563,7 @@ private fun InsightsOverviewTab(
             .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
+        filterSummary()
         // 1. Compact Hero Spend Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -842,28 +877,13 @@ private fun InsightsOverviewTab(
 
 @Composable
 private fun InsightsCategoriesTab(
+    filterSummary: @Composable () -> Unit,
     analyticsState: AnalyticsUiState,
     budgets: Map<String, Double>,
     onSelectCategory: (String?) -> Unit,
     onEditBudget: (String) -> Unit,
     onNavigateToExpenseDetail: (String, String) -> Unit
 ) {
-    if (analyticsState.categoryBreakdown.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(OpenSplitTokens.SpaceLG),
-            contentAlignment = Alignment.Center
-        ) {
-            com.opensplit.ui.components.ExpressiveEmptyState(
-                title = "No category expenses",
-                subtitle = "No categorized expenses were recorded in ${analyticsState.periodLabel}.",
-                symbol = OpenSplitIcons.SplitShares
-            )
-        }
-        return
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -871,6 +891,17 @@ private fun InsightsCategoriesTab(
         contentPadding = PaddingValues(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
+        item { filterSummary() }
+        if (analyticsState.categoryBreakdown.isEmpty()) {
+            item {
+                com.opensplit.ui.components.ExpressiveEmptyState(
+                    title = "No category expenses",
+                    subtitle = "No categorized expenses were recorded in ${analyticsState.periodLabel}.",
+                    symbol = OpenSplitIcons.SplitShares
+                )
+            }
+            return@LazyColumn
+        }
         item {
             Card(
                 shape = MaterialTheme.shapes.extraLarge,
@@ -1040,6 +1071,7 @@ private fun InsightsCategoriesTab(
 
 @Composable
 private fun InsightsBudgetsAndAiTab(
+    filterSummary: @Composable () -> Unit,
     analyticsState: AnalyticsUiState,
     budgets: Map<String, Double>,
     insightsState: InsightsState,
@@ -1055,6 +1087,7 @@ private fun InsightsBudgetsAndAiTab(
             .padding(top = OpenSplitTokens.SpaceSM, bottom = com.opensplit.ui.components.FloatingNavBarClearance),
         verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
     ) {
+        filterSummary()
         if (analyticsState.localInsights.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),

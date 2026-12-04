@@ -32,4 +32,15 @@
 - `./gradlew :app:assembleDebug :app:lintDebug` — passed.
 - Installed the debug build on the Android 16 emulator and inspected the Insights screen and chart accessibility tree. Period buttons were visible with period/value labels; chart selection updates the selected-period summary. The emulator's pre-existing account data was retained by building with a higher debug version code.
 
-**Remaining note:** This is a focused flow audit, not a claim that every screen conforms to every component in the kit. The kit's `SearchBar`, adaptive navigation suite, tablet/foldable pane behavior, and PDF in-app preview remain separate work.
+**Remaining note:** This is a focused flow audit, not a claim that every screen conforms to every component in the kit. The shared search field and signed-in navigation shell have since been implemented. Physical foldable posture testing and PDF preview are outside this finance-flow review.
+
+
+## Current Android implementation
+
+| Guide | Implementation and verification |
+| --- | --- |
+| Brand and seed palettes | The Sage fallback uses the existing tonal palette generator with one OpenSplit seed for both themes, including the fixed accent roles. System dynamic color and wallpaper-derived colors remain separate user choices. WallpaperColorSchemeTest checks text contrast in both Sage themes. |
+| Motion | Add Expense skips its microphone loops when reduced motion is active. The theme observes Android animator-scale changes while the app is open. The bar chart reveals with a spatial spring and snaps when motion is reduced. |
+| Screen patterns and platforms | The signed-in Compose shell owns the rail from 600dp. Short windows omit its header. Creation actions stay in the dashboard content. The same rail is available on detail routes, and taller windows can expand it. |
+| Accessibility | The cash-flow plot and its axis scroll together when 48dp period targets exceed available width. A 320dp RTL test at 200% font scale scrolls to the twelfth period and selects it. Trend and daily charts expose adjustable range actions. Chart descriptions and hints use Android string resources. |
+| Existing projects and review | The dashboard retains its five destinations and compact floating bar. The expense date and time controls edit the existing expense timestamp. A clock dial and keyboard entry serve the same field. |

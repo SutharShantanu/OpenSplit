@@ -238,8 +238,9 @@ fun AddExpenseScreen(
             var notes by remember { mutableStateOf(editingExpense?.notes ?: "") }
             var isNotesEditing by remember { mutableStateOf(false) }
             val notesFocusRequester = remember { FocusRequester() }
-            var selectedDateMillis by remember { mutableStateOf(editingExpense?.date?.toDate()?.time ?: System.currentTimeMillis()) }
-            var showDatePicker by remember { mutableStateOf(false) }
+            var selectedDateMillis by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(editingExpense?.date?.toDate()?.time ?: System.currentTimeMillis()) }
+            var showTimePicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            var showDatePicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             var showInvitePersonDialog by remember { mutableStateOf(false) }
             var multiplePayers by remember { mutableStateOf(editingExpense?.multiPayer != null) }
             val payerAmounts = remember {
@@ -1072,6 +1073,17 @@ fun AddExpenseScreen(
                         )
                     }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.expense_time),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val timeLabel = androidx.compose.ui.res.stringResource(com.opensplit.R.string.change_expense_time)
+                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
+                        modifier = Modifier.semantics { contentDescription = timeLabel },
+                        onClick = { showTimePicker = true }) {
+                        Text(android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(selectedDateMillis)))
+                    }
+                }
                 if (isNotesEditing) {
                     OutlinedTextField(
                         value = notes,
@@ -1828,13 +1840,49 @@ fun AddExpenseScreen(
                 } // end Category..Split-mode/Save Column
                 } // end else (Manual Entry tab)
 
+                if (showTimePicker) {
+                    val local = java.util.Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
+                    val time = rememberTimePickerState(local.get(java.util.Calendar.HOUR_OF_DAY),
+                        local.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context))
+                    var dial by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+                    AlertDialog(
+                        onDismissRequest = { showTimePicker = false },
+                        title = { Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.expense_time)) },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (dial) TimePicker(time, layoutType = TimePickerLayoutType.Vertical) else TimeInput(time)
+                                TextButton(onClick = { dial = !dial }) {
+                                    Text(androidx.compose.ui.res.stringResource(if (dial) com.opensplit.R.string.type_time else com.opensplit.R.string.use_clock))
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = {
+                            local.set(java.util.Calendar.HOUR_OF_DAY, time.hour)
+                            local.set(java.util.Calendar.MINUTE, time.minute)
+                            selectedDateMillis = local.timeInMillis
+                            showTimePicker = false
+                        }) { Text(androidx.compose.ui.res.stringResource(android.R.string.ok)) } },
+                        dismissButton = { TextButton(onClick = { showTimePicker = false }) {
+                            Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
+                        } }
+                    )
+                }
                 if (showDatePicker) {
-                    val dateState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+                    val local = java.util.Calendar.getInstance().apply { timeInMillis = selectedDateMillis }
+                    val utcDate = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                        clear()
+                        set(local.get(java.util.Calendar.YEAR), local.get(java.util.Calendar.MONTH), local.get(java.util.Calendar.DAY_OF_MONTH))
+                    }
+                    val dateState = rememberDatePickerState(initialSelectedDateMillis = utcDate.timeInMillis)
                     DatePickerDialog(
                         onDismissRequest = { showDatePicker = false },
                         confirmButton = {
                             TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = {
-                                dateState.selectedDateMillis?.let { selectedDateMillis = it }
+                                dateState.selectedDateMillis?.let {
+                                    utcDate.timeInMillis = it
+                                    local.set(utcDate.get(java.util.Calendar.YEAR), utcDate.get(java.util.Calendar.MONTH), utcDate.get(java.util.Calendar.DAY_OF_MONTH))
+                                    selectedDateMillis = local.timeInMillis
+                                }
                                 showDatePicker = false
                             }) { Text("OK") }
                         },

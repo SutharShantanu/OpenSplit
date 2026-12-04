@@ -23,6 +23,18 @@ class WallpaperColorSchemeTest {
     }
 
     @Test
+    fun sageTextRolesMeetContrastInBothThemes() {
+        for (scheme in listOf(com.opensplit.ui.theme.SageLightColorScheme, com.opensplit.ui.theme.SageDarkColorScheme)) {
+            assertReadable("primary", scheme.primary, scheme.onPrimary)
+            assertReadable("secondary", scheme.secondary, scheme.onSecondary)
+            assertReadable("tertiary", scheme.tertiary, scheme.onTertiary)
+            assertReadable("surface", scheme.surface, scheme.onSurface)
+            assertReadable("error", scheme.error, scheme.onError)
+            assertReadable("fixed", scheme.primaryFixed, scheme.onPrimaryFixedVariant)
+        }
+    }
+
+    @Test
     fun textStaysReadableForAnyWallpaperColour() {
         for (seed in seeds) for (dark in listOf(false, true)) {
             val c = wallpaperColorScheme(seed, seed, seed, dark)

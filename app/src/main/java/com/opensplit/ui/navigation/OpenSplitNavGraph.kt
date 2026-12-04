@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
@@ -83,7 +84,6 @@ fun OpenSplitNavGraph(
                 MainNavHost(
                     navController = navController,
                     appContainer = appContainer,
-                    authViewModel = authViewModel,
                     pendingWidgetAction = pendingWidgetAction,
                     onWidgetActionConsumed = onWidgetActionConsumed
                 )
@@ -114,9 +114,35 @@ fun AuthNavHost(navController: NavHostController, authViewModel: AuthViewModel) 
 fun MainNavHost(
     navController: NavHostController,
     appContainer: AppContainer,
-    authViewModel: AuthViewModel,
     pendingWidgetAction: String? = null,
     onWidgetActionConsumed: () -> Unit = {}
+) {
+    val tab = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.opensplit.ui.screens.DashboardTab.GROUPS) }
+    var unread by remember { mutableStateOf(0) }
+    val entry by navController.currentBackStackEntryAsState()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val railVisible = maxWidth >= 600.dp && entry != null && entry?.destination?.route != "permission_primer"
+        val shortWindow = maxHeight < 500.dp
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+            if (railVisible) {
+                DashboardRail(tab.value, unread, shortWindow) { destination ->
+                    tab.value = destination
+                    if (entry?.destination?.route != "home") navController.popBackStack("home", false)
+                }
+            }
+            SignedInDestinations(navController, appContainer, tab, { unread = it }, pendingWidgetAction, onWidgetActionConsumed)
+        }
+    }
+}
+
+@Composable
+private fun SignedInDestinations(
+    navController: NavHostController,
+    appContainer: AppContainer,
+    tab: androidx.compose.runtime.MutableState<com.opensplit.ui.screens.DashboardTab>,
+    onUnreadCountChanged: (Int) -> Unit,
+    pendingWidgetAction: String?,
+    onWidgetActionConsumed: () -> Unit
 ) {
     val hasCompletedPrimer by appContainer.userPreferencesRepository.hasCompletedPermissionPrimer.collectAsStateWithLifecycle(initialValue = true)
     val startDest = if (!hasCompletedPrimer) "permission_primer" else "home"
@@ -151,6 +177,8 @@ fun MainNavHost(
             com.opensplit.ui.screens.MainDashboard(
                 appContainer = appContainer,
                 rootNavController = navController,
+                tabState = tab,
+                onUnreadCountChanged = onUnreadCountChanged,
                 pendingWidgetAction = pendingWidgetAction ?: inAppAction,
                 onWidgetActionConsumed = { onWidgetActionConsumed(); inAppAction = null }
             )

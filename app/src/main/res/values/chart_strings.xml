@@ -1,0 +1,24 @@
+<resources>
+    <string name="chart_empty">No spending in this period</string>
+    <string name="chart_points">Drag or tap points</string>
+    <string name="chart_bars">Drag or tap bars</string>
+    <string name="chart_period">Period %1$d</string>
+    <string name="chart_show">Show spending for %1$s</string>
+    <string name="chart_daily_empty">No daily spending recorded for this period.</string>
+    <string name="chart_daily_desc">Daily spending across %1$d days. Peak %2$s on %3$s.</string>
+    <string name="chart_category_empty">Category spending, no expenses recorded.</string>
+    <string name="chart_category_share">%1$s %2$d percent</string>
+    <string name="chart_categories">Category spending breakdown. Top categories: %1$s.</string>
+    <string name="chart_daily">Daily spend pulse</string>
+    <string name="chart_stats">Max %1$s · Avg %2$s</string>
+    <string name="chart_total">TOTAL</string>
+    <string name="chart_share">%1$d%% of spend</string>
+    <string name="chart_spent">Spent %1$s</string>
+    <string name="chart_none">No spending</string>
+    <string name="chart_above">%1$s above average</string>
+    <string name="chart_below">%1$s below average</string>
+    <string name="chart_prior_pct">%1$s %2$d%% vs prior</string>
+    <string name="chart_prior">%1$s %2$s vs prior</string>
+    <string name="chart_value">%1$s, %2$s</string>
+    <string name="chart_scroll_bars">Swipe to scroll, tap a bar for details</string>
+</resources>

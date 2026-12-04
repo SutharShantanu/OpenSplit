@@ -2,7 +2,6 @@
 
 package com.opensplit.ui.components
 
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,16 +53,7 @@ import kotlinx.coroutines.CancellationException
  * preference ([LocalReduceMotion]) or the Android system animator duration scale (`0`).
  */
 @Composable
-fun rememberReducedMotion(): Boolean {
-    val inApp = LocalReduceMotion.current
-    val context = LocalContext.current
-    val sysOff = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-    }
-    return inApp || sysOff
-}
+fun rememberReducedMotion(): Boolean = LocalReduceMotion.current
 
 /** Semantic haptic moments aligned with M3 Expressive Kit. */
 enum class ExpressiveHaptic {
