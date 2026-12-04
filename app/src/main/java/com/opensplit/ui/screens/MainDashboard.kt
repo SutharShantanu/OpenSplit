@@ -45,7 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,16 +83,6 @@ enum class DashboardTab(val label: String, val icon: Symbol) {
 /** Material 3 window-size breakpoints: rail from Medium (600dp), 2-pane detail from Expanded (840dp). */
 internal fun useNavigationRail(screenWidthDp: Int): Boolean = screenWidthDp >= 600
 internal fun useTwoPaneDetail(screenWidthDp: Int): Boolean = screenWidthDp >= 840
-
-private val DashboardHeaderShape = GenericShape { size, _ ->
-    val edgeY = size.height * 0.88f
-    moveTo(0f, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width, edgeY)
-    cubicTo(size.width * 0.76f, edgeY, size.width * 0.72f, size.height, size.width * 0.5f, size.height)
-    cubicTo(size.width * 0.28f, size.height, size.width * 0.24f, edgeY, 0f, edgeY)
-    close()
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -291,7 +281,12 @@ fun MainDashboard(
             else -> MaterialTheme.typography.headlineLarge
         }
         Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.matchParentSize().background(headerColor, DashboardHeaderShape))
+            Box(
+                Modifier.matchParentSize().background(
+                    headerColor,
+                    RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
+                )
+            )
             TopAppBar(
                 expandedHeight = 88.dp,
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
