@@ -53,6 +53,8 @@ interface FriendRepository {
 interface GroupRepository {
     fun getGroupsForUser(userId: String): Flow<List<Group>>
     suspend fun getGroup(groupId: String): Group?
+    /** Live group document: cached/local value first, then every server update (e.g. new members). */
+    fun getGroupFlow(groupId: String): Flow<Group?>
     /** The hidden two-person group between [me] and [other], created on first use. */
     suspend fun getOrCreateDirectGroup(me: String, other: String, currency: String): Result<Group>
     suspend fun createGroup(group: Group): Result<String>

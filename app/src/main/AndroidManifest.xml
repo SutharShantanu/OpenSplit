@@ -68,11 +68,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!--
-              Catches the Firebase Auth password-reset email link so "set new password" happens
-              in-app instead of on Firebase's hosted page. Requires this app's SHA-256 fingerprint
-              to be registered on the Android app in Firebase Console (Project settings > your app)
-              for Android to verify this as an App Link; otherwise the link opens in a browser and
-              falls back to Firebase's own hosted reset page — still functional, just not in-app.
+              App Links for group/friend invites and Firebase Auth password-reset emails.
+              Both require this app's SHA-256 fingerprint in hosting/.well-known/assetlinks.json
+              (invites and reset links) and in Firebase Console > Project settings (reset links).
+              Without verification Android still routes an explicit in-app tap here, but a plain
+              browser tap falls back to the hosting landing page.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -80,7 +80,21 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="${firebaseAuthActionHost}" />
+                    android:host="${firebaseAuthActionHost}"
+                    android:pathPrefix="/join/" />
+                <data
+                    android:scheme="https"
+                    android:host="${firebaseAuthActionHost}"
+                    android:pathPrefix="/friend/" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${firebaseAuthActionHost}"
+                    android:pathPrefix="/__/auth/" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

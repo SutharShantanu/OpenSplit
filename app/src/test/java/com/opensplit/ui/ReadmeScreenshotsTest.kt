@@ -710,6 +710,7 @@ private fun createSampleContainer(context: Context): AppContainer {
     val groupRepo = object : GroupRepository {
         override fun getGroupsForUser(userId: String) = flowOf(allGroups)
         override suspend fun getGroup(groupId: String) = allGroups.firstOrNull { it.id == groupId }
+        override fun getGroupFlow(groupId: String) = flowOf(allGroups.firstOrNull { it.id == groupId })
         override suspend fun getOrCreateDirectGroup(me: String, other: String, currency: String) = Result.success(goaGroup)
         override suspend fun createGroup(group: Group) = Result.success("new_g")
         override suspend fun updateGroup(group: Group) = Result.success(Unit)

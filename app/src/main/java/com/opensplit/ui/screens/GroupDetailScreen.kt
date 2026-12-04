@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.opensplit.ui.components.FilterChip
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.theme.Symbol
 import com.opensplit.ui.components.SymbolIcon
@@ -72,6 +74,10 @@ fun GroupDetailScreen(
     // Keep this flow hot for the whole screen. Starting it only when the invite sheet opens
     // used to look like "no link" on the first frame and silently mint a duplicate link.
     val inviteLinksState by viewModel.inviteLinks.collectAsStateWithLifecycle()
+    // Re-subscribe on entry (returning from Settle up / Add expense) and on every resume, so a
+    // listener that went quiet in the background cannot leave a stale "owes you" banner up.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val busy = com.opensplit.ui.components.LocalBusy.current
     var showAddMember by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }

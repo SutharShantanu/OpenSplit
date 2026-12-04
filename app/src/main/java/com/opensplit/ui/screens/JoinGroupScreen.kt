@@ -57,25 +57,35 @@ fun JoinGroupScreen(
     var link by remember { mutableStateOf<InviteLink?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<JoinError?>(null) }
+    var joinFailure by remember { mutableStateOf<String?>(null) }
     var joining by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableStateOf(0) }
     val uid = appContainer.authRepository.currentUserId ?: ""
     val busy = com.opensplit.ui.components.LocalBusy.current
 
-    LaunchedEffect(token) {
-        val found = appContainer.inviteLinkRepository.get(token)
+    LaunchedEffect(token, uid, retryCount) {
+        loading = true
+        joinFailure = null
+        // Right after sign-in the auth token can still be propagating to Firestore. A single
+        // retry keeps a valid link from flashing "invalid" during that window.
+        var found = appContainer.inviteLinkRepository.get(token)
+        if (found == null && uid.isNotBlank()) {
+            kotlinx.coroutines.delay(700)
+            found = appContainer.inviteLinkRepository.get(token)
+        }
         link = found
         // Group docs are only readable by members, so this tells us whether the invite should
         // show "Open group" instead of letting an existing member re-join.
         val alreadyMember = found != null && uid.isNotBlank() &&
             appContainer.inviteLinkRepository.isMember(found.groupId, uid)
         // validate() returns null for a valid link; only fall back to NOT_FOUND when the document
-        // is missing. (`found?.validate(...) ?: NOT_FOUND` rejected every valid invite.)
-        error = if (found == null) JoinError.NOT_FOUND
-        else found.validate(
-            System.currentTimeMillis() / 1000,
-            uid,
-            if (alreadyMember) listOf(uid) else emptyList()
-        )
+        // is missing. An existing member always gets "Open group", even if the link has since
+        // expired or hit its use limit.
+        error = when {
+            found == null -> JoinError.NOT_FOUND
+            alreadyMember -> JoinError.ALREADY_MEMBER
+            else -> found.validate(System.currentTimeMillis() / 1000, uid, emptyList())
+        }
         loading = false
     }
 
@@ -95,6 +105,8 @@ fun JoinGroupScreen(
                     Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
                     Text(error!!.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(OpenSplitTokens.SpaceXL))
+                    Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { retryCount++ }) { Text("Try again") }
+                    Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
                     OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onNavigateBack) { Text("Back to groups") }
                 }
                 else -> {
@@ -113,11 +125,19 @@ fun JoinGroupScreen(
                             if (error == JoinError.ALREADY_MEMBER) {
                                 Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { onJoined(l.groupId) }, modifier = Modifier.fillMaxWidth()) { Text("Open group") }
                             } else {
-                                Button(shapes = com.opensplit.ui.theme.appButtonShapes(), 
+                                Button(shapes = com.opensplit.ui.theme.appButtonShapes(),
                                     enabled = !joining,
-                                    onClick = { joining = true },
+                                    onClick = { if (uid.isBlank()) joinFailure = "Sign in again to join this group." else joining = true },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text(if (joining) "Joining…" else "Join group") }
+                            }
+                            joinFailure?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
                     }
@@ -127,7 +147,18 @@ fun JoinGroupScreen(
                             joining = false
                             result.fold(
                                 onSuccess = { onJoined(it) },
-                                onFailure = { e -> error = (e as? JoinException)?.error ?: JoinError.NOT_FOUND }
+                                onFailure = { e ->
+                                    val known = (e as? JoinException)?.error
+                                    if (known != null) {
+                                        error = known
+                                    } else {
+                                        // A network/timeout/permission failure is not proof that the
+                                        // link is invalid; let the user retry instead of dead-ending.
+                                        // Keep the technical detail in logcat, not in the UI.
+                                        android.util.Log.w("JoinGroup", "join failed for $token", e)
+                                        joinFailure = "Couldn't join the group. Check your connection and try again."
+                                    }
+                                }
                             )
                         }
                     }

@@ -119,6 +119,11 @@ fun AddExpenseScreen(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Add Expense is the one full-height sheet in the app; a half-open form reads as cut off.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val screenToken = remember { Any() }
+    DisposableEffect(Unit) {
+        android.util.Log.i("ReceiptScan", "SCREEN enter ${System.identityHashCode(screenToken)}")
+        onDispose { android.util.Log.i("ReceiptScan", "SCREEN exit ${System.identityHashCode(screenToken)}") }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onNavigateBack,
@@ -135,6 +140,11 @@ fun AddExpenseScreen(
                 TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = st.retry) { Text("Retry") }
             }
             is ScreenState.Success -> { val data = st.data
+            val formToken = remember { Any() }
+            DisposableEffect(Unit) {
+                android.util.Log.i("ReceiptScan", "FORM enter ${System.identityHashCode(formToken)}")
+                onDispose { android.util.Log.i("ReceiptScan", "FORM exit ${System.identityHashCode(formToken)}") }
+            }
             val group = data.group
             val members = data.members
 
@@ -255,19 +265,6 @@ fun AddExpenseScreen(
             var pickedReceiptUri by remember { mutableStateOf<android.net.Uri?>(null) }
             var pickedReceiptName by remember { mutableStateOf<String?>(null) }
             var existingReceiptUrl by remember { mutableStateOf(editingExpense?.receiptImageUrl) }
-            val receiptAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) {
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (e: Exception) { /* some providers don't support persistable grants; upload still works this session */ }
-                    pickedReceiptUri = uri
-                    pickedReceiptName = context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                        val nameIndex = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (c.moveToFirst() && nameIndex >= 0) c.getString(nameIndex) else null
-                    }
-                    existingReceiptUrl = null
-                }
-            }
 
             // Entry Tab State: 0 = AI Entry, 1 = Manual Entry
             var selectedEntryTab by remember { mutableStateOf(if (isEditing) 1 else 0) }
@@ -281,24 +278,42 @@ fun AddExpenseScreen(
             val scope = rememberCoroutineScope()
             var isScanning by remember { mutableStateOf(false) }
             var scanStatus by remember { mutableStateOf<String?>(null) }
-            // One scan path for every source: camera shot, gallery photo or a picked file. The image
-            // is also attached to the expense so the receipt is kept, not just read.
-            val scanReceipt: (android.net.Uri?, String?) -> Unit = { uri, splitInstructions ->
-                android.util.Log.i("ReceiptScan", "scan uri=$uri instructions=$splitInstructions")
+            // One scan path for every source: camera shot, gallery photo, PDF invoice or text
+            // statement. The original file is always attached to the expense, and image/PDF pages
+            // or text are sent to the AI so the form can be prefilled.
+            val scanReceipt: (android.net.Uri?, String?, String?) -> Unit = { uri, suppliedName, splitInstructions ->
                 if (uri != null) {
+                    val name = suppliedName?.takeIf { it.isNotBlank() }
+                        ?: ReceiptDocuments.displayName(context, uri)
+                        ?: "Receipt"
                     pickedReceiptUri = uri
-                    pickedReceiptName = "Receipt"
+                    pickedReceiptName = name
                     existingReceiptUrl = null
                     isScanning = true; scanStatus = null
                     scope.launch {
-                        val bytes = withContext(Dispatchers.IO) {
-                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        }
-                        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                        val mime = withContext(Dispatchers.IO) { ReceiptDocuments.mimeType(context, uri, name) }
+                        val readable = ReceiptDocuments.isImage(mime, name) ||
+                            ReceiptDocuments.isPdf(mime, name) || ReceiptDocuments.isText(mime, name)
+                        val aiReady = aiService.isAvailable(AiFeature.RECEIPT_SCAN)
                         val memberNames = members.map { it.displayName.ifBlank { it.email } }
-                        val receipt = if (bytes != null) aiService.parseReceipt(bytes, mime, splitInstructions, memberNames) else null
-                        android.util.Log.i("ReceiptScan", "bytes=${bytes?.size} mime=$mime parsed=${receipt != null} aiAvailable=${aiService.isAvailable(AiFeature.RECEIPT_SCAN)}")
+                        val receipt = if (aiReady && readable) withContext(Dispatchers.IO) {
+                            when {
+                                ReceiptDocuments.isPdf(mime, name) ->
+                                    ReceiptDocuments.renderPdfForAi(context, uri)
+                                        ?.let { aiService.parseReceipt(it, "image/jpeg", splitInstructions, memberNames) }
+                                ReceiptDocuments.isText(mime, name) ->
+                                    ReceiptDocuments.readText(context, uri)
+                                        ?.let { aiService.parseReceiptText(it, splitInstructions, memberNames) }
+                                else -> context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                    ?.let { aiService.parseReceipt(it, mime, splitInstructions, memberNames) }
+                            }
+                        } else null
+                        android.util.Log.i("ReceiptScan", "name=$name mime=$mime readable=$readable parsed=${receipt != null} aiAvailable=$aiReady")
                         isScanning = false
+                        val kind = when {
+                            ReceiptDocuments.isImage(mime, name) -> "receipt"
+                            else -> ReceiptDocuments.describe(mime, name)
+                        }
                         if (receipt != null) {
                             if (description.isBlank()) receipt.merchant?.let { description = it }
                             val fallbackParticipants = selectedParticipants.toList().ifEmpty { members.map { it.uid } }
@@ -334,31 +349,42 @@ fun AddExpenseScreen(
                                 resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it }
                             }
                             selectedEntryTab = 1
-                            scanStatus = if (receipt.lowConfidence) "Low confidence: photo was hard to read. Review items."
-                                else "AI read receipt & mapped your split instructions!"
+                            scanStatus = if (receipt.lowConfidence) "Low confidence: the $kind was hard to read. Review items."
+                                else "AI read the $kind & mapped your split instructions!"
                             snackbar.showMessage(scanStatus!!)
-                        } else if (!aiService.isAvailable(AiFeature.RECEIPT_SCAN)) {
-                            scanStatus = "Receipt attached. Add an AI key in Settings to read it automatically."
-                        } else {
-                            scanStatus = "Couldn't read the receipt" + (aiService.lastError?.let { ": $it" } ?: ". Try a clearer photo.")
+                        } else when {
+                            !readable -> {
+                                scanStatus = "Attachment saved. AI can read photos, PDFs and text files."
+                                snackbar.showMessage(scanStatus!!)
+                            }
+                            !aiReady -> scanStatus = "$kind attached. Add an AI key in Settings to read it automatically."
+                            ReceiptDocuments.isPdf(mime, name) ->
+                                scanStatus = "PDF attached, but its pages couldn't be read. Enter the expense manually."
+                            else -> scanStatus = "Couldn't read the $kind" +
+                                (aiService.lastError?.let { ": $it" } ?: ". Try a clearer file.")
                         }
                     }
                 }
             }
             val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                 if (uri != null) {
-                    pickedReceiptUri = uri
-                    pickedReceiptName = "Receipt"
-                    existingReceiptUrl = null
-                    scanReceipt(uri, aiNaturalInput.ifBlank { null })
+                    scanReceipt(uri, "Photo", aiNaturalInput.ifBlank { null })
                 }
             }
-            val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            // Images, PDFs and text/CSV statements all land in the same attachment flow.
+            val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                android.util.Log.i("ReceiptScan", "document picked uri=$uri")
                 if (uri != null) {
-                    pickedReceiptUri = uri
-                    pickedReceiptName = "Receipt"
-                    existingReceiptUrl = null
-                    scanReceipt(uri, aiNaturalInput.ifBlank { null })
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (e: Exception) {
+                        // Some providers don't support persistable grants; the upload still works now.
+                        android.util.Log.w("ReceiptScan", "persistable grant failed for $uri", e)
+                    }
+                    scanReceipt(uri, null, aiNaturalInput.ifBlank { null })
                 }
             }
             // Saveable: the camera app can push this activity out of memory; the URI must survive.
@@ -366,10 +392,7 @@ fun AddExpenseScreen(
             val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
                 android.util.Log.i("ReceiptScan", "camera result ok=$ok uri=$cameraReceiptUri")
                 if (ok && cameraReceiptUri != null) {
-                    pickedReceiptUri = cameraReceiptUri
-                    pickedReceiptName = "Receipt"
-                    existingReceiptUrl = null
-                    scanReceipt(cameraReceiptUri, aiNaturalInput.ifBlank { null })
+                    scanReceipt(cameraReceiptUri, "Receipt", aiNaturalInput.ifBlank { null })
                 } else if (!ok) {
                     snackbar.showMessage("No photo taken.")
                 }
@@ -518,7 +541,7 @@ fun AddExpenseScreen(
                                 showReceiptSource = false
                                 galleryPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }),
-                            Triple(OpenSplitIcons.AttachFile, "Browse files", { showReceiptSource = false; filePicker.launch("image/*") })
+                            Triple(OpenSplitIcons.AttachFile, "Browse files", { showReceiptSource = false; android.util.Log.i("ReceiptScan", "launch document picker"); documentPicker.launch(ReceiptDocuments.PICKER_MIME_TYPES) })
                         ).forEach { (icon, label, action) ->
                             androidx.compose.material3.ListItem(
                                 headlineContent = { Text(label) },
@@ -868,7 +891,7 @@ fun AddExpenseScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (pickedReceiptUri != null) "Tap to change photo or remove" else "AI will extract all line items and apply your split",
+                                    text = if (pickedReceiptUri != null) "Tap to change file or remove" else "AI will read the receipt or document",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -894,7 +917,7 @@ fun AddExpenseScreen(
                         shapes = androidx.compose.material3.ButtonDefaults.shapesFor(androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
                         onClick = {
                             if (pickedReceiptUri != null && !isScanning) {
-                                scanReceipt(pickedReceiptUri, aiNaturalInput.ifBlank { null })
+                                scanReceipt(pickedReceiptUri, pickedReceiptName, aiNaturalInput.ifBlank { null })
                             } else if (aiNaturalInput.isNotBlank() && !isParsingText) {
                                 isParsingText = true
                                 scope.launch {
@@ -1116,7 +1139,7 @@ fun AddExpenseScreen(
                     }
                 }
 
-                // Receipt attachment (image or PDF only)
+                // Receipt attachment: photo, PDF invoice or text/CSV statement.
                 Column {
                     Text("Receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
@@ -1148,12 +1171,12 @@ fun AddExpenseScreen(
                         }
                     } else {
                         OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), 
-                            onClick = { receiptAttachmentPicker.launch(arrayOf("image/*", "application/pdf")) },
+                            onClick = { android.util.Log.i("ReceiptScan", "launch document picker (inline)"); documentPicker.launch(ReceiptDocuments.PICKER_MIME_TYPES) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             SymbolIcon(OpenSplitIcons.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
-                            Text("Attach receipt (image or PDF)")
+                            Text("Attach receipt (photo, PDF or document)")
                         }
                     }
                 }
@@ -1783,6 +1806,11 @@ fun AddExpenseScreen(
                                 tipAmount = tipToSave,
                                 notes = notes.trim().ifBlank { null },
                                 receiptImageUrl = existingReceiptUrl,
+                                receiptName = pickedReceiptName
+                                    ?: if (existingReceiptUrl != null) editingExpense?.receiptName else null,
+                                receiptMimeType = pickedReceiptUri
+                                    ?.let { ReceiptDocuments.mimeType(context, it, pickedReceiptName) }
+                                    ?: if (existingReceiptUrl != null) editingExpense?.receiptMimeType else null,
                                 date = Timestamp(java.util.Date(selectedDateMillis)),
                                 recurrence = if (recurrenceFreq != RecurrenceFrequency.NONE) {
                                     val existing = editingExpense?.recurrence

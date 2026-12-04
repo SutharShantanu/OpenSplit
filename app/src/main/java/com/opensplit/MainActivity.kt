@@ -160,6 +160,11 @@ class MainActivity : ComponentActivity() {
         extractWidgetAction(intent)?.let { pendingWidgetAction = it }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        android.util.Log.i("ReceiptScan", "onActivityResult req=$requestCode result=$resultCode uri=${data?.data}")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     private fun extractWidgetAction(intent: Intent?): String? {
         return intent?.getStringExtra(com.opensplit.widget.OpenSplitBalanceWidgetProvider.EXTRA_WIDGET_ACTION)
     }
