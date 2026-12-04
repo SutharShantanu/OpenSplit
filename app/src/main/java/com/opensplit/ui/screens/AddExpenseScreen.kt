@@ -117,6 +117,23 @@ fun AddExpenseScreen(
     val snackbar = LocalSnackbarController.current
     val busy = com.opensplit.ui.components.LocalBusy.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var pendingDocumentUri by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf<android.net.Uri?>(null)
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        android.util.Log.i("ReceiptScan", "document picked uri=$uri")
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("ReceiptScan", "persistable grant failed for $uri", e)
+            }
+            pendingDocumentUri = uri
+        }
+    }
     // Add Expense is the one full-height sheet in the app; a half-open form reads as cut off.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val screenToken = remember { Any() }
@@ -262,8 +279,8 @@ fun AddExpenseScreen(
 
             // Receipt attachment: a picked local file pending upload, and/or an already-uploaded URL
             // (kept separate so "remove" can clear an existing receipt without re-uploading anything).
-            var pickedReceiptUri by remember { mutableStateOf<android.net.Uri?>(null) }
-            var pickedReceiptName by remember { mutableStateOf<String?>(null) }
+            var pickedReceiptUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+            var pickedReceiptName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
             var existingReceiptUrl by remember { mutableStateOf(editingExpense?.receiptImageUrl) }
 
             // Entry Tab State: 0 = AI Entry, 1 = Manual Entry
@@ -371,19 +388,9 @@ fun AddExpenseScreen(
                     scanReceipt(uri, "Photo", aiNaturalInput.ifBlank { null })
                 }
             }
-            // Images, PDFs and text/CSV statements all land in the same attachment flow.
-            val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                android.util.Log.i("ReceiptScan", "document picked uri=$uri")
-                if (uri != null) {
-                    try {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                    } catch (e: Exception) {
-                        // Some providers don't support persistable grants; the upload still works now.
-                        android.util.Log.w("ReceiptScan", "persistable grant failed for $uri", e)
-                    }
+            LaunchedEffect(pendingDocumentUri) {
+                pendingDocumentUri?.let { uri ->
+                    pendingDocumentUri = null
                     scanReceipt(uri, null, aiNaturalInput.ifBlank { null })
                 }
             }
