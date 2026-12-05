@@ -20,5 +20,8 @@ data class Settlement(
     val currency: String = "INR",
     val date: Timestamp = Timestamp.now(),
     val note: String? = null,
-    val method: SettlementMethod = SettlementMethod.CASH
+    val method: SettlementMethod = SettlementMethod.CASH,
+    val createdBy: String = "",
+    /** When the settlement was recorded; [date] is the user-chosen payment date. */
+    val createdAt: Timestamp = Timestamp.now()
 )

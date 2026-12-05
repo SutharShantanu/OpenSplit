@@ -34,3 +34,10 @@ artifacts/
 skills-lock.json
 .idea/
 gradle/gradle-daemon-jvm.properties
+
+# Firebase emulator logs
+firebase-debug.log
+firestore-debug.log
+
+# Node dependencies for the push poller / optional Cloud Functions
+functions/node_modules/

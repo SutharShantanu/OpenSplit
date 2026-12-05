@@ -1,7 +1,9 @@
 {
   "name": "opensplit-functions",
-  "description": "Push fan-out for OpenSplit. The app itself never talks to a server; these only forward Firestore writes to FCM.",
-  "engines": { "node": "20" },
+  "description": "Push fan-out for OpenSplit: shared FCM logic for the free GitHub Actions poller and optional Cloud Functions triggers.",
+  "engines": {
+    "node": "20"
+  },
   "main": "index.js",
   "dependencies": {
     "firebase-admin": "^12.0.0",

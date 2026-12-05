@@ -15,7 +15,8 @@ import com.opensplit.R
  *
  * Note: delivering a push to *other* users (e.g. "X added an expense") requires a
  * server component that calls FCM with the recipients' tokens — client SDKs cannot send
- * to other devices. See functions/index.js and docs/SETUP.md. Without that function,
+ * to other devices. See functions/push-cron.js (free GitHub Actions poller),
+ * functions/index.js (optional Cloud Functions) and docs/SETUP.md. Without either,
  * only messages sent to this device (or test sends from the Firebase console) appear.
  */
 class OpenSplitMessagingService : FirebaseMessagingService() {
@@ -46,6 +47,7 @@ class OpenSplitMessagingService : FirebaseMessagingService() {
             groupId = groupId,
             groupName = message.data["groupName"]?.ifBlank { null },
             key = message.data["expenseId"]?.ifBlank { null }
+                ?: message.data["settlementId"]?.ifBlank { null }
         )
     }
 

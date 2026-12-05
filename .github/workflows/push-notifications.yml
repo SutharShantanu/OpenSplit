@@ -1,0 +1,51 @@
+name: Push notifications
+
+# Free replacement for Firebase Cloud Functions triggers (which require the Blaze plan).
+# Polls Firestore every 5 minutes and sends FCM notifications to the group members who
+# were not the actor. Set the FIREBASE_SERVICE_ACCOUNT repository secret first; see
+# docs/SETUP.md §5.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never let two polls overlap: each one advances its own Firestore checkpoint.
+concurrency:
+  group: push-notifications
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Check credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is missing; see docs/SETUP.md §5."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --omit=dev --no-audit --no-fund
+        working-directory: functions
+
+      - name: Send new notifications
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node functions/push-cron.js

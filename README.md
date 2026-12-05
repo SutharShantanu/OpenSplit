@@ -174,7 +174,7 @@ app/src/main/java/com/opensplit/
   ui/         screens, viewmodels, navigation, M3 Expressive theme, shared components
   widget/     Glance home-screen widgets and Quick Settings tile
   util/       CurrencyFormatter, UPI validator, storage stats, crash log
-functions/    Firebase Cloud Functions (FCM push triggers + Gemini AI daily quota proxy)
+functions/    Push fan-out (free GitHub Actions poller + optional Cloud Functions triggers)
 hosting/      App Links fallback landing page (/join & /friend)
 ```
 

@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import com.opensplit.data.work.RecurringExpenseWorker
 import com.opensplit.di.AppContainer
 import com.opensplit.service.OpenSplitMessagingService
+import com.opensplit.service.PushTokenSync
 import java.util.concurrent.TimeUnit
 
 class OpenSplitApp : Application() {
@@ -20,6 +21,7 @@ class OpenSplitApp : Application() {
         super.onCreate()
         com.opensplit.util.CrashLog.install(this)
         ensureFirebaseInitialized()
+        PushTokenSync.start()
         container = AppContainer(this)
         com.opensplit.service.NotificationHelper.createNotificationChannels(this)
         scheduleBackgroundWorkers()
@@ -38,7 +40,7 @@ class OpenSplitApp : Application() {
                         .build()
                 com.google.firebase.FirebaseApp.initializeApp(this, options)
             }
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = false
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = true
         } catch (e: Exception) {
             // Firebase init fallback
         }

@@ -30,5 +30,11 @@ object StorageStats {
 
     fun formatMb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
 
+    fun formatSize(bytes: Long): String = when {
+        bytes >= 1_048_576 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1_024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1_024.0)
+        else -> "$bytes B"
+    }
+
     private fun sizeOf(file: File): Long = file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }

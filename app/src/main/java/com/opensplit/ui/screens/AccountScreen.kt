@@ -455,6 +455,9 @@ fun AccountOverviewScreen(
         cacheBytes = com.opensplit.util.StorageStats.cacheBytes(storageContext)
         appDataBytes = com.opensplit.util.StorageStats.appDataBytes(storageContext)
     }
+    val cloudStorage = remember(data.groups, data.allExpenses) {
+        com.opensplit.util.CloudStorageEstimator.estimate(data.groups, data.allExpenses)
+    }
     var showSyncBottomSheet by remember { mutableStateOf(false) }
     var showStorageBottomSheet by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -1129,6 +1132,8 @@ fun AccountOverviewScreen(
                 lastSyncPingMs = lastSyncPingMs,
                 reachable = serverReachable,
                 userEmail = data.user.email,
+                cloudBytes = cloudStorage.bytes,
+                cloudDocumentCount = cloudStorage.documentCount,
                 onDismiss = { showSyncBottomSheet = false },
                 onSyncNow = {
                     if (!isSyncingNow) {
@@ -1195,6 +1200,8 @@ private fun CloudSyncBottomSheet(
     lastSyncPingMs: Int,
     reachable: Boolean?,
     userEmail: String?,
+    cloudBytes: Long,
+    cloudDocumentCount: Int,
     onDismiss: () -> Unit,
     onSyncNow: () -> Unit
 ) {
@@ -1330,6 +1337,42 @@ private fun CloudSyncBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Column {
+                            Text(
+                                text = "Cloud data",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Estimated Firestore usage",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = com.opensplit.ui.theme.monoText {
+                                    appendNumericTokens(com.opensplit.util.StorageStats.formatSize(cloudBytes))
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "$cloudDocumentCount documents",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = "Status",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1353,6 +1396,13 @@ private fun CloudSyncBottomSheet(
                     }
                 }
             }
+
+            Text(
+                text = "Estimate covers synced groups and expenses. Receipt files are stored separately.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             FilledTonalButton(
                 onClick = onSyncNow,

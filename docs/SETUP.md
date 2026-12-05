@@ -58,12 +58,41 @@ The Secrets Gradle plugin injects it as `BuildConfig.GEMINI_API_KEY` at build ti
 Without a key, the rest of the app works normally; only "Scan receipt (AI)" in the
 itemized split is unavailable (it degrades gracefully with a toast).
 
-## 5. Push notifications (optional — Cloud Functions)
+## 5. Push notifications (free — GitHub Actions)
 
 The app registers each signed-in user's FCM token on `users/{uid}.fcmToken` and shows
-local notifications via `OpenSplitMessagingService`. To actually deliver a push to
-*other* group members when someone adds an expense or settlement, deploy the Cloud
-Function under [`functions/`](../functions) — client SDKs cannot send to other devices:
+local notifications via `OpenSplitMessagingService`. Client SDKs cannot send FCM to
+other devices, so one small job must run with server credentials.
+
+The free option is the scheduled GitHub Actions workflow
+[`.github/workflows/push-notifications.yml`](../.github/workflows/push-notifications.yml):
+every 5 minutes it looks for expenses, settlements, membership/expense changes and
+friend invites created since its last run, then sends the same FCM data messages as the
+optional Cloud Functions. It uses only the GitHub Actions minutes that are free for
+public repositories — no Blaze plan, Cloud Functions or paid service.
+
+1. In the Firebase console open **Project settings → Service accounts** and click
+   **Generate new private key**. This is free and does not enable billing.
+2. In GitHub open **Settings → Secrets and variables → Actions → New repository secret**
+   and add `FIREBASE_SERVICE_ACCOUNT` with the full JSON contents of that file.
+3. Open **Actions → Push notifications → Run workflow** once to create the checkpoint.
+   The schedule starts on the next 5-minute tick (scheduled workflows run from the
+   default branch).
+
+How it behaves:
+
+- **Expenses** notify every group member except the person who added the expense
+  (including the friend in a one-to-one group).
+- **Settlements** notify the other party, using the new `createdBy` field.
+- **Activity** notifies members about joins/leaves and expense edits/deletes.
+- **Friend invites** notify an existing user when an invite is sent to their email.
+- The last processed timestamp is kept in Firestore at `system/pushNotifications`, so
+  each poll only reads new documents.
+
+Delivery can lag by 5–15 minutes, and GitHub may pause schedules after 60 days of
+repository inactivity (re-enable it from the Actions tab).
+
+**Instant delivery (optional, requires Blaze):** deploy the Cloud Functions instead:
 
 ```bash
 cd functions
@@ -71,9 +100,8 @@ npm install
 firebase deploy --only functions
 ```
 
-The `onActivityCreated` function fans a notification out to a group's members (except
-the actor) whenever a new activity entry is written. Without it, only self/test
-notifications appear.
+They use the shared logic in `functions/push-core.js`. Do **not** run both the functions
+and the workflow at the same time, or recipients get duplicate notifications.
 
 ## 6. Get an APK without a local toolchain (GitHub Actions)
 
@@ -162,22 +190,18 @@ Prefer not to build locally? Grab the prebuilt APK from
 - **Permission-denied reads/writes** — confirm the Firestore rules from
   `firestore.rules` are deployed and you are signed in.
 
-## 9. Push notifications and security rules (optional)
+## 9. Firestore rules and push notifications
 
-The app never talks to its own server. Two small pieces of Firebase config make the
-optional server-side features work:
+Deploy the security rules (invite links, friend requests, self-join):
 
 ```bash
-# Security rules (invite links, friend requests, self-join)
 firebase deploy --only firestore:rules
-
-# Push fan-out: forwards Firestore writes to FCM as data messages
-cd functions && npm install && cd ..
-firebase deploy --only functions
 ```
 
-Without the functions, every feature still works; you just won't get pushes for other
-people's actions. Users choose which notification types they want in Settings.
+Push fan-out is covered in §5: the free GitHub Actions workflow is the default; the
+Cloud Functions under `functions/` are an optional instant alternative for Blaze
+projects. Without either, every feature still works and you just won't get pushes for
+other people's actions. Users choose which notification types they want in Settings.
 
 Invite links open `https://opensplit-fe83f.firebaseapp.com/join/<token>`. For Android to
 open them in the app, add the SHA-256 of your signing key to the Firebase Android app

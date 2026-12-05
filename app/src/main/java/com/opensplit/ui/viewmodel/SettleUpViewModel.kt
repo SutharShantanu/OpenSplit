@@ -95,7 +95,8 @@ class SettleUpViewModel(
                 amount = amount,
                 currency = _currency.value,
                 method = method,
-                note = note
+                note = note,
+                createdBy = _currentUserId.value.orEmpty()
             )
             val fromName = _members.value.find { it.uid == fromUid }?.displayName ?: "A member"
             val toName = _members.value.find { it.uid == toUid }?.displayName ?: "B member"

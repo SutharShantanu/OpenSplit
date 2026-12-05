@@ -17,7 +17,8 @@ data class AccountUiState(
     val defaultCurrency: String,
     val allExpenses: List<com.opensplit.domain.model.Expense>,
     val pendingInvites: List<String>,
-    val authProvider: String = "Google"
+    val authProvider: String = "Google",
+    val groups: List<com.opensplit.domain.model.Group> = emptyList()
 )
 
 class AccountViewModel(
@@ -187,7 +188,8 @@ class AccountViewModel(
                             defaultCurrency = user.defaultCurrency.ifBlank { "INR" },
                             allExpenses = allExpenses,
                             pendingInvites = pendingInvites,
-                            authProvider = detectedProvider
+                            authProvider = detectedProvider,
+                            groups = groups
                         )
                     ) as ScreenState<AccountUiState>
                 }

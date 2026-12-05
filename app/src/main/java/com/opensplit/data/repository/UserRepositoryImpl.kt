@@ -137,7 +137,18 @@ class UserRepositoryImpl(
         persistUser(user)
         return try {
             kotlinx.coroutines.withTimeoutOrNull(1500) {
-                usersCollection.document(user.uid).set(user).awaitWrite()
+                mergeUser(user.uid, buildMap {
+                    put("uid", user.uid)
+                    put("displayName", user.displayName)
+                    put("email", user.email)
+                    put("photoUrl", user.photoUrl)
+                    put("createdAt", user.createdAt)
+                    put("defaultCurrency", user.defaultCurrency)
+                    put("lastSeenActivityTimestamp", user.lastSeenActivityTimestamp)
+                    put("upiId", user.upiId)
+                    put("plan", user.plan)
+                    put("dailyLimit", user.dailyLimit)
+                }).awaitWrite()
             }
             Result.success(Unit)
         } catch (e: Exception) {

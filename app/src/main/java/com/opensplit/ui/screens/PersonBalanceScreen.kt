@@ -2,24 +2,32 @@ package com.opensplit.ui.screens
 
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.opensplit.ui.theme.Symbol
 import com.opensplit.ui.components.SymbolIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.firebase.Timestamp
+import com.opensplit.domain.model.Expense
+import com.opensplit.domain.model.Settlement
+import com.opensplit.domain.model.toDisplayName
+import com.opensplit.ui.components.AppNavigationBarClearance
+import com.opensplit.ui.components.ChoiceToggleRow
 import com.opensplit.ui.components.StateLayout
 import com.opensplit.ui.components.UserAvatar
 import com.opensplit.ui.components.ExportBottomSheet
+import com.opensplit.ui.theme.MoneyFontFamily
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.ui.theme.financialPositive
@@ -42,6 +50,9 @@ fun PersonBalanceScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = com.opensplit.ui.components.LocalSnackbarController.current
     var showStatement by remember { mutableStateOf(false) }
+    var selectedActivityFilter by rememberSaveable { mutableStateOf(PersonActivityFilter.ALL) }
+    var selectedActivitySort by rememberSaveable { mutableStateOf(PersonActivitySort.NEWEST) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -72,6 +83,7 @@ fun PersonBalanceScreen(
         ) {
             StateLayout(state = state) { uiState ->
                 val friend = uiState.friend
+                val friendName = friend?.displayName ?: "Friend"
                 val nonZeroBalances = uiState.balancesByCurrency.entries
                     .filter { abs(it.value) > 0.01 }
                     .sortedByDescending { abs(it.value) }
@@ -303,19 +315,145 @@ fun PersonBalanceScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    Text(
-                        text = com.opensplit.ui.theme.monoText {
-                            append("Shared Expenses (")
-                            appendMono(uiState.sharedExpenses.size.toString())
-                            append(")")
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                    val groupNames = remember(uiState.sharedGroups) {
+                        uiState.sharedGroups.associate { it.id to it.name }
+                    }
+                    val allActivity = remember(uiState.sharedExpenses, uiState.sharedSettlements) {
+                        buildList {
+                            uiState.sharedExpenses.forEach { expense ->
+                                add(
+                                    PersonActivityRow(
+                                        key = "expense/${expense.groupId}/${expense.id}",
+                                        date = expense.date,
+                                        amount = expense.amount,
+                                        currency = expense.currency,
+                                        expense = expense
+                                    )
+                                )
+                            }
+                            uiState.sharedSettlements.forEach { settlement ->
+                                add(
+                                    PersonActivityRow(
+                                        key = "settlement/${settlement.groupId}/${settlement.id}",
+                                        date = settlement.date,
+                                        amount = settlement.amount,
+                                        currency = settlement.currency,
+                                        settlement = settlement
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val filteredActivity = remember(allActivity, selectedActivityFilter, selectedActivitySort) {
+                        allActivity
+                            .filter { row ->
+                                when (selectedActivityFilter) {
+                                    PersonActivityFilter.ALL -> true
+                                    PersonActivityFilter.EXPENSES -> row.expense != null
+                                    PersonActivityFilter.SETTLEMENTS -> row.settlement != null
+                                }
+                            }
+                            .sortedWith(
+                                when (selectedActivitySort) {
+                                    PersonActivitySort.NEWEST ->
+                                        compareByDescending<PersonActivityRow> { it.date.seconds }
+                                            .thenByDescending { it.date.nanoseconds }
+                                    PersonActivitySort.OLDEST ->
+                                        compareBy<PersonActivityRow> { it.date.seconds }
+                                            .thenBy { it.date.nanoseconds }
+                                    PersonActivitySort.AMOUNT_HIGH ->
+                                        compareByDescending<PersonActivityRow> { it.amount }
+                                    PersonActivitySort.AMOUNT_LOW ->
+                                        compareBy<PersonActivityRow> { it.amount }
+                                }
+                            )
+                    }
+                    val locale = LocalConfiguration.current.locales[0]
+                    val dateFormat = remember(locale) { SimpleDateFormat("MMM d, yyyy", locale) }
+                    val expenseCount = allActivity.count { it.expense != null }
+                    val settlementCount = allActivity.count { it.settlement != null }
+                    val activityListState = rememberLazyListState()
+                    LaunchedEffect(selectedActivityFilter, selectedActivitySort) {
+                        activityListState.scrollToItem(0)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Shared activity",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = com.opensplit.ui.theme.monoText {
+                                    appendMono(expenseCount.toString())
+                                    append(" expenses · ")
+                                    appendMono(settlementCount.toString())
+                                    append(" settlements")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Box {
+                            FilterChip(
+                                selected = selectedActivitySort != PersonActivitySort.NEWEST,
+                                onClick = { sortMenuExpanded = true },
+                                label = { Text("Sort: ${selectedActivitySort.chipLabel}", maxLines = 1) },
+                                leadingIcon = {
+                                    SymbolIcon(
+                                        OpenSplitIcons.Sort,
+                                        contentDescription = "Sort activity",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    SymbolIcon(
+                                        OpenSplitIcons.Dropdown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                                shape = MaterialTheme.shapes.large
+                            ) {
+                                PersonActivitySort.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        onClick = {
+                                            selectedActivitySort = option
+                                            sortMenuExpanded = false
+                                        },
+                                        leadingIcon = {
+                                            if (option == selectedActivitySort) {
+                                                SymbolIcon(OpenSplitIcons.Check, contentDescription = "Selected")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ChoiceToggleRow(
+                        options = PersonActivityFilter.entries.map { it.label },
+                        selectedIndex = selectedActivityFilter.ordinal,
+                        onSelect = { selectedActivityFilter = PersonActivityFilter.entries[it] },
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (uiState.sharedExpenses.isEmpty()) {
+                    if (filteredActivity.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -324,80 +462,255 @@ fun PersonBalanceScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 SymbolIcon(
-                                    symbol = com.opensplit.ui.theme.OpenSplitIcons.ReceiptLong,
+                                    symbol = if (selectedActivityFilter == PersonActivityFilter.SETTLEMENTS) {
+                                        OpenSplitIcons.Settle
+                                    } else {
+                                        OpenSplitIcons.ReceiptLong
+                                    },
                                     contentDescription = null,
                                     modifier = Modifier.size(48.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No shared expenses yet",
+                                    text = when (selectedActivityFilter) {
+                                        PersonActivityFilter.ALL -> "No shared activity yet"
+                                        PersonActivityFilter.EXPENSES -> "No shared expenses"
+                                        PersonActivityFilter.SETTLEMENTS -> "No settlements yet"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (selectedActivityFilter != PersonActivityFilter.ALL) {
+                                    TextButton(onClick = { selectedActivityFilter = PersonActivityFilter.ALL }) {
+                                        Text("Show all activity")
+                                    }
+                                }
                             }
                         }
                     } else {
                         LazyColumn(
+                            state = activityListState,
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = AppNavigationBarClearance)
                         ) {
-                            items(uiState.sharedExpenses, key = { "${it.groupId}/${it.id}" }) { expense ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            items(filteredActivity, key = { it.key }) { row ->
+                                val expense = row.expense
+                                val settlement = row.settlement
+                                when {
+                                    expense != null -> ExpenseActivityCard(
+                                        expense = expense,
+                                        groupName = groupNames[expense.groupId],
+                                        friendName = friendName,
+                                        currentUserId = uiState.currentUserId,
+                                        friendAliasIds = uiState.friendAliasIds,
+                                        dateFormat = dateFormat,
+                                        onClick = { onOpenExpense(expense.groupId, expense.id) }
                                     )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenExpense(expense.groupId, expense.id) }
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = expense.description,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            val df = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
-                                            Text(
-                                                text = df.format(expense.date.toDate()),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-
-                                        Text(
-                                            text = CurrencyFormatter.format(expense.amount, expense.currency),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-
-                                val success = state as? com.opensplit.ui.viewmodel.ScreenState.Success
-                                if (showStatement && success != null) {
-                                    ExportBottomSheet(
-                                        scopeName = "${success.data.friend?.displayName ?: "Friend"} balance statement",
-                                        expenses = success.data.sharedExpenses,
-                                        settlements = success.data.sharedSettlements,
-                                        groups = success.data.sharedGroups,
-                                        currentUid = success.data.currentUserId,
-                                        onDismiss = { showStatement = false }
+                                    settlement != null -> SettlementActivityCard(
+                                        settlement = settlement,
+                                        groupName = groupNames[settlement.groupId],
+                                        friendName = friendName,
+                                        currentUserId = uiState.currentUserId,
+                                        dateFormat = dateFormat
                                     )
                                 }
                             }
                         }
                     }
                 }
+
+                if (showStatement) {
+                    ExportBottomSheet(
+                        scopeName = "${friend?.displayName ?: "Friend"} balance statement",
+                        expenses = uiState.sharedExpenses,
+                        settlements = uiState.sharedSettlements,
+                        groups = uiState.sharedGroups,
+                        currentUid = uiState.currentUserId,
+                        onDismiss = { showStatement = false }
+                    )
+                }
             }
+        }
+    }
+}
+
+private enum class PersonActivityFilter(val label: String) {
+    ALL("All"),
+    EXPENSES("Expenses"),
+    SETTLEMENTS("Settlements")
+}
+
+private enum class PersonActivitySort(val label: String, val chipLabel: String) {
+    NEWEST("Newest first", "Newest"),
+    OLDEST("Oldest first", "Oldest"),
+    AMOUNT_HIGH("Amount: high to low", "High amount"),
+    AMOUNT_LOW("Amount: low to high", "Low amount")
+}
+
+private data class PersonActivityRow(
+    val key: String,
+    val date: Timestamp,
+    val amount: Double,
+    val currency: String,
+    val expense: Expense? = null,
+    val settlement: Settlement? = null
+)
+
+@Composable
+private fun ExpenseActivityCard(
+    expense: Expense,
+    groupName: String?,
+    friendName: String,
+    currentUserId: String,
+    friendAliasIds: Set<String>,
+    dateFormat: SimpleDateFormat,
+    onClick: () -> Unit
+) {
+    val payerLabel = when {
+        expense.paidBy == currentUserId -> "You paid"
+        expense.paidBy in friendAliasIds -> "$friendName paid"
+        else -> "Group expense"
+    }
+    val meta = buildString {
+        append(payerLabel)
+        groupName?.let { append(" · ").append(it) }
+        append(" · ").append(dateFormat.format(expense.date.toDate()))
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = expense.description,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Text(
+                text = CurrencyFormatter.format(expense.amount, expense.currency),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                fontFamily = MoneyFontFamily,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettlementActivityCard(
+    settlement: Settlement,
+    groupName: String?,
+    friendName: String,
+    currentUserId: String,
+    dateFormat: SimpleDateFormat
+) {
+    val paidByMe = settlement.fromUid == currentUserId
+    val title = if (paidByMe) "You paid $friendName" else "$friendName paid you"
+    val meta = buildString {
+        append(settlement.method.toDisplayName())
+        groupName?.let { append(" · ").append(it) }
+        append(" · ").append(dateFormat.format(settlement.date.toDate()))
+    }
+    val amountColor = if (paidByMe) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.financialPositive
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    SymbolIcon(
+                        OpenSplitIcons.Settle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                settlement.note?.takeIf { it.isNotBlank() }?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = (if (paidByMe) "- " else "+ ") +
+                    CurrencyFormatter.format(settlement.amount, settlement.currency),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                fontFamily = MoneyFontFamily,
+                color = amountColor
+            )
         }
     }
 }
