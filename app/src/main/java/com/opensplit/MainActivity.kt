@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pendingResetOobCode = extractResetOobCode(intent)
         pendingJoinToken = extractJoinToken(intent)
-        pendingWidgetAction = extractWidgetAction(intent)
+        pendingWidgetAction = if (savedInstanceState == null) extractWidgetAction(intent) else savedInstanceState.getString("pendingWidgetAction")
 
         val appContainer = (application as OpenSplitApp).container
 
@@ -150,6 +150,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         com.opensplit.service.AppVisibility.foreground = false
         super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pendingWidgetAction", pendingWidgetAction)
     }
 
     override fun onNewIntent(intent: Intent) {

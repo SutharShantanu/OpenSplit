@@ -32,3 +32,7 @@
 # WorkManager creates its Room database reflectively (WorkDatabase_Impl.<init>); R8 full mode
 # strips the no-arg constructor otherwise and the app crashes at startup.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# PDFBox's JPX filter references an optional JPEG2000 decoder that isn't bundled; text
+# extraction still works without it, so don't fail release builds over the missing class.
+-dontwarn com.gemalto.jp2.JP2Decoder

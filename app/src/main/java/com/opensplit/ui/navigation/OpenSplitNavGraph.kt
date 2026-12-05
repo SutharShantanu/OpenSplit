@@ -42,7 +42,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun OpenSplitNavGraph(
     appContainer: AppContainer,
-    navController: NavHostController = rememberNavController(),
     pendingResetOobCode: String? = null,
     onResetOobCodeConsumed: () -> Unit = {},
     pendingJoinToken: String? = null,
@@ -57,8 +56,10 @@ fun OpenSplitNavGraph(
     // Create the flow once: a new flow per recomposition restarted collection at Loading, which
     // tore down and rebuilt the whole signed-in UI (and skipped the dashboard's tab animation).
     val authStateFlow = remember(appContainer) { appContainer.authRepository.getAuthState() }
-    val authState by authStateFlow.collectAsStateWithLifecycle(initialValue = AuthState.Loading)
-    var splashFinished by remember { mutableStateOf(false) }
+    val authState by authStateFlow.collectAsStateWithLifecycle(
+        initialValue = appContainer.authRepository.currentUserId?.let { AuthState.LoggedIn(it) } ?: AuthState.Loading
+    )
+    var splashFinished by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     if (pendingResetOobCode != null) {
         // Interrupts the normal splash/auth flow: a password-reset link can arrive whether the
@@ -78,9 +79,10 @@ fun OpenSplitNavGraph(
                 }
             }
             is AuthState.LoggedOut -> {
-                AuthNavHost(navController = navController, authViewModel = authViewModel)
+                AuthNavHost(navController = rememberNavController(), authViewModel = authViewModel)
             }
             is AuthState.LoggedIn -> {
+                val navController = rememberNavController()
                 MainNavHost(
                     navController = navController,
                     appContainer = appContainer,
@@ -120,18 +122,17 @@ fun MainNavHost(
     val tab = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.opensplit.ui.screens.DashboardTab.GROUPS) }
     var unread by remember { mutableStateOf(0) }
     val entry by navController.currentBackStackEntryAsState()
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val railVisible = maxWidth >= 600.dp && entry != null && entry?.destination?.route != "permission_primer"
-        val shortWindow = maxHeight < 500.dp
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-            if (railVisible) {
-                DashboardRail(tab.value, unread, shortWindow) { destination ->
-                    tab.value = destination
-                    if (entry?.destination?.route != "home") navController.popBackStack("home", false)
-                }
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
+    val railVisible = window.width >= 600.dp && entry != null && entry?.destination?.route != "permission_primer"
+    val shortWindow = window.height < 500.dp
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+        if (railVisible) {
+            DashboardRail(tab.value, unread, shortWindow) { destination ->
+                tab.value = destination
+                if (entry?.destination?.route != "home") navController.popBackStack("home", false)
             }
-            SignedInDestinations(navController, appContainer, tab, { unread = it }, pendingWidgetAction, onWidgetActionConsumed)
         }
+        SignedInDestinations(navController, appContainer, tab, { unread = it }, pendingWidgetAction, onWidgetActionConsumed)
     }
 }
 

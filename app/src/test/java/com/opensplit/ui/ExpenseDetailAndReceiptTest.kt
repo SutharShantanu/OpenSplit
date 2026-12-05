@@ -39,9 +39,11 @@ class ExpenseDetailAndReceiptTest {
             ```json
             {
               "merchant": "Bistro Nine",
-              "total": 620.0,
+              "total": 633.5,
               "tax": 50.0,
               "tip": 70.0,
+              "handlingFee": 3.5,
+              "deliveryCharge": 10,
               "currency": "INR",
               "date": "2026-12-03",
               "paidBy": "Zeeshan",
@@ -57,9 +59,11 @@ class ExpenseDetailAndReceiptTest {
         val parsed = AiService.parseReceiptJson(raw)
         assertNotNull(parsed)
         assertEquals("Bistro Nine", parsed?.merchant)
-        assertEquals(620.0, parsed?.total ?: 0.0, 0.001)
+        assertEquals(633.5, parsed?.total ?: 0.0, 0.001)
         assertEquals(50.0, parsed?.tax ?: 0.0, 0.001)
         assertEquals(70.0, parsed?.tip ?: 0.0, 0.001)
+        assertEquals(3.5, parsed?.handlingFee ?: 0.0, 0.001)
+        assertEquals(10.0, parsed?.deliveryCharge ?: 0.0, 0.001)
         assertEquals(2, parsed?.items?.size)
         assertEquals(listOf("Shantanu", "Zeeshan"), parsed?.items?.first()?.assignedUids)
     }

@@ -402,7 +402,7 @@ internal fun ExpenseDetailBody(
                             val explicitTax = exp.taxAmount ?: 0.0
                             val explicitTip = exp.tipAmount ?: 0.0
                             val unaccountedDelta = if (items.isNotEmpty()) {
-                                exp.amount - (subtotal + explicitTax + explicitTip)
+                                exp.amount - (subtotal + explicitTax + explicitTip + (exp.handlingFee ?: 0.0) + (exp.deliveryCharge ?: 0.0))
                             } else 0.0
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -433,6 +433,9 @@ internal fun ExpenseDetailBody(
                                             value = CurrencyFormatter.format(explicitTax, exp.currency)
                                         )
                                     )
+                                }
+                                for ((label, charge) in listOf("Handling fee" to exp.handlingFee, "Delivery charge" to exp.deliveryCharge)) {
+                                    if (charge != null && charge > 0) add(com.opensplit.ui.components.SummaryLineItem(label = label, value = CurrencyFormatter.format(charge, exp.currency)))
                                 }
                                 if (explicitTip > 0.005) {
                                     val tipLabel = if (subtotal > 0.0) {

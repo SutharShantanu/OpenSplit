@@ -17,7 +17,7 @@ data class ExpenseItem(
     val name: String = "",
     val price: Double = 0.0,
     val assignedUids: List<String> = emptyList()
-)
+) : java.io.Serializable
 
 enum class RecurrenceFrequency { NONE, DAILY, WEEKLY, FORTNIGHTLY, MONTHLY, YEARLY }
 data class RecurrenceRule(
@@ -69,5 +69,7 @@ data class Expense(
     val history: List<ExpenseChange> = emptyList(),
     /** Original receipt/attachment filename and MIME, so PDFs open as documents, not images. */
     val receiptName: String? = null,
-    val receiptMimeType: String? = null
+    val receiptMimeType: String? = null,
+    val handlingFee: Double? = null,
+    val deliveryCharge: Double? = null
 )

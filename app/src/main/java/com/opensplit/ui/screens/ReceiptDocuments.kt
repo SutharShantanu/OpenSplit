@@ -78,22 +78,24 @@ object ReceiptDocuments {
     fun renderPdfForAi(
         context: Context,
         uri: Uri,
-        maxPages: Int = 2,
+        maxPages: Int = 8,
         maxWidth: Int = 1400,
         maxPageHeight: Int = 2000
     ): ByteArray? = runCatching {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
         descriptor.use {
             PdfRenderer(descriptor).use { renderer ->
-                if (renderer.pageCount == 0) return@runCatching null
+                if (renderer.pageCount !in 1..maxPages) return@runCatching null
+                // Bound both the page bitmaps and the stitched image without dropping the last pages.
+                val pageHeightBudget = minOf(maxPageHeight, 6000 / renderer.pageCount)
                 val pages = ArrayList<Bitmap>()
                 try {
-                    for (index in 0 until minOf(maxPages, renderer.pageCount)) {
+                    for (index in 0 until renderer.pageCount) {
                         renderer.openPage(index).use { page ->
                             val scale = minOf(
                                 maxWidth.toFloat() / page.width,
-                                maxPageHeight.toFloat() / page.height
-                            ).coerceAtLeast(0.5f)
+                                pageHeightBudget.toFloat() / page.height
+                            )
                             val width = (page.width * scale).toInt().coerceAtLeast(1)
                             val height = (page.height * scale).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

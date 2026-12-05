@@ -51,14 +51,17 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import com.opensplit.data.ai.AiHeuristics
 import com.opensplit.data.ai.AiFeature
 import com.opensplit.ui.components.AiBadge
 import com.opensplit.ui.components.LocalAiService
 import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -142,6 +145,7 @@ fun AddExpenseScreen(
         onDispose { android.util.Log.i("ReceiptScan", "SCREEN exit ${System.identityHashCode(screenToken)}") }
     }
 
+    val draftHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     ModalBottomSheet(
         onDismissRequest = onNavigateBack,
         sheetState = sheetState,
@@ -156,7 +160,7 @@ fun AddExpenseScreen(
                 Text(st.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = st.retry) { Text("Retry") }
             }
-            is ScreenState.Success -> { val data = st.data
+            is ScreenState.Success -> draftHolder.SaveableStateProvider("expenseForm") { val data = st.data
             val formToken = remember { Any() }
             DisposableEffect(Unit) {
                 android.util.Log.i("ReceiptScan", "FORM enter ${System.identityHashCode(formToken)}")
@@ -167,15 +171,15 @@ fun AddExpenseScreen(
 
             val isEditing = editingExpense != null
 
-            var description by remember { mutableStateOf(editingExpense?.description ?: prefillDescription ?: "") }
-            var isDescriptionEditing by remember { mutableStateOf(false) }
+            var description by rememberSaveable { mutableStateOf(editingExpense?.description ?: prefillDescription ?: "") }
+            var isDescriptionEditing by rememberSaveable { mutableStateOf(false) }
             val descriptionFocusRequester = remember { FocusRequester() }
-            var amountText by remember { mutableStateOf((editingExpense?.amount ?: prefillAmount)?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(java.util.Locale.US, it) } ?: "") }
-            var category by remember { mutableStateOf(editingExpense?.category ?: "Food") }
+            var amountText by rememberSaveable { mutableStateOf((editingExpense?.amount ?: prefillAmount)?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(java.util.Locale.US, it) } ?: "") }
+            var category by rememberSaveable { mutableStateOf(editingExpense?.category ?: "Food") }
             // True once the user picks a category by hand; suggestions then stop overriding it.
-            var categoryTouched by remember { mutableStateOf(isEditing) }
-            var categoryFromAi by remember { mutableStateOf(false) }
-            var aiSource by remember { mutableStateOf("Cloud") }
+            var categoryTouched by rememberSaveable { mutableStateOf(isEditing) }
+            var categoryFromAi by rememberSaveable { mutableStateOf(false) }
+            var aiSource by rememberSaveable { mutableStateOf("Cloud") }
             val aiService = LocalAiService.current
             val categorizeAvailable by aiService.availability(AiFeature.CATEGORIZE).collectAsStateWithLifecycle(initialValue = false)
             val aiUnlocked by aiService.unlocked.collectAsStateWithLifecycle(initialValue = true)
@@ -196,17 +200,17 @@ fun AddExpenseScreen(
             val defaultPayerUid = remember(members, currentUid) {
                 defaultPayerUidFor(members, currentUid)
             }
-            var paidBy by remember { mutableStateOf(editingExpense?.paidBy ?: defaultPayerUid) }
+            var paidBy by rememberSaveable { mutableStateOf(editingExpense?.paidBy ?: defaultPayerUid) }
             LaunchedEffect(defaultPayerUid) {
                 if (!isEditing && paidBy.isBlank() && defaultPayerUid.isNotBlank()) {
                     paidBy = defaultPayerUid
                 }
             }
             var isSaving by remember { mutableStateOf(false) }
-            var saveError by remember { mutableStateOf<String?>(null) }
+            var saveError by rememberSaveable { mutableStateOf<String?>(null) }
 
             // 0: Equal, 1: Exact, 2: Percentage, 3: Shares, 4: Itemized
-            var selectedSplitIndex by remember {
+            var selectedSplitIndex by rememberSaveable {
                 mutableStateOf(
                     when (editingExpense?.splitType ?: group.defaultSplitType) {
                         SplitType.EXACT -> 1
@@ -220,21 +224,21 @@ fun AddExpenseScreen(
             val splitTypes = listOf("Equally", "Exact", "Percent", "Shares", "Itemized")
 
             // Maps for custom split inputs (prefilled when editing).
-            val exactAmounts = remember {
+            val exactAmounts = rememberSaveable(saver = draftMapSaver<String>()) {
                 mutableStateMapOf<String, String>().apply {
                     if (editingExpense?.splitType == SplitType.EXACT) {
                         editingExpense.splits.forEach { put(it.uid, it.amount.toString()) }
                     }
                 }
             }
-            val percentages = remember {
+            val percentages = rememberSaveable(saver = draftMapSaver<String>()) {
                 mutableStateMapOf<String, String>().apply {
                     if (editingExpense?.splitType == SplitType.PERCENTAGE) {
                         editingExpense.splits.forEach { s -> s.percentage?.let { put(s.uid, it.toString()) } }
                     }
                 }
             }
-            val shares = remember {
+            val shares = rememberSaveable(saver = draftMapSaver<Int>()) {
                 mutableStateMapOf<String, Int>().apply {
                     if (editingExpense?.splitType == SplitType.SHARES) {
                         editingExpense.splits.forEach { s -> s.shares?.let { put(s.uid, it) } }
@@ -243,18 +247,23 @@ fun AddExpenseScreen(
             }
 
             // Itemized list state
-            var itemizedName by remember { mutableStateOf("") }
-            var itemizedPrice by remember { mutableStateOf("") }
-            var itemizedTaxPercent by remember { mutableStateOf(0.0) }
-            var itemizedTipPercent by remember { mutableStateOf(0.0) }
-            var scannedTaxAmount by remember { mutableStateOf(editingExpense?.taxAmount) }
-            var scannedTipAmount by remember { mutableStateOf(editingExpense?.tipAmount) }
-            val itemizedList = remember { mutableStateListOf<ExpenseItem>().apply { editingExpense?.items?.let { addAll(it) } } }
-            val selectedUidsForItem = remember { mutableStateListOf<String>() }
-            var expandedItemId by remember { mutableStateOf<String?>(null) }
+            var itemizedName by rememberSaveable { mutableStateOf("") }
+            var itemizedPrice by rememberSaveable { mutableStateOf("") }
+            var taxRateInput by rememberSaveable { mutableStateOf("") }
+            val itemizedTaxPercent = taxRateInput.toDoubleOrNull() ?: 0.0
+            var tipRateInput by rememberSaveable { mutableStateOf("") }
+            val itemizedTipPercent = tipRateInput.toDoubleOrNull() ?: 0.0
+            var handlingFee by rememberSaveable { mutableStateOf(editingExpense?.handlingFee?.toString().orEmpty()) }
+            var deliveryCharge by rememberSaveable { mutableStateOf(editingExpense?.deliveryCharge?.toString().orEmpty()) }
+            val fees = (handlingFee.toDoubleOrNull() ?: 0.0) + (deliveryCharge.toDoubleOrNull() ?: 0.0)
+            var scannedTaxAmount by rememberSaveable { mutableStateOf(editingExpense?.taxAmount) }
+            var scannedTipAmount by rememberSaveable { mutableStateOf(editingExpense?.tipAmount) }
+            val itemizedList = rememberSaveable(saver = draftListSaver<ExpenseItem>()) { mutableStateListOf<ExpenseItem>().apply { editingExpense?.items?.let { addAll(it) } } }
+            val selectedUidsForItem = rememberSaveable(saver = draftListSaver<String>()) { mutableStateListOf<String>() }
+            var expandedItemId by rememberSaveable { mutableStateOf<String?>(null) }
 
             // Which members this expense is split among (default: everyone; editing: the split's members).
-            val selectedParticipants = remember {
+            val selectedParticipants = rememberSaveable(saver = draftListSaver<String>()) {
                 mutableStateListOf<String>().apply {
                     addAll(editingExpense?.splits?.map { it.uid } ?: members.map { it.uid })
                 }
@@ -262,39 +271,69 @@ fun AddExpenseScreen(
             val participantMembers = members.filter { selectedParticipants.contains(it.uid) }
 
             // Metadata: notes, date, and optional multiple payers.
-            var notes by remember { mutableStateOf(editingExpense?.notes ?: "") }
-            var isNotesEditing by remember { mutableStateOf(false) }
+            var notes by rememberSaveable { mutableStateOf(editingExpense?.notes ?: "") }
+            var isNotesEditing by rememberSaveable { mutableStateOf(false) }
             val notesFocusRequester = remember { FocusRequester() }
             var selectedDateMillis by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(editingExpense?.date?.toDate()?.time ?: System.currentTimeMillis()) }
             var showTimePicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             var showDatePicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-            var showInvitePersonDialog by remember { mutableStateOf(false) }
-            var multiplePayers by remember { mutableStateOf(editingExpense?.multiPayer != null) }
-            val payerAmounts = remember {
+            var showInvitePersonDialog by rememberSaveable { mutableStateOf(false) }
+            var multiplePayers by rememberSaveable { mutableStateOf(editingExpense?.multiPayer != null) }
+            val payerAmounts = rememberSaveable(saver = draftMapSaver<String>()) {
                 mutableStateMapOf<String, String>().apply {
                     editingExpense?.multiPayer?.forEach { (uid, amt) -> put(uid, amt.toString()) }
                 }
             }
-            var recurrenceFreq by remember { mutableStateOf(editingExpense?.recurrence?.frequency ?: RecurrenceFrequency.NONE) }
+            var recurrenceFreq by rememberSaveable { mutableStateOf(editingExpense?.recurrence?.frequency ?: RecurrenceFrequency.NONE) }
 
             // Receipt attachment: a picked local file pending upload, and/or an already-uploaded URL
             // (kept separate so "remove" can clear an existing receipt without re-uploading anything).
             var pickedReceiptUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
             var pickedReceiptName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-            var existingReceiptUrl by remember { mutableStateOf(editingExpense?.receiptImageUrl) }
+            var existingReceiptUrl by rememberSaveable { mutableStateOf(editingExpense?.receiptImageUrl) }
 
             // Entry Tab State: 0 = AI Entry, 1 = Manual Entry
-            var selectedEntryTab by remember { mutableStateOf(if (isEditing) 1 else 0) }
+            var selectedEntryTab by rememberSaveable { mutableStateOf(if (isEditing) 1 else 0) }
             // No AI key: open on Manual Entry rather than a locked tab. Re-runs only if the lock changes.
             androidx.compose.runtime.LaunchedEffect(aiUnlocked) { if (!aiUnlocked) selectedEntryTab = 1 }
 
-            var aiNaturalInput by remember { mutableStateOf("") }
-            var isParsingText by remember { mutableStateOf(false) }
+            var aiNaturalInput by rememberSaveable { mutableStateOf("") }
+            var isParsingText by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(isParsingText) {
+                if (!isParsingText) return@LaunchedEffect
+                val names = members.map { it.displayName.ifBlank { it.email } }
+                val parsed = aiService.parseExpenseText(aiNaturalInput, names, group.currency)
+                    ?: AiHeuristics.parseExpenseText(aiNaturalInput, names)
+                isParsingText = false
+                if (parsed == null) {
+                    snackbar.showMessage("Couldn't understand that. Try speaking or typing who paid and amounts.")
+                    return@LaunchedEffect
+                }
+                description = parsed.description
+                parsed.amount?.let { amountText = it.toString().removeSuffix(".0") }
+                parsed.category?.let { category = it; categoryTouched = true; categoryFromAi = parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI }
+                parsed.paidByName?.let { n -> resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it } }
+                if (parsed.participantNames.isNotEmpty()) {
+                    val uids = members.filter { it.displayName.ifBlank { it.email } in parsed.participantNames }.map { it.uid }
+                    if (uids.isNotEmpty()) { selectedParticipants.clear(); selectedParticipants.addAll((uids + paidBy).distinct()) }
+                }
+                parsed.splitType?.let { st ->
+                    selectedSplitIndex = when (st) { SplitType.EXACT -> 1; SplitType.PERCENTAGE -> 2; SplitType.SHARES -> 3; SplitType.ITEMIZED -> 4; else -> 0 }
+                }
+                selectedEntryTab = 1
+                snackbar.showMessage(
+                    if (parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI) "AI filled in the expense. Review and save."
+                    else if (aiService.lastError?.contains("limit", ignoreCase = true) == true || aiService.lastError?.contains("402") == true || aiService.lastError?.contains("429") == true)
+                        "Open-source AI rate limit reached. Filled in offline — retry in ~45s or add your key in AI settings."
+                    else "Filled in what could be read offline. Try again or add an AI key in Settings."
+                )
+            }
 
             // Receipt scanning via the user's AI provider; prefills merchant, total and items.
-            val scope = rememberCoroutineScope()
-            var isScanning by remember { mutableStateOf(false) }
-            var scanStatus by remember { mutableStateOf<String?>(null) }
+            var scanInstructions by rememberSaveable { mutableStateOf<String?>(null) }
+            var isScanning by rememberSaveable { mutableStateOf(false) }
+            var scanStatus by rememberSaveable { mutableStateOf<String?>(null) }
             // One scan path for every source: camera shot, gallery photo, PDF invoice or text
             // statement. The original file is always attached to the expense, and image/PDF pages
             // or text are sent to the AI so the form can be prefilled.
@@ -307,17 +346,40 @@ fun AddExpenseScreen(
                     pickedReceiptName = name
                     existingReceiptUrl = null
                     isScanning = true; scanStatus = null
-                    scope.launch {
+                    scanInstructions = splitInstructions
+                }
+            }
+            LaunchedEffect(isScanning, pickedReceiptUri, scanInstructions) {
+                val uri = pickedReceiptUri
+                if (isScanning && uri != null) {
+                    val name = pickedReceiptName ?: "Receipt"
+                    val splitInstructions = scanInstructions
+                    try {
                         val mime = withContext(Dispatchers.IO) { ReceiptDocuments.mimeType(context, uri, name) }
                         val readable = ReceiptDocuments.isImage(mime, name) ||
                             ReceiptDocuments.isPdf(mime, name) || ReceiptDocuments.isText(mime, name)
                         val aiReady = aiService.isAvailable(AiFeature.RECEIPT_SCAN)
                         val memberNames = members.map { it.displayName.ifBlank { it.email } }
-                        val receipt = if (aiReady && readable) withContext(Dispatchers.IO) {
+                        var usedInvoiceTotals = false
+                        val receipt = if (readable) withContext(Dispatchers.IO) {
                             when {
-                                ReceiptDocuments.isPdf(mime, name) ->
-                                    ReceiptDocuments.renderPdfForAi(context, uri)
-                                        ?.let { aiService.parseReceipt(it, "image/jpeg", splitInstructions, memberNames) }
+                                ReceiptDocuments.isPdf(mime, name) -> {
+                                    val pages = PdfInvoiceReader.pages(context, uri)
+                                    val summary = pages?.let(PdfInvoiceReader::orderSummary)
+                                    val parsed = when {
+                                        !aiReady -> null
+                                        pages != null && pages.sumOf { it.length } < 59_000 ->
+                                            aiService.parseReceiptText(pages.joinToString("\n--- Page ---\n"), splitInstructions, memberNames)
+                                        summary != null -> null
+                                        else -> ReceiptDocuments.renderPdfForAi(context, uri)
+                                            ?.let { aiService.parseReceipt(it, "image/jpeg", splitInstructions, memberNames) }
+                                    }
+                                    if (summary != null && (parsed?.total == null || kotlin.math.abs(parsed.total - summary.total!!) >= 0.01)) {
+                                        usedInvoiceTotals = true
+                                        summary
+                                    } else parsed
+                                }
+                                !aiReady -> null
                                 ReceiptDocuments.isText(mime, name) ->
                                     ReceiptDocuments.readText(context, uri)
                                         ?.let { aiService.parseReceiptText(it, splitInstructions, memberNames) }
@@ -353,20 +415,23 @@ fun AddExpenseScreen(
                                 itemizedList.addAll(mappedItems)
                                 selectedSplitIndex = 4
                             }
+                            if (handlingFee.isBlank()) receipt.handlingFee?.let { handlingFee = it.toString() }
+                            if (deliveryCharge.isBlank()) receipt.deliveryCharge?.let { deliveryCharge = it.toString() }
                             scannedTaxAmount = receipt.tax
                             scannedTipAmount = receipt.tip
                             if (receipt.tax != null || receipt.tip != null) {
-                                itemizedTaxPercent = 0.0
-                                itemizedTipPercent = 0.0
+                                taxRateInput = ""
+                                tipRateInput = ""
                             }
                             val computedTotal = receipt.total
-                                ?: (receipt.items.sumOf { it.price } + (receipt.tax ?: 0.0) + (receipt.tip ?: 0.0)).takeIf { it > 0.0 }
+                                ?: (receipt.items.sumOf { it.price } + (receipt.tax ?: 0.0) + (receipt.tip ?: 0.0) + (receipt.handlingFee ?: 0.0) + (receipt.deliveryCharge ?: 0.0)).takeIf { it > 0.0 }
                             if (amountText.isBlank()) computedTotal?.let { amountText = "%.2f".format(java.util.Locale.US, it).removeSuffix(".00") }
                             receipt.paidByName?.let { n ->
                                 resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it }
                             }
                             selectedEntryTab = 1
-                            scanStatus = if (receipt.lowConfidence) "Low confidence: the $kind was hard to read. Review items."
+                            scanStatus = if (usedInvoiceTotals) "Filled from printed invoice totals. Review the split before saving."
+                                else if (receipt.lowConfidence) "Low confidence: the $kind was hard to read. Review items."
                                 else "AI read the $kind & mapped your split instructions!"
                             snackbar.showMessage(scanStatus!!)
                         } else when {
@@ -375,11 +440,18 @@ fun AddExpenseScreen(
                                 snackbar.showMessage(scanStatus!!)
                             }
                             !aiReady -> scanStatus = "$kind attached. Add an AI key in Settings to read it automatically."
+                            aiService.lastError != null -> scanStatus = "$kind attached. AI scan failed: ${aiService.lastError}"
                             ReceiptDocuments.isPdf(mime, name) ->
                                 scanStatus = "PDF attached, but its pages couldn't be read. Enter the expense manually."
                             else -> scanStatus = "Couldn't read the $kind" +
                                 (aiService.lastError?.let { ": $it" } ?: ". Try a clearer file.")
                         }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        scanStatus = "Could not process attachment: ${error.localizedMessage}"
+                    } finally {
+                        if (kotlinx.coroutines.currentCoroutineContext().isActive) isScanning = false
                     }
                 }
             }
@@ -529,7 +601,7 @@ fun AddExpenseScreen(
                     }
                 }
             }
-            var showReceiptSource by remember { mutableStateOf(false) }
+            var showReceiptSource by rememberSaveable { mutableStateOf(false) }
             if (showReceiptSource) {
                 androidx.compose.material3.ModalBottomSheet(
                     onDismissRequest = { showReceiptSource = false },
@@ -928,7 +1000,7 @@ fun AddExpenseScreen(
                             if (pickedReceiptUri != null) {
                                 TextButton(
                                     shapes = com.opensplit.ui.theme.appButtonShapes(),
-                                    onClick = { pickedReceiptUri = null }
+                                    onClick = { isScanning = false; pickedReceiptUri = null }
                                 ) {
                                     Text("Remove", color = MaterialTheme.colorScheme.error)
                                 }
@@ -945,34 +1017,7 @@ fun AddExpenseScreen(
                                 scanReceipt(pickedReceiptUri, pickedReceiptName, aiNaturalInput.ifBlank { null })
                             } else if (aiNaturalInput.isNotBlank() && !isParsingText) {
                                 isParsingText = true
-                                scope.launch {
-                                    val names = members.map { it.displayName.ifBlank { it.email } }
-                                    val parsed = aiService.parseExpenseText(aiNaturalInput, names, group.currency)
-                                        ?: AiHeuristics.parseExpenseText(aiNaturalInput, names)
-                                    isParsingText = false
-                                    if (parsed == null) {
-                                        snackbar.showMessage("Couldn't understand that. Try speaking or typing who paid and amounts.")
-                                        return@launch
-                                    }
-                                    description = parsed.description
-                                    parsed.amount?.let { amountText = it.toString().removeSuffix(".0") }
-                                    parsed.category?.let { category = it; categoryTouched = true; categoryFromAi = parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI }
-                                    parsed.paidByName?.let { n -> resolvePayerUid(n, members, defaultPayerUid)?.let { paidBy = it } }
-                                    if (parsed.participantNames.isNotEmpty()) {
-                                        val uids = members.filter { it.displayName.ifBlank { it.email } in parsed.participantNames }.map { it.uid }
-                                        if (uids.isNotEmpty()) { selectedParticipants.clear(); selectedParticipants.addAll((uids + paidBy).distinct()) }
-                                    }
-                                    parsed.splitType?.let { st ->
-                                        selectedSplitIndex = when (st) { SplitType.EXACT -> 1; SplitType.PERCENTAGE -> 2; SplitType.SHARES -> 3; SplitType.ITEMIZED -> 4; else -> 0 }
-                                    }
-                                    selectedEntryTab = 1
-                                    snackbar.showMessage(
-                                        if (parsed.source == com.opensplit.data.ai.ParsedExpense.Source.AI) "AI filled in the expense. Review and save."
-                                        else if (aiService.lastError?.contains("limit", ignoreCase = true) == true || aiService.lastError?.contains("402") == true || aiService.lastError?.contains("429") == true)
-                                            "Open-source AI rate limit reached. Filled in offline — retry in ~45s or add your key in AI settings."
-                                        else "Filled in what could be read offline. Try again or add an AI key in Settings."
-                                    )
-                                }
+
                             } else {
                                 snackbar.showMessage("Type or speak split instructions, or scan a receipt first.")
                             }
@@ -1187,6 +1232,7 @@ fun AddExpenseScreen(
                                 maxLines = 1
                             )
                             IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = {
+                                isScanning = false
                                 pickedReceiptUri = null
                                 pickedReceiptName = null
                                 existingReceiptUrl = null
@@ -1544,6 +1590,7 @@ fun AddExpenseScreen(
                                     val isSelected = selectedUidsForItem.contains(m.uid)
                                     FilterChip(
                                         selected = isSelected,
+                                        modifier = Modifier.semantics { contentDescription = "Assign item to ${m.displayName}" },
                                         onClick = {
                                             if (isSelected) selectedUidsForItem.remove(m.uid) else selectedUidsForItem.add(m.uid)
                                         },
@@ -1642,8 +1689,12 @@ fun AddExpenseScreen(
                                 val itemsSubtotal = remember(itemizedList.toList()) { itemizedList.sumOf { it.price } }
                                 val effectiveTaxAmount = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
                                 val effectiveTipAmount = scannedTipAmount ?: (itemsSubtotal * itemizedTipPercent / 100.0)
-                                val calculatedTotalWithTaxTip = remember(itemsSubtotal, effectiveTaxAmount, effectiveTipAmount) {
-                                    itemsSubtotal + effectiveTaxAmount + effectiveTipAmount
+                                val calculatedTotalWithTaxTip = itemsSubtotal + effectiveTaxAmount + effectiveTipAmount + fees
+
+                                fun updateTotal(tax: Double = effectiveTaxAmount, tip: Double = effectiveTipAmount) {
+                                    val handling = handlingFee.toDoubleOrNull() ?: 0.0
+                                    val delivery = deliveryCharge.toDoubleOrNull() ?: 0.0
+                                    amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + tax + tip + handling + delivery)
                                 }
 
                                 val summaryRows = buildList {
@@ -1685,10 +1736,25 @@ fun AddExpenseScreen(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                         )
 
+                                        ExpenseChargeField("Handling fee", handlingFee) { value ->
+                                            handlingFee = value
+                                            updateTotal()
+                                        }
+                                        ExpenseChargeField("Delivery charge", deliveryCharge) { value ->
+                                            deliveryCharge = value
+                                            updateTotal()
+                                        }
+
                                         // Proportional Tax Selection
                                         Column {
                                             Text("Proportional Tax", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(4.dp))
+                                            ExpenseChargeField("Tax rate (%)", taxRateInput) { value ->
+                                                taxRateInput = value
+                                                scannedTaxAmount = null
+                                                val charge = itemsSubtotal * (value.toDoubleOrNull() ?: 0.0) / 100.0
+                                                updateTotal(tax = charge)
+                                            }
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1698,10 +1764,10 @@ fun AddExpenseScreen(
                                                         selected = scannedTaxAmount == null && itemizedTaxPercent == pct,
                                                         onClick = {
                                                             scannedTaxAmount = null
-                                                            itemizedTaxPercent = pct
+                                                            taxRateInput = pct.toString()
                                                             val nextTax = itemsSubtotal * pct / 100.0
                                                             val nextTip = scannedTipAmount ?: (itemsSubtotal * itemizedTipPercent / 100.0)
-                                                            amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
+                                                            updateTotal(nextTax, nextTip)
                                                         },
                                                         label = {
                                                             Text(
@@ -1718,6 +1784,12 @@ fun AddExpenseScreen(
                                         Column {
                                             Text("Proportional Tip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(4.dp))
+                                            ExpenseChargeField("Tip rate (%)", tipRateInput) { value ->
+                                                tipRateInput = value
+                                                scannedTipAmount = null
+                                                val charge = itemsSubtotal * (value.toDoubleOrNull() ?: 0.0) / 100.0
+                                                updateTotal(tip = charge)
+                                            }
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1727,10 +1799,10 @@ fun AddExpenseScreen(
                                                         selected = scannedTipAmount == null && itemizedTipPercent == pct,
                                                         onClick = {
                                                             scannedTipAmount = null
-                                                            itemizedTipPercent = pct
+                                                            tipRateInput = pct.toString()
                                                             val nextTax = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
                                                             val nextTip = itemsSubtotal * pct / 100.0
-                                                            amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
+                                                            updateTotal(nextTax, nextTip)
                                                         },
                                                         label = {
                                                             Text(
@@ -1747,10 +1819,10 @@ fun AddExpenseScreen(
                                                 value = kotlin.math.round(itemizedTipPercent).toInt().coerceIn(0, 30),
                                                 onValueChange = { pctInt ->
                                                     scannedTipAmount = null
-                                                    itemizedTipPercent = pctInt.toDouble()
+                                                    tipRateInput = pctInt.toString()
                                                     val nextTax = scannedTaxAmount ?: (itemsSubtotal * itemizedTaxPercent / 100.0)
                                                     val nextTip = itemsSubtotal * pctInt / 100.0
-                                                    amountText = "%.2f".format(java.util.Locale.US, itemsSubtotal + nextTax + nextTip)
+                                                    updateTotal(nextTax, nextTip)
                                                 },
                                                 range = 0..30,
                                                 step = 1,
@@ -1770,7 +1842,7 @@ fun AddExpenseScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column {
-                                                Text("Total with Tax & Tip", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("Total including charges", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(
                                                     text = com.opensplit.util.CurrencyFormatter.format(calculatedTotalWithTaxTip, group.currency),
                                                     style = MaterialTheme.typography.titleMedium,
@@ -1827,6 +1899,8 @@ fun AddExpenseScreen(
                                 splitType = sType,
                                 splits = splitsList,
                                 items = if (sType == SplitType.ITEMIZED) itemizedList.toList() else null,
+                                handlingFee = handlingFee.toDoubleOrNull()?.takeIf { sType == SplitType.ITEMIZED && it > 0 },
+                                deliveryCharge = deliveryCharge.toDoubleOrNull()?.takeIf { sType == SplitType.ITEMIZED && it > 0 },
                                 taxAmount = taxToSave,
                                 tipAmount = tipToSave,
                                 notes = notes.trim().ifBlank { null },
@@ -1969,6 +2043,30 @@ fun AddExpenseScreen(
         } } }
     }
 }
+
+private val chargePattern = Regex("""[0-9]{0,12}(?:\.[0-9]{0,2})?""")
+
+@Composable
+private fun ExpenseChargeField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (chargePattern.matches(it)) onChange(it) },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private fun <T> draftListSaver() = Saver<SnapshotStateList<T>, ArrayList<T>>(
+    save = { ArrayList(it) },
+    restore = { it.toMutableStateList() }
+)
+
+private fun <T> draftMapSaver() = Saver<SnapshotStateMap<String, T>, HashMap<String, T>>(
+    save = { HashMap(it) },
+    restore = { mutableStateMapOf<String, T>().apply { putAll(it) } }
+)
 
 /** Next occurrence timestamp for a recurring expense, one period after [fromMillis]. */
 private fun nextRecurrence(fromMillis: Long, frequency: RecurrenceFrequency): com.google.firebase.Timestamp =

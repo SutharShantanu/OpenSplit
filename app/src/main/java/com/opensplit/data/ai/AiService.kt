@@ -32,7 +32,9 @@ data class ParsedReceipt(
     val lowConfidence: Boolean,
     val paidByName: String? = null,
     val tax: Double? = null,
-    val tip: Double? = null
+    val tip: Double? = null,
+    val handlingFee: Double? = null,
+    val deliveryCharge: Double? = null
 )
 
 data class ParsedExpense(
@@ -355,10 +357,11 @@ class AiService(
         val textBlock = documentText?.let { "\n\nReceipt text:\n\"\"\"\n${it.take(60_000)}\n\"\"\"\n" } ?: ""
         return "$source $splitContext" +
             "Respond ONLY with JSON: {\"merchant\": string|null, \"total\": number|null, " +
-            "\"tax\": number|null, \"tip\": number|null, " +
+            "\"tax\": number|null, \"tip\": number|null, \"handlingFee\": number|null, \"deliveryCharge\": number|null, " +
             "\"currency\": ISO-4217 string|null, \"date\": \"YYYY-MM-DD\"|null, \"paidBy\": member name|null, " +
             "\"items\": [{\"name\": string, \"price\": number, \"assignedTo\": [string]}], \"confidence\": \"high\"|\"low\"}. " +
-            "Prices are per line including quantity. Put tax/GST/VAT in \"tax\" and gratuity/service tip in \"tip\", omitting tax and tip lines from \"items\"." +
+            "For multiple invoices for one order, sum the distinct invoice grand totals including separate fee invoices. Count duplicate invoice numbers once. " +
+            "Prices are per line including quantity. Put tax/GST/VAT in \"tax\" and gratuity/service tip in \"tip\", put handling and delivery amounts in their separate fields, omitting all four charge lines from \"items\"." +
             textBlock
     }
 
@@ -467,7 +470,9 @@ class AiService(
                 lowConfidence = obj.optString("confidence").equals("low", ignoreCase = true),
                 paidByName = obj.optString("paidBy").takeIf { it.isNotBlank() && it != "null" },
                 tax = obj.optDouble("tax").takeIf { !it.isNaN() && it > 0.0 },
-                tip = obj.optDouble("tip").takeIf { !it.isNaN() && it > 0.0 }
+                tip = obj.optDouble("tip").takeIf { !it.isNaN() && it > 0.0 },
+                handlingFee = obj.optDouble("handlingFee").takeIf { it.isFinite() && it > 0 },
+                deliveryCharge = obj.optDouble("deliveryCharge").takeIf { it.isFinite() && it > 0 }
             )
         }.getOrNull()
 
