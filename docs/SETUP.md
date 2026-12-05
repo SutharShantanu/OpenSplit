@@ -73,9 +73,17 @@ public repositories — no Blaze plan, Cloud Functions or paid service.
 
 1. In the Firebase console open **Project settings → Service accounts** and click
    **Generate new private key**. This is free and does not enable billing.
-2. In GitHub open **Settings → Secrets and variables → Actions → New repository secret**
+2. Deploy the collection-group indexes the poller queries (also free, no Blaze):
+
+   ```bash
+   firebase deploy --only firestore:indexes
+   ```
+
+   Index builds can take a few minutes; until they finish, the workflow log links to any
+   missing index.
+3. In GitHub open **Settings → Secrets and variables → Actions → New repository secret**
    and add `FIREBASE_SERVICE_ACCOUNT` with the full JSON contents of that file.
-3. Open **Actions → Push notifications → Run workflow** once to create the checkpoint.
+4. Open **Actions → Push notifications → Run workflow** once to create the checkpoint.
    The schedule starts on the next 5-minute tick (scheduled workflows run from the
    default branch).
 
@@ -192,10 +200,11 @@ Prefer not to build locally? Grab the prebuilt APK from
 
 ## 9. Firestore rules and push notifications
 
-Deploy the security rules (invite links, friend requests, self-join):
+Deploy the security rules (invite links, friend requests, self-join) and the
+collection-group indexes used by the free push poller:
 
 ```bash
-firebase deploy --only firestore:rules
+firebase deploy --only firestore
 ```
 
 Push fan-out is covered in §5: the free GitHub Actions workflow is the default; the
