@@ -1,6 +1,6 @@
-// Shared push fan-out logic used by both delivery options:
-//  * index.js       — instant Cloud Functions triggers (optional, Blaze plan)
-//  * push-cron.js   — free GitHub Actions poller (no Cloud Functions needed)
+// Push fan-out logic for the optional Cloud Functions triggers in index.js
+// (requires the Blaze plan). The free default is the Cloudflare Worker in
+// worker/src/index.js, which implements the same messages over the Firestore REST API.
 // Each message is an FCM *data* message so the app decides (per user settings)
 // whether to show it.
 const admin = require("firebase-admin");

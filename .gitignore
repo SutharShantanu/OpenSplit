@@ -39,5 +39,8 @@ gradle/gradle-daemon-jvm.properties
 firebase-debug.log
 firestore-debug.log
 
-# Node dependencies for the push poller / optional Cloud Functions
+# Node dependencies and local state for the push worker / optional Cloud Functions
 functions/node_modules/
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars

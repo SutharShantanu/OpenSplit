@@ -1,6 +1,6 @@
 // Optional instant push fan-out. Deploy with `firebase deploy --only functions` from the
 // repo root (requires the Blaze plan). For a free setup without Cloud Functions, use the
-// GitHub Actions poller in push-cron.js — both share the logic in push-core.js.
+// Cloudflare Worker in worker/, which polls Firestore and implements the same messages.
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");

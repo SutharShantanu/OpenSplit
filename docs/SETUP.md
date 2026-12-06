@@ -58,34 +58,50 @@ The Secrets Gradle plugin injects it as `BuildConfig.GEMINI_API_KEY` at build ti
 Without a key, the rest of the app works normally; only "Scan receipt (AI)" in the
 itemized split is unavailable (it degrades gracefully with a toast).
 
-## 5. Push notifications (free — GitHub Actions)
+## 5. Push notifications (free — Cloudflare Workers)
 
 The app registers each signed-in user's FCM token on `users/{uid}.fcmToken` and shows
 local notifications via `OpenSplitMessagingService`. Client SDKs cannot send FCM to
 other devices, so one small job must run with server credentials.
 
-The free option is the scheduled GitHub Actions workflow
-[`.github/workflows/push-notifications.yml`](../.github/workflows/push-notifications.yml):
-every 5 minutes it looks for expenses, settlements, membership/expense changes and
-friend invites created since its last run, then sends the same FCM data messages as the
-optional Cloud Functions. It uses only the GitHub Actions minutes that are free for
-public repositories — no Blaze plan, Cloud Functions or paid service.
+The free option is the Cloudflare Worker in [`worker/`](../worker): a cron trigger runs
+every minute, looks for expenses, settlements, membership/expense changes and friend
+invites created since its last run, then sends the same FCM data messages as the
+optional Cloud Functions. The Workers Free plan needs no card and no Blaze plan: 100,000
+requests per day (only 1,440 are scheduled), 10 ms CPU per invocation and 50 subrequests
+per invocation (the worker budgets 45 and continues on the next minute).
 
 1. In the Firebase console open **Project settings → Service accounts** and click
    **Generate new private key**. This is free and does not enable billing.
-2. Deploy the collection-group indexes the poller queries (also free, no Blaze):
+2. Deploy the collection-group indexes the worker queries (also free, no Blaze):
 
    ```bash
    firebase deploy --only firestore:indexes
    ```
 
-   Index builds can take a few minutes; until they finish, the workflow log links to any
+   Index builds can take a few minutes; until they finish, the worker log links to any
    missing index.
-3. In GitHub open **Settings → Secrets and variables → Actions → New repository secret**
-   and add `FIREBASE_SERVICE_ACCOUNT` with the full JSON contents of that file.
-4. Open **Actions → Push notifications → Run workflow** once to create the checkpoint.
-   The schedule starts on the next 5-minute tick (scheduled workflows run from the
-   default branch).
+3. Install Wrangler and log in to your Cloudflare account once:
+
+   ```bash
+   cd worker
+   npm install
+   npx wrangler login
+   ```
+4. Deploy the worker, then store the service-account JSON as an encrypted secret:
+
+   ```bash
+   npx wrangler deploy
+   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
+   ```
+
+   Paste the whole JSON file when prompted. The cron trigger in `wrangler.toml` starts
+   on the next minute once the secret exists; the first run only initializes the
+   checkpoint, so no backlog is sent.
+5. Optional: set `MANUAL_RUN_SECRET` with the same command and `POST` to
+   `https://opensplit-push.<your-subdomain>.workers.dev/run` with
+   `Authorization: Bearer <secret>` to trigger a run. A plain `GET` to the worker URL
+   reports that it is running, and `npx wrangler tail` streams logs.
 
 How it behaves:
 
@@ -97,8 +113,9 @@ How it behaves:
 - The last processed timestamp is kept in Firestore at `system/pushNotifications`, so
   each poll only reads new documents.
 
-Delivery can lag by 5–15 minutes, and GitHub may pause schedules after 60 days of
-repository inactivity (re-enable it from the Actions tab).
+Delivery lags by about a minute. If a minute has more notifications than the free
+subrequest budget allows, the remainder is sent on the following minutes; the checkpoint
+only advances past handled documents.
 
 **Instant delivery (optional, requires Blaze):** deploy the Cloud Functions instead:
 
@@ -108,8 +125,9 @@ npm install
 firebase deploy --only functions
 ```
 
-They use the shared logic in `functions/push-core.js`. Do **not** run both the functions
-and the workflow at the same time, or recipients get duplicate notifications.
+They use the shared logic in `functions/push-core.js`, while the worker implements the
+same messages in `worker/src/index.js`. Do **not** run both the Worker and the functions
+at the same time, or recipients get duplicate notifications.
 
 ## 6. Get an APK without a local toolchain (GitHub Actions)
 
@@ -201,16 +219,16 @@ Prefer not to build locally? Grab the prebuilt APK from
 ## 9. Firestore rules and push notifications
 
 Deploy the security rules (invite links, friend requests, self-join) and the
-collection-group indexes used by the free push poller:
+collection-group indexes used by the free push worker:
 
 ```bash
 firebase deploy --only firestore
 ```
 
-Push fan-out is covered in §5: the free GitHub Actions workflow is the default; the
-Cloud Functions under `functions/` are an optional instant alternative for Blaze
-projects. Without either, every feature still works and you just won't get pushes for
-other people's actions. Users choose which notification types they want in Settings.
+Push fan-out is covered in §5: the Cloudflare Worker under `worker/` is the free
+default; the Cloud Functions under `functions/` are an optional instant alternative for
+Blaze projects. Without either, every feature still works and you just won't get pushes
+for other people's actions. Users choose which notification types they want in Settings.
 
 Invite links open `https://opensplit-fe83f.firebaseapp.com/join/<token>`. For Android to
 open them in the app, add the SHA-256 of your signing key to the Firebase Android app

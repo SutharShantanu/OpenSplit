@@ -15,7 +15,7 @@ import com.opensplit.R
  *
  * Note: delivering a push to *other* users (e.g. "X added an expense") requires a
  * server component that calls FCM with the recipients' tokens — client SDKs cannot send
- * to other devices. See functions/push-cron.js (free GitHub Actions poller),
+ * to other devices. See worker/src/index.js (free Cloudflare Worker poller),
  * functions/index.js (optional Cloud Functions) and docs/SETUP.md. Without either,
  * only messages sent to this device (or test sends from the Firebase console) appear.
  */
