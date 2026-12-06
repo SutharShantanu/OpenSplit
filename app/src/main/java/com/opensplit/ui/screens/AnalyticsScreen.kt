@@ -156,7 +156,9 @@ fun AnalyticsScreen(
                             .widthIn(max = 860.dp)
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = OpenSplitTokens.SpaceLG),
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = OpenSplitTokens.SpaceLG)
+                                .padding(top = OpenSplitTokens.SpaceMD),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.weight(1f)) {

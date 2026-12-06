@@ -1339,12 +1339,12 @@ private fun CloudSyncBottomSheet(
                     ) {
                         Column {
                             Text(
-                                text = "Cloud data",
+                                text = "Firestore data",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Estimated Firestore usage",
+                                text = "Groups and expenses · estimate",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
