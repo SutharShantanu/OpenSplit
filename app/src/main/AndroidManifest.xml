@@ -130,20 +130,10 @@
             </intent-filter>
         </service>
 
-        <!-- Payment detection's notification listener ships in both normal and -pd builds.
-             Play Protect often blocks sideloaded APKs that declare a NotificationListenerService;
-             on Android 13+ the user may need to allow restricted settings before granting
-             notification access. Reads only allowlisted UPI/bank app notifications; parsed
-             fields stay on-device and message text is never stored. -->
-        <service
-            android:name=".service.PaymentNotificationListener"
-            android:exported="false"
-            android:label="@string/payment_detection_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
+        <!-- Payment detection's notification listener is declared only on the payment-detection
+             branch. Play Protect blocks sideloading any APK that declares one, so the default
+             build leaves it out; the code ships in both and PaymentDetector.isIncluded() tells
+             which build this is. -->
         <receiver
             android:name=".service.PaymentActionReceiver"
             android:exported="false" />
