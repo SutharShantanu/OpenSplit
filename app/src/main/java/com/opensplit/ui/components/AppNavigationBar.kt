@@ -12,8 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.opensplit.ui.theme.Symbol
 
 /** One destination in [AppNavigationBar]. [badge] wraps the icon, e.g. an unread count. */
@@ -55,9 +57,21 @@ fun AppNavigationBar(
                 iconPosition = NavigationItemIconPosition.Top,
                 icon = { item.badge?.invoke(icon) ?: icon() },
                 label = {
+                    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    val compactLabelStyle = if (fontScale >= 1.3f) {
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontSize = (MaterialTheme.typography.labelSmall.fontSize.value * 0.88f).sp,
+                            lineHeight = (MaterialTheme.typography.labelSmall.lineHeight.value * 0.9f).sp
+                        )
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    }
                     Text(
                         text = item.label,
-                        maxLines = 1,
+                        style = compactLabelStyle,
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

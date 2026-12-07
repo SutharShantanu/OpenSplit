@@ -238,11 +238,31 @@ fun AnalyticsBarChart(
 
             Column(Modifier.horizontalScroll(rememberScrollState()).width(plotWidth)) {
                 var widthPx by remember { mutableFloatStateOf(0f) }
+                if (widthPx > 0f) {
+                    val slotW = widthPx / values.size
+                    val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
+                    val lines = buildList {
+                        add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to c.primary)
+                        if (prevVal != null && prevVal > 0.01) {
+                            val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
+                            val arrow = if (deltaPct >= 0) "▲" else "▼"
+                            val col = if (deltaPct >= 0) c.financialNegative else c.financialPositive
+                            add(stringResource(R.string.chart_prior_pct, arrow, abs(deltaPct)) to col)
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        AnalyticsChartTooltip(
+                            anchorX = currentIndex * slotW + slotW / 2f,
+                            title = selectedLabel,
+                            lines = lines
+                        )
+                    }
+                }
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 50.dp)
+                            .padding(top = 8.dp)
                             .height(148.dp)
                             .onSizeChanged { widthPx = it.width.toFloat() }
 
@@ -308,7 +328,7 @@ fun AnalyticsBarChart(
                         horizontalArrangement = Arrangement.Absolute.Left,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 50.dp)
+                            .padding(top = 8.dp)
                             .height(148.dp)
                             .pointerInput(values.size, scrollable) {
                                 if (scrollable) return@pointerInput
@@ -351,25 +371,6 @@ fun AnalyticsBarChart(
                                     }
                             )
                         }
-                    }
-
-                    if (widthPx > 0f) {
-                        val slotW = widthPx / values.size
-                        val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
-                        val lines = buildList {
-                            add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to c.primary)
-                            if (prevVal != null && prevVal > 0.01) {
-                                val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
-                                val arrow = if (deltaPct >= 0) "▲" else "▼"
-                                val col = if (deltaPct >= 0) c.financialNegative else c.financialPositive
-                                add(stringResource(R.string.chart_prior_pct, arrow, abs(deltaPct)) to col)
-                            }
-                        }
-                        AnalyticsChartTooltip(
-                            anchorX = currentIndex * slotW + slotW / 2f,
-                            title = selectedLabel,
-                            lines = lines
-                        )
                     }
                 }
 
@@ -459,11 +460,31 @@ fun SpendTrendLineChart(
 
         var widthPx by remember { mutableFloatStateOf(0f) }
         val density = LocalDensity.current
+        if (widthPx > 0f) {
+            val padX = with(density) { 8.dp.toPx() }
+            val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
+            val lines = buildList {
+                add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to lineColor)
+                if (prevVal != null && prevVal > 0.01) {
+                    val diff = selectedValue - prevVal
+                    val arrow = if (diff >= 0) "▲" else "▼"
+                    val col = if (diff >= 0) c.financialNegative else c.financialPositive
+                    add(stringResource(R.string.chart_prior, arrow, "$currency${formatCompactChartAmount(abs(diff))}") to col)
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                AnalyticsChartTooltip(
+                    anchorX = padX + (currentIndex.toFloat() / last) * (widthPx - padX * 2),
+                    title = selectedLabel,
+                    lines = lines
+                )
+            }
+        }
         Box(modifier = Modifier.fillMaxWidth()) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 52.dp)
+                    .padding(top = 8.dp)
                     .height(146.dp)
                     .semantics {
                         progressBarRangeInfo = ProgressBarRangeInfo(currentIndex.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
@@ -554,25 +575,6 @@ fun SpendTrendLineChart(
                     drawCircle(color = dotCenter, radius = (if (big) 3f else 2f).dp.toPx(), center = pt)
                 }
             }
-
-            if (widthPx > 0f) {
-                val padX = with(density) { 8.dp.toPx() }
-                val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
-                val lines = buildList {
-                    add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to lineColor)
-                    if (prevVal != null && prevVal > 0.01) {
-                        val diff = selectedValue - prevVal
-                        val arrow = if (diff >= 0) "▲" else "▼"
-                        val col = if (diff >= 0) c.financialNegative else c.financialPositive
-                        add(stringResource(R.string.chart_prior, arrow, "$currency${formatCompactChartAmount(abs(diff))}") to col)
-                    }
-                }
-                AnalyticsChartTooltip(
-                    anchorX = padX + (currentIndex.toFloat() / last) * (widthPx - padX * 2),
-                    title = selectedLabel,
-                    lines = lines
-                )
-            }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -655,11 +657,33 @@ fun DailySpendPulseChart(
         Spacer(Modifier.height(8.dp))
 
         var widthPx by remember { mutableFloatStateOf(0f) }
+        val sel = selected?.let { series.getOrNull(it) }
+        if (sel != null && widthPx > 0f) {
+            val slotW = widthPx / series.size
+            val lines = buildList {
+                add((if (sel.amount <= 0.01) stringResource(R.string.chart_none) else stringResource(R.string.chart_spent, CurrencyFormatter.format(sel.amount, currency))) to c.primary)
+                if (average > 0.01 && sel.amount > 0.01) {
+                    val note = if (sel.amount >= average) {
+                        stringResource(R.string.chart_above, "$currency${formatCompactChartAmount(sel.amount - average)}")
+                    } else {
+                        stringResource(R.string.chart_below, "$currency${formatCompactChartAmount(average - sel.amount)}")
+                    }
+                    add(note to null)
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                AnalyticsChartTooltip(
+                    anchorX = selected!! * slotW + slotW / 2f,
+                    title = sel.label,
+                    lines = lines
+                )
+            }
+        }
         Box(modifier = Modifier.fillMaxWidth()) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 46.dp)
+                    .padding(top = 8.dp)
                     .height(106.dp)
                     .onSizeChanged { widthPx = it.width.toFloat() }
                     .scrubSelection(series.size, selected, onSelect) { x, w -> (x / w * series.size).toInt() }
@@ -701,27 +725,6 @@ fun DailySpendPulseChart(
                         )
                     }
                 }
-            }
-
-            val sel = selected?.let { series.getOrNull(it) }
-            if (sel != null && widthPx > 0f) {
-                val slotW = widthPx / series.size
-                val lines = buildList {
-                    add((if (sel.amount <= 0.01) stringResource(R.string.chart_none) else stringResource(R.string.chart_spent, CurrencyFormatter.format(sel.amount, currency))) to c.primary)
-                    if (average > 0.01 && sel.amount > 0.01) {
-                        val note = if (sel.amount >= average) {
-                            stringResource(R.string.chart_above, "$currency${formatCompactChartAmount(sel.amount - average)}")
-                        } else {
-                            stringResource(R.string.chart_below, "$currency${formatCompactChartAmount(average - sel.amount)}")
-                        }
-                        add(note to null)
-                    }
-                }
-                AnalyticsChartTooltip(
-                    anchorX = selected!! * slotW + slotW / 2f,
-                    title = sel.label,
-                    lines = lines
-                )
             }
         }
 

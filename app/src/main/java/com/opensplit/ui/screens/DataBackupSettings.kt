@@ -249,6 +249,8 @@ private fun SettingsBackupCard(
     val snackbar = com.opensplit.ui.components.LocalSnackbarController.current
     val io = kotlinx.coroutines.Dispatchers.IO
 
+    var pendingRestore by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+
     val saveLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -270,10 +272,49 @@ private fun SettingsBackupCard(
                 val json = kotlinx.coroutines.withContext(io) {
                     context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
                 }
-                onRestoreSettings(json)
-            }.onSuccess { snackbar.showMessage("Restored $it settings") }
+                val summary = previewSettingsBackup(json)
+                json to summary
+            }.onSuccess { pendingRestore = it }
                 .onFailure { snackbar.showMessage(it.message ?: "Not a valid settings backup") }
         }
+    }
+
+    pendingRestore?.let { (json, summaryLines) ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            icon = { SymbolIcon(OpenSplitIcons.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Restore settings backup?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "The following preferences will overwrite your current settings (API keys stay untouched):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    summaryLines.forEach { line ->
+                        Text("• $line", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
+                    onClick = {
+                        pendingRestore = null
+                        scope.launch {
+                            runCatching { onRestoreSettings(json) }
+                                .onSuccess { snackbar.showMessage("Restored $it settings") }
+                                .onFailure { snackbar.showMessage(it.message ?: "Couldn't restore settings") }
+                        }
+                    }
+                ) { Text("Apply settings") }
+            },
+            dismissButton = {
+                TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { pendingRestore = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     SettingsGroupCard(title = "Settings Backup", icon = OpenSplitIcons.Settings) {
@@ -306,4 +347,50 @@ private fun SettingsBackupCard(
             }
         }
     }
+}
+
+/** Validates an exported settings JSON backup and returns human-readable lines summarizing its changes. */
+internal fun previewSettingsBackup(json: String): List<String> {
+    require(json.length < 1_000_000) { "File is too large to be a settings backup" }
+    val root = org.json.JSONObject(json)
+    require(root.optString("format") == "opensplit-settings") { "Not an OpenSplit settings backup" }
+    require(root.optInt("version") in 1..1) { "Backup is from a newer OpenSplit version" }
+    val values = root.getJSONObject("values")
+    val lines = mutableListOf<String>()
+    for (key in values.keys()) {
+        if (key.contains("api_key") || key == "has_completed_permission_primer") continue
+        val entry = values.optJSONObject(key) ?: continue
+        val t = entry.optString("t")
+        when (key) {
+            "theme" -> lines.add("Theme: ${entry.optString("v")}")
+            "dynamic_color" -> lines.add("Dynamic color: ${if (entry.optBoolean("v")) "On" else "Off"}")
+            "notifications_enabled" -> lines.add("Notifications: ${if (entry.optBoolean("v")) "Enabled" else "Paused"}")
+            "disabled_notification_types" -> {
+                val n = entry.optJSONArray("v")?.length() ?: 0
+                lines.add("Muted notification categories: $n")
+            }
+            "category_budgets" -> {
+                val n = entry.optJSONArray("v")?.length() ?: 0
+                lines.add("Category budgets: $n")
+            }
+            "pinned_group_order", "pinned_group_ids" -> {
+                val arr = entry.optJSONArray("v")?.length() ?: entry.optString("v").split(',').count { it.isNotBlank() }
+                lines.add("Pinned groups: $arr")
+            }
+            "muted_group_ids" -> {
+                val n = entry.optJSONArray("v")?.length() ?: 0
+                lines.add("Muted groups: $n")
+            }
+            "archived_group_ids" -> {
+                val n = entry.optJSONArray("v")?.length() ?: 0
+                lines.add("Archived groups: $n")
+            }
+            "ai_provider" -> lines.add("AI provider: ${entry.optString("v")}")
+            "ai_enabled" -> lines.add("AI features: ${if (entry.optBoolean("v")) "On" else "Off"}")
+            "reduce_motion" -> lines.add("Reduce motion: ${if (entry.optBoolean("v")) "On" else "Off"}")
+            "haptics" -> lines.add("Haptics: ${if (entry.optBoolean("v")) "On" else "Off"}")
+            else -> if (t.isNotBlank()) lines.add("${key.replace('_', ' ').replaceFirstChar { it.uppercase() }} updated")
+        }
+    }
+    return lines.distinct().ifEmpty { listOf("No restorable settings in this file") }
 }

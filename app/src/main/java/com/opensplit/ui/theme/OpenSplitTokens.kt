@@ -14,7 +14,7 @@ object OpenSplitTokens {
     val CategoryShopping      = Color(0xFFE91E8C)
     val CategoryRent          = Color(0xFF6B4EFF)
     val CategoryHealth        = Color(0xFF00BCD4)
-    val CategoryTravel        = Color(0xFF4CAF50)
+    val CategoryTravel        = Color(0xFFAB47BC)
     val CategoryEntertainment = Color(0xFFFF9800)
     val CategoryEducation     = Color(0xFF795548)
     val CategoryOther         = Color(0xFF9E9E9E)

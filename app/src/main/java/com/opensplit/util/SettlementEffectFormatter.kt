@@ -6,6 +6,15 @@ import kotlin.math.round
 
 object SettlementEffectFormatter {
 
+    fun describeGroupSuggestion(
+        amount: Double,
+        currency: String,
+        fromName: String,
+        toName: String
+    ): String =
+        "Group-level suggestion: $fromName pays $toName ${CurrencyFormatter.format(amount, currency)}. " +
+            "This may settle balances across the group, not a direct debt between these two people."
+
     fun describe(
         balanceBefore: Double,
         amount: Double,
@@ -17,8 +26,8 @@ object SettlementEffectFormatter {
         toName: String,
         paymentVerb: String = "Paid"
     ): String {
-        val before = roundToTwoDecimals(balanceBefore)
-        val after = roundToTwoDecimals(before - amount)
+        val before = roundToCurrencyDecimals(balanceBefore, currency)
+        val after = roundToCurrencyDecimals(before - amount, currency)
         fun money(value: Double) = CurrencyFormatter.format(abs(value), currency)
 
         val beforeText = when {
@@ -35,9 +44,14 @@ object SettlementEffectFormatter {
 
         val afterText = when {
             abs(after) < EPSILON -> "settled up"
+            before < -EPSILON || abs(before) < EPSILON -> when (viewerUid) {
+                fromUid -> "$toName now owes you ${money(after)}"
+                toUid -> "you now owe $fromName ${money(after)}"
+                else -> "$toName now owes $fromName ${money(after)}"
+            }
             after > 0 -> "${money(after)} remaining"
-            before < 0 -> "${money(after)} remaining"
             viewerUid == fromUid -> "${money(after)} now owed back to you"
+            viewerUid == toUid -> "you now owe $fromName ${money(after)}"
             else -> "${money(after)} now owed to $fromName"
         }
 
@@ -62,7 +76,15 @@ object SettlementEffectFormatter {
         )
     }
 
-    private const val EPSILON = 0.005
+    private const val EPSILON = 0.0005
 
-    private fun roundToTwoDecimals(value: Double): Double = round(value * 100) / 100.0
+    private fun roundToCurrencyDecimals(value: Double, currency: String): Double {
+        val digits = CurrencyFormatter.fractionDigits(currency)
+        val scale = when (digits) {
+            0 -> 1.0
+            3 -> 1000.0
+            else -> 100.0
+        }
+        return round(value * scale) / scale
+    }
 }

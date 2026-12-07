@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +72,7 @@ fun GroupDetailScreen(
     onOpenLink: ((kind: String, token: String) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isGroupMuted by viewModel.isGroupMuted.collectAsStateWithLifecycle()
     // Keep this flow hot for the whole screen. Starting it only when the invite sheet opens
     // used to look like "no link" on the first frame and silently mint a duplicate link.
     val inviteLinksState by viewModel.inviteLinks.collectAsStateWithLifecycle()
@@ -118,6 +120,7 @@ fun GroupDetailScreen(
             .nestedScroll(toolbarScroll),
         topBar = {
             TopAppBar(
+                modifier = Modifier.appHazeHeader(hazeState).semantics { traversalIndex = -1f },
                 title = { Text(groupName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 subtitle = {
                     groupSubtitle?.let {
@@ -132,79 +135,41 @@ fun GroupDetailScreen(
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
                 },
                 actions = {
-                    com.opensplit.ui.components.HeaderButtonGroup(listOf(
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.Filter, "Filter and sort") { showFilterSortSheet = true },
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.Export, "Export expenses") { showExportSheet = true },
-                        com.opensplit.ui.components.MenuAction(OpenSplitIcons.More, "Group settings") { showSettings = true }
-                    ))
+                    val actionsList = buildList {
+                        if (selectedTab == 0) {
+                            add(com.opensplit.ui.components.MenuAction(OpenSplitIcons.Filter, "Filter and sort") { showFilterSortSheet = true })
+                            add(com.opensplit.ui.components.MenuAction(OpenSplitIcons.Export, "Export expenses") { showExportSheet = true })
+                        }
+                        add(com.opensplit.ui.components.MenuAction(OpenSplitIcons.More, "Group settings") { showSettings = true })
+                    }
+                    com.opensplit.ui.components.HeaderButtonGroup(actionsList)
                     Spacer(Modifier.width(8.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
-                ),
-                modifier = Modifier.appHazeHeader(hazeState)
+                )
             )
         },
-        floatingActionButtonPosition = if (selectedTab == 0) FabPosition.Center else FabPosition.End,
+        floatingActionButtonPosition = FabPosition.End,
         floatingActionButton = {
             when (selectedTab) {
                 0 -> {
-                    val activeFilters = filterPaidByYou || filterInvolvedYou
-                    HorizontalFloatingToolbar(
+                    ExtendedFloatingActionButton(
                         expanded = isExpanded,
-                        scrollBehavior = toolbarScroll,
-                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-                        floatingActionButton = {
-                            FloatingToolbarDefaults.VibrantFloatingActionButton(
-                                onClick = onNavigateToAddExpense,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ) {
-                                SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = "Add expense")
-                            }
-                        }
-                    ) {
-                        IconButton(
-                            onClick = { showFilterSortSheet = true },
-                            shapes = com.opensplit.ui.theme.appIconButtonShapes(),
-                            colors = if (activeFilters) {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            } else {
-                                IconButtonDefaults.iconButtonColors()
-                            }
-                        ) {
-                            SymbolIcon(OpenSplitIcons.Filter, contentDescription = "Filter and sort")
-                        }
-                        IconButton(
-                            onClick = {
-                                val data = (uiState as? ScreenState.Success)?.data
-                                if (data != null && data.members.size > 1) {
-                                    val s = data.simplifiedSettlements.firstOrNull()
-                                    onNavigateToSettleUp(s?.fromUid, s?.toUid, s?.amount, null)
-                                } else {
-                                    snackbar.showMessage("Add another member to this group before settling up")
-                                }
-                            },
-                            shapes = com.opensplit.ui.theme.appIconButtonShapes()
-                        ) {
-                            SymbolIcon(OpenSplitIcons.Settle, contentDescription = "Settle up")
-                        }
-                        IconButton(
-                            onClick = { showExportSheet = true },
-                            shapes = com.opensplit.ui.theme.appIconButtonShapes()
-                        ) {
-                            SymbolIcon(OpenSplitIcons.Export, contentDescription = "Export expenses")
-                        }
-                    }
+                        onClick = onNavigateToAddExpense,
+                        modifier = Modifier.semantics { contentDescription = "Add expense" },
+                        icon = { SymbolIcon(OpenSplitIcons.AddExpense, contentDescription = null) },
+                        text = { Text("Add expense") },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
                 2 -> {
                     ExtendedFloatingActionButton(
                         expanded = true,
                         onClick = { showAddMember = true },
+                        modifier = Modifier.semantics { contentDescription = "Add member" },
                         icon = { SymbolIcon(OpenSplitIcons.Invite, contentDescription = null) },
                         text = { Text("Add member") },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -429,7 +394,8 @@ fun GroupDetailScreen(
                                                             valueText = com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency),
                                                             direction = ValueDirection.Down,
                                                             containerColor = MaterialTheme.colorScheme.financialPositiveContainer,
-                                                            contentColor = MaterialTheme.colorScheme.financialPositive
+                                                            contentColor = MaterialTheme.colorScheme.financialPositive,
+                                                            accessibilityLabel = "$who owes you ${com.opensplit.util.CurrencyFormatter.format(top.amount, data.group.currency)}"
                                                         )
                                                         if (owedToMe.size > 1) {
                                                             StatusBadge(
@@ -462,7 +428,10 @@ fun GroupDetailScreen(
 
                                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
-                                        CategoryChipRow(
+                                        com.opensplit.ui.components.CategoryChipRow(
+                                            categories = remember(data.expenses) {
+                                                listOf("All") + data.expenses.map { it.category }.filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }.distinct()
+                                            },
                                             selectedCategory = selectedCategory,
                                             onCategorySelected = { selectedCategory = it }
                                         )
@@ -587,9 +556,18 @@ fun GroupDetailScreen(
                                                                 )
                                                             },
                                                             supportingContent = {
-                                                                val payerName = data.members.find { it.uid == exp.paidBy }?.displayName ?: "Unknown"
+                                                                val me = viewModel.currentUserId
+                                                                val payerName = if (exp.paidBy == me) "You" else data.members.find { it.uid == exp.paidBy }?.displayName ?: "Unknown"
+                                                                val mySplit = exp.splits.find { it.uid == me }?.amount ?: 0.0
+                                                                val myPaid = if (!exp.multiPayer.isNullOrEmpty()) exp.multiPayer[me] ?: 0.0 else if (exp.paidBy == me) exp.amount else 0.0
+                                                                val netMy = myPaid - mySplit
+                                                                val myNote = when {
+                                                                    netMy > 0.01 -> " · You lent ${com.opensplit.util.CurrencyFormatter.format(netMy, exp.currency)}"
+                                                                    netMy < -0.01 -> " · You owe ${com.opensplit.util.CurrencyFormatter.format(-netMy, exp.currency)}"
+                                                                    else -> ""
+                                                                }
                                                                 Text(
-                                                                    text = "Paid by $payerName • $dateStr",
+                                                                    text = "Paid by $payerName • $dateStr$myNote",
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                                 )
@@ -766,6 +744,7 @@ fun GroupDetailScreen(
                                 ) { _, user ->
                                     MemberBalanceBar(
                                         user = user,
+                                        isCurrentUser = user.uid == currentUid,
                                         balance = data.balances[user.uid] ?: 0.0,
                                         maxAbs = maxAbs,
                                         currency = data.group.currency
@@ -1220,6 +1199,36 @@ fun GroupDetailScreen(
                         com.opensplit.ui.components.AppSwitch(checked = group.simplifyDebts, onCheckedChange = null)
                     }
 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .toggleable(
+                                value = isGroupMuted,
+                                role = Role.Switch,
+                                onValueChange = { muted ->
+                                    viewModel.setGroupMuted(muted)
+                                    snackbar.showMessage(
+                                        if (muted) "Muted notifications for ${group.name}"
+                                        else "Notifications active for ${group.name}"
+                                    )
+                                }
+                            )
+                            .padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mute notifications", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Silence push alerts for expenses and settlements in this group",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        com.opensplit.ui.components.AppSwitch(checked = isGroupMuted, onCheckedChange = null)
+                    }
+
                     // Members (remove; can't remove the creator)
                     section("Members")
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { members.forEachIndexed { i, m ->
@@ -1420,9 +1429,10 @@ fun GroupDetailScreen(
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Double, maxAbs: Double, currency: String) {
+private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Double, maxAbs: Double, currency: String, isCurrentUser: Boolean = false) {
     val owes = balance < -0.01
     val getsBack = balance > 0.01
+    val displayName = if (isCurrentUser) "You" else user.displayName
     val color = if (getsBack) MaterialTheme.colorScheme.financialPositive else if (owes) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialNeutral
     val fraction by androidx.compose.animation.core.animateFloatAsState(
         targetValue = (kotlin.math.abs(balance) / maxAbs).toFloat().coerceIn(0f, 1f),
@@ -1442,7 +1452,7 @@ private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Dou
             com.opensplit.ui.components.UserAvatar(user.photoUrl, user.displayName, size = 40.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = user.displayName,
+                    text = displayName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1460,14 +1470,14 @@ private fun MemberBalanceBar(user: com.opensplit.domain.model.User, balance: Dou
                     direction = ValueDirection.Down,
                     containerColor = MaterialTheme.colorScheme.financialPositiveContainer,
                     contentColor = MaterialTheme.colorScheme.financialPositive,
-                    accessibilityLabel = "${user.displayName} gets back ${com.opensplit.util.CurrencyFormatter.format(balance, currency)}"
+                    accessibilityLabel = "$displayName gets back ${com.opensplit.util.CurrencyFormatter.format(balance, currency)}"
                 )
                 owes -> ExpressiveValuePill(
                     valueText = com.opensplit.util.CurrencyFormatter.format(-balance, currency),
                     direction = ValueDirection.Up,
                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    accessibilityLabel = "${user.displayName} owes ${com.opensplit.util.CurrencyFormatter.format(-balance, currency)}"
+                    accessibilityLabel = "$displayName owes ${com.opensplit.util.CurrencyFormatter.format(-balance, currency)}"
                 )
                 else -> StatusBadge(
                     label = "Settled",

@@ -101,6 +101,8 @@ interface FriendInviteRepository {
     suspend fun respond(inviteId: String, accept: Boolean): Result<Unit>
     /** A shareable "add me" link for [uid]; reused while valid, 30-day expiry. Returns the full URL. */
     suspend fun getOrCreateFriendLink(uid: String, displayName: String): Result<com.opensplit.domain.model.FriendLink>
+    /** Validates [token] and returns the link owner's display name without accepting yet. */
+    suspend fun previewFriendLink(token: String, me: String): Result<String> = Result.success("")
     /** Resolves a friend link and creates the direct group; returns the link owner's uid. */
     suspend fun acceptFriendLink(token: String, me: String, currency: String): Result<String>
 }

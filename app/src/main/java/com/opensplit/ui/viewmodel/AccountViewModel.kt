@@ -35,6 +35,7 @@ class AccountViewModel(
 
     val themeFlow = userPreferencesRepository.themeFlow
     val notificationsEnabledFlow = userPreferencesRepository.notificationsEnabledFlow
+    val disabledNotificationTypesFlow = userPreferencesRepository.disabledNotificationTypesFlow
     val openAiApiKeyFlow = userPreferencesRepository.openAiApiKeyFlow
     val geminiApiKeyFlow = userPreferencesRepository.geminiApiKeyFlow
     val aiProviderFlow = userPreferencesRepository.aiProviderFlow

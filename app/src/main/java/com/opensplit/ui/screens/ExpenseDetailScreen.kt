@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,7 @@ fun ExpenseDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.semantics { traversalIndex = -1f },
                 title = {
                     val exp = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.expense
                     Text(
@@ -150,14 +153,14 @@ fun ExpenseDetailScreen(
             },
             title = {
                 Text(
-                    text = "Delete expense?",
+                    text = "Move to recently deleted?",
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             },
             text = {
                 Text(
-                    text = "Removing '$expTitle' will recalculate balances for all members. This cannot be undone.",
+                    text = "Moving '$expTitle' to Recently deleted will recalculate balances for all members. You can restore it for up to 90 days in Data & Backup.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -168,17 +171,17 @@ fun ExpenseDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        busy.show("Deleting expense…")
+                        busy.show("Moving to recently deleted…")
                         viewModel.deleteExpense { deleted ->
                             busy.hide()
                             showDeleteConfirmDialog = false
                             onNavigateBack()
                             if (deleted != null) {
-                                snackbar.showUndo("Expense deleted") {
+                                snackbar.showUndo("Moved to recently deleted") {
                                     viewModel.restoreExpense(deleted)
                                 }
                             } else {
-                                snackbar.showMessage("Expense deleted")
+                                snackbar.showMessage("Couldn't move expense to recently deleted")
                             }
                         }
                     },
@@ -188,7 +191,7 @@ fun ExpenseDetailScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Move to trash", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -722,6 +725,13 @@ internal fun ExpenseDetailBody(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                        if (exp.history.size > 5) {
+                            Text(
+                                text = "Showing latest 5 of ${exp.history.size} edits",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,

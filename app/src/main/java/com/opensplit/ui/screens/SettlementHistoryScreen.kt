@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,8 @@ enum class SettlementExportDocType(val title: String, val ext: String, val mime:
 fun SettlementHistoryScreen(
     settlements: List<Settlement> = emptyList(),
     userMap: Map<String, User> = emptyMap(),
+    groupNames: Map<String, String> = emptyMap(),
+    initialInspectId: String? = null,
     currentUid: String = "",
     defaultCurrency: String = "INR",
     onNavigateBack: () -> Unit,
@@ -96,6 +100,11 @@ fun SettlementHistoryScreen(
     var selectedMethodFilter by rememberSaveable { mutableStateOf<SettlementMethod?>(null) }
     var showExportBottomSheet by rememberSaveable { mutableStateOf(false) }
     var inspectSettlement by remember { mutableStateOf<Settlement?>(null) }
+    LaunchedEffect(initialInspectId, settlements) {
+        if (!initialInspectId.isNullOrBlank() && inspectSettlement == null) {
+            inspectSettlement = settlements.firstOrNull { it.id == initialInspectId }
+        }
+    }
 
     val resolvedUserMap = userMap
     val displaySettlements = settlements
@@ -118,9 +127,10 @@ fun SettlementHistoryScreen(
                     settlement.method.name.contains(searchQuery, ignoreCase = true)
 
             val isPaidByMe = settlement.fromUid == currentUid || (currentUid.isEmpty() && settlement.fromUid == "me")
+            val isReceivedByMe = settlement.toUid == currentUid || (currentUid.isEmpty() && settlement.toUid == "me")
             val matchesType = when (selectedTypeFilter) {
                 "Paid" -> isPaidByMe
-                "Received" -> !isPaidByMe
+                "Received" -> isReceivedByMe
                 else -> true
             }
 
@@ -159,7 +169,7 @@ fun SettlementHistoryScreen(
     }
 
     val totalReceived = remember(sameCurrency, currentUid) {
-        sameCurrency.filter { it.toUid == currentUid || (currentUid.isNotEmpty() && it.fromUid != currentUid) || (currentUid.isEmpty() && it.fromUid != "me") }
+        sameCurrency.filter { it.toUid == currentUid || (currentUid.isEmpty() && it.toUid == "me") }
             .sumOf { it.amount }
     }
 
@@ -168,6 +178,7 @@ fun SettlementHistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.semantics { traversalIndex = -1f },
                 title = {
                     Text(
                         text = "Settlement History",
@@ -466,17 +477,22 @@ fun SettlementHistoryScreen(
                 ) {
                     items(filteredSettlements, key = { "${it.groupId}/${it.id}" }) { settlement ->
                         val isPaidByMe = settlement.fromUid == currentUid || (currentUid.isEmpty() && settlement.fromUid == "me")
-                        val otherUserName = if (isPaidByMe) {
-                            resolvedUserMap[settlement.toUid]?.displayName ?: "Friend (${settlement.toUid.take(6)})"
-                        } else {
-                            resolvedUserMap[settlement.fromUid]?.displayName ?: "Friend (${settlement.fromUid.take(6)})"
-                        }
+                        val isReceivedByMe = settlement.toUid == currentUid || (currentUid.isEmpty() && settlement.toUid == "me")
+                        val isThirdParty = !isPaidByMe && !isReceivedByMe
+                        val fromName = resolvedUserMap[settlement.fromUid]?.displayName ?: "Member (${settlement.fromUid.take(6)})"
+                        val toName = resolvedUserMap[settlement.toUid]?.displayName ?: "Member (${settlement.toUid.take(6)})"
+                        val otherUserName = if (isPaidByMe) toName else fromName
 
-                        val title = if (isPaidByMe) "Paid $otherUserName" else "Received from $otherUserName"
-                        val fromName = resolvedUserMap[settlement.fromUid]?.displayName ?: settlement.fromUid
-                        val toName = resolvedUserMap[settlement.toUid]?.displayName ?: settlement.toUid
+                        val title = when {
+                            isPaidByMe -> "Paid $otherUserName"
+                            isReceivedByMe -> "Received from $otherUserName"
+                            else -> "$fromName paid $toName"
+                        }
+                        val groupName = groupNames[settlement.groupId]
                         val methodLabel = settlement.method.toDisplayName()
                         val dateStr = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0]).format(settlement.date.toDate())
+                        val showDistinctNote = !settlement.note.isNullOrBlank() &&
+                            !settlement.note.trim().equals(methodLabel, ignoreCase = true)
 
                         Card(
                             modifier = Modifier
@@ -510,14 +526,26 @@ fun SettlementHistoryScreen(
                                         // Direction Pill Overlay
                                         Surface(
                                             shape = CircleShape,
-                                            color = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialPositive,
+                                            color = when {
+                                                isPaidByMe -> MaterialTheme.colorScheme.error
+                                                isReceivedByMe -> MaterialTheme.colorScheme.financialPositive
+                                                else -> MaterialTheme.colorScheme.secondaryContainer
+                                            },
                                             modifier = Modifier.size(18.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 SymbolIcon(
-                                                    symbol = if (isPaidByMe) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
+                                                    symbol = when {
+                                                        isPaidByMe -> OpenSplitIcons.ArrowUpward
+                                                        isReceivedByMe -> OpenSplitIcons.ArrowDownward
+                                                        else -> OpenSplitIcons.ArrowForward
+                                                    },
                                                     contentDescription = null,
-                                                    tint = if (isPaidByMe) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.surface,
+                                                    tint = when {
+                                                        isPaidByMe -> MaterialTheme.colorScheme.onError
+                                                        isReceivedByMe -> MaterialTheme.colorScheme.surface
+                                                        else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                                    },
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                             }
@@ -555,15 +583,20 @@ fun SettlementHistoryScreen(
                                                 )
                                             }
                                             Text(
-                                                text = "· $dateStr",
+                                                text = buildString {
+                                                    if (!groupName.isNullOrBlank()) append("· $groupName ")
+                                                    append("· $dateStr")
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
 
-                                        if (!settlement.note.isNullOrBlank()) {
+                                        if (showDistinctNote) {
                                             Text(
-                                                text = settlement.note,
+                                                text = settlement.note!!,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 1,
@@ -590,12 +623,20 @@ fun SettlementHistoryScreen(
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
-                                // Amount
+                                // Amount (neutral without +/- for third-party group transfers)
                                 Text(
-                                    text = (if (isPaidByMe) "- " else "+ ") + CurrencyFormatter.format(settlement.amount, settlement.currency, showSymbol = true),
+                                    text = when {
+                                        isPaidByMe -> "- "
+                                        isReceivedByMe -> "+ "
+                                        else -> ""
+                                    } + CurrencyFormatter.format(settlement.amount, settlement.currency, showSymbol = true),
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = MoneyFontFamily),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialPositive
+                                    color = when {
+                                        isPaidByMe -> MaterialTheme.colorScheme.error
+                                        isReceivedByMe -> MaterialTheme.colorScheme.financialPositive
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             }
                         }
@@ -609,25 +650,36 @@ fun SettlementHistoryScreen(
     // Settlement Details Dialog
     inspectSettlement?.let { item ->
         val isPaidByMe = item.fromUid == currentUid || (currentUid.isEmpty() && item.fromUid == "me")
-        val otherUserName = if (isPaidByMe) {
-            resolvedUserMap[item.toUid]?.displayName ?: item.toUid
-        } else {
-            resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid
-        }
+        val isReceivedByMe = item.toUid == currentUid || (currentUid.isEmpty() && item.toUid == "me")
+        val fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid
+        val toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
+        val otherUserName = if (isPaidByMe) toName else fromName
 
         AlertDialog(
             onDismissRequest = { inspectSettlement = null },
             icon = {
                 Surface(
                     shape = CircleShape,
-                    color = if (isPaidByMe) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                    color = when {
+                        isPaidByMe -> MaterialTheme.colorScheme.errorContainer
+                        isReceivedByMe -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.secondaryContainer
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         SymbolIcon(
-                            symbol = if (isPaidByMe) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
+                            symbol = when {
+                                isPaidByMe -> OpenSplitIcons.ArrowUpward
+                                isReceivedByMe -> OpenSplitIcons.ArrowDownward
+                                else -> OpenSplitIcons.ArrowForward
+                            },
                             contentDescription = null,
-                            tint = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            tint = when {
+                                isPaidByMe -> MaterialTheme.colorScheme.error
+                                isReceivedByMe -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                            },
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -635,7 +687,11 @@ fun SettlementHistoryScreen(
             },
             title = {
                 Text(
-                    text = if (isPaidByMe) "Payment to $otherUserName" else "Payment from $otherUserName",
+                    text = when {
+                        isPaidByMe -> "Payment to $otherUserName"
+                        isReceivedByMe -> "Payment from $otherUserName"
+                        else -> "$fromName paid $toName"
+                    },
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge
                 )
@@ -646,10 +702,18 @@ fun SettlementHistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = (if (isPaidByMe) "- " else "+ ") + CurrencyFormatter.format(item.amount, item.currency, showSymbol = true),
+                        text = when {
+                            isPaidByMe -> "- "
+                            isReceivedByMe -> "+ "
+                            else -> ""
+                        } + CurrencyFormatter.format(item.amount, item.currency, showSymbol = true),
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MoneyFontFamily),
                         fontWeight = FontWeight.Bold,
-                        color = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialPositive
+                        color = when {
+                            isPaidByMe -> MaterialTheme.colorScheme.error
+                            isReceivedByMe -> MaterialTheme.colorScheme.financialPositive
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
                     )
 
                     SettlementEffectFormatter.describe(

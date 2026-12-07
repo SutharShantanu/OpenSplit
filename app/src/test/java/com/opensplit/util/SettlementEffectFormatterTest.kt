@@ -10,6 +10,20 @@ class SettlementEffectFormatterTest {
     private val payer = "zeeshan"
     private val payee = "me"
 
+    @Test
+    fun describeGroupSuggestionDoesNotClaimDirectDebtBetweenMembers() {
+        assertEquals(
+            "Group-level suggestion: Zeeshan pays You ₹250.00. " +
+                "This may settle balances across the group, not a direct debt between these two people.",
+            SettlementEffectFormatter.describeGroupSuggestion(
+                amount = 250.0,
+                currency = "INR",
+                fromName = "Zeeshan",
+                toName = "You"
+            )
+        )
+    }
+
     private fun describe(
         balanceBefore: Double,
         amount: Double,
@@ -83,14 +97,31 @@ class SettlementEffectFormatterTest {
     }
 
     @Test
-    fun describe_reversePaymentKeepsRemaining() {
+    fun describe_reversePaymentDescribesGrowingDebtAccurately() {
         val text = describe(
             balanceBefore = -200.0,
             amount = 50.0,
             viewerUid = payee
         )
 
-        assertEquals("You owed Zeeshan ₹200.00 · Paid ₹50.00 · ₹250.00 remaining", text)
+        assertEquals("You owed Zeeshan ₹200.00 · Paid ₹50.00 · you now owe Zeeshan ₹250.00", text)
+    }
+
+    @Test
+    fun describe_reversePaymentFromPayerPerspectiveShowsRecipientOwesMore() {
+        val text = SettlementEffectFormatter.describe(
+            balanceBefore = -500.0,
+            amount = 500.0,
+            currency = "INR",
+            fromUid = "me",
+            toUid = "priya",
+            viewerUid = "me",
+            fromName = "You",
+            toName = "Priya",
+            paymentVerb = "Paying"
+        )
+
+        assertEquals("You were owed ₹500.00 by Priya · Paying ₹500.00 · Priya now owes you ₹1,000.00", text)
     }
 
     @Test

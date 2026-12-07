@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.PredictiveBackHandler
 import com.opensplit.ui.theme.LocalReduceMotion
 import com.opensplit.ui.theme.MoneyFontFamily
@@ -159,36 +162,46 @@ fun DigitRoll(
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val reduced = rememberReducedMotion()
-    val effectiveStyle = remember(style, color) {
-        val withMono = style.copy(fontFamily = MoneyFontFamily)
-        if (color != Color.Unspecified) withMono.copy(color = color) else withMono
-    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier.clearAndSetSemantics { this.contentDescription = contentDescription }) {
+        val baseSp = if (style.fontSize.isSp) style.fontSize.value else 32f
+        val maxFitSp = if (maxWidth.value.isFinite() && text.isNotEmpty()) {
+            ((maxWidth.value * 0.94f) / (text.length * 0.65f * fontScale.coerceAtLeast(1f))).coerceAtLeast(14f)
+        } else {
+            baseSp
+        }
+        val fittedSize = minOf(baseSp, maxFitSp).sp
+        val effectiveStyle = remember(style, color, fittedSize) {
+            val withMono = style.copy(fontFamily = MoneyFontFamily, fontSize = fittedSize)
+            if (color != Color.Unspecified) withMono.copy(color = color) else withMono
+        }
 
-    Row(modifier.clearAndSetSemantics { this.contentDescription = contentDescription }) {
-        text.forEachIndexed { index, char ->
-            val fromRight = text.length - 1 - index
-            key(fromRight) {
-                AnimatedContent(
-                    targetState = char,
-                    transitionSpec = {
-                        val delay = fromRight * staggerMillis
-                        val transform = if (reduced) {
-                            fadeIn(effects) togetherWith fadeOut(effects)
-                        } else {
-                            (slideInVertically(spatial) { h -> h * dir } + fadeIn(tween(90, delay))) togetherWith
-                                (slideOutVertically(tween(180, delay, FastOutSlowInEasing)) { h -> -h * dir } +
-                                    fadeOut(tween(120, delay)))
-                        }
-                        transform using SizeTransform(clip = true)
-                    },
-                    label = "digitRoll",
-                ) { glyph ->
-                    Text(
-                        text = glyph.toString(),
-                        style = effectiveStyle,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+        Row {
+            text.forEachIndexed { index, char ->
+                val fromRight = text.length - 1 - index
+                key(fromRight) {
+                    AnimatedContent(
+                        targetState = char,
+                        transitionSpec = {
+                            val delay = fromRight * staggerMillis
+                            val transform = if (reduced) {
+                                fadeIn(effects) togetherWith fadeOut(effects)
+                            } else {
+                                (slideInVertically(spatial) { h -> h * dir } + fadeIn(tween(90, delay))) togetherWith
+                                    (slideOutVertically(tween(180, delay, FastOutSlowInEasing)) { h -> -h * dir } +
+                                        fadeOut(tween(120, delay)))
+                            }
+                            transform using SizeTransform(clip = true)
+                        },
+                        label = "digitRoll",
+                    ) { glyph ->
+                        Text(
+                            text = glyph.toString(),
+                            style = effectiveStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }

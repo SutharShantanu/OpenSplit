@@ -598,11 +598,15 @@ private fun InsightsOverviewTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Total Spent · ${analyticsState.periodLabel}",
+                        text = when (analyticsState.spendBasis) {
+                            com.opensplit.ui.viewmodel.AnalyticsSpendBasis.YOUR_SHARE -> "Your share · ${analyticsState.periodLabel}"
+                            com.opensplit.ui.viewmodel.AnalyticsSpendBasis.PAID_BY_YOU -> "Paid by you · ${analyticsState.periodLabel}"
+                            com.opensplit.ui.viewmodel.AnalyticsSpendBasis.GROUP_TOTAL -> "Group total · ${analyticsState.periodLabel}"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
                         modifier = Modifier.weight(1f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     StatusBadge(
@@ -638,10 +642,18 @@ private fun InsightsOverviewTab(
                             valueText = "${abs(mom * 100).toInt()}%",
                             direction = if (mom >= 0) com.opensplit.ui.components.ValueDirection.Up else com.opensplit.ui.components.ValueDirection.Down,
                             suffix = analyticsState.comparisonLabel,
+                            accessibilityLabel = "${analyticsState.spendBasis.label} ${if (mom >= 0) "up" else "down"} ${abs(mom * 100).toInt()}% ${analyticsState.comparisonLabel}",
                             containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
+                }
+                if (analyticsState.hasMixedCurrencies) {
+                    Text(
+                        text = "≈ Estimated across currencies using fixed conversion rates",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    )
                 }
             }
         }
@@ -949,7 +961,12 @@ private fun InsightsCategoriesTab(
                     val isSelected = analyticsState.selectedCategory == cat.category
                     val (_, catColor) = rememberCategoryColors(cat.category)
                     val pctInt = (cat.percentage * 100).roundToInt()
-                    val budgetLimit = if (analyticsState.periodType == AnalyticsPeriodType.MONTH) budgets[cat.category] else null
+                    val budgetMult = when (analyticsState.periodType) {
+                        AnalyticsPeriodType.MONTH -> 1.0
+                        AnalyticsPeriodType.YEAR -> 12.0
+                        else -> null
+                    }
+                    val budgetLimit = budgetMult?.let { mult -> budgets[cat.category]?.let { it * mult } }
 
                     Surface(
                         onClick = { onSelectCategory(cat.category) },
@@ -1017,7 +1034,7 @@ private fun InsightsCategoriesTab(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     SymbolIcon(
-                                        symbol = OpenSplitIcons.Tune,
+                                        symbol = OpenSplitIcons.Wallet,
                                         contentDescription = "Set budget for ${cat.category}",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
@@ -1121,8 +1138,17 @@ private fun InsightsBudgetsAndAiTab(
                 modifier = Modifier.padding(OpenSplitTokens.SpaceLG),
                 verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
             ) {
+                val periodBudgetMultiplier = when (analyticsState.periodType) {
+                    AnalyticsPeriodType.MONTH -> 1.0
+                    AnalyticsPeriodType.YEAR -> 12.0
+                    else -> null
+                }
+                val budgetHeading = when (analyticsState.periodType) {
+                    AnalyticsPeriodType.YEAR -> "Annual budgets (12× monthly)"
+                    else -> "Monthly budgets"
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Monthly budgets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(budgetHeading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { onEditBudget("") }) { Text("Add") }
                 }
                 if (budgets.isEmpty()) {
@@ -1131,10 +1157,17 @@ private fun InsightsBudgetsAndAiTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                } else if (periodBudgetMultiplier == null) {
+                    Text(
+                        "Budgets use monthly allowances (switch to Month or Year to track progress).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                budgets.entries.sortedBy { it.key }.forEach { (cat, limit) ->
+                budgets.entries.sortedBy { it.key }.forEach { (cat, monthlyLimit) ->
+                    val limit = monthlyLimit * (periodBudgetMultiplier ?: 1.0)
                     val spent = analyticsState.categoryBreakdown.firstOrNull { it.category == cat }?.amount ?: 0.0
-                    val frac = (spent / limit).coerceIn(0.0, 1.0).toFloat()
+                    val frac = if (periodBudgetMultiplier != null) (spent / limit).coerceIn(0.0, 1.0).toFloat() else 0f
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1146,28 +1179,36 @@ private fun InsightsBudgetsAndAiTab(
                             Text(cat, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(
                                 monoText {
-                                    appendMono("${analyticsState.currency}${"%,.0f".format(spent)}")
-                                    append(" / ")
-                                    appendMono("${analyticsState.currency}${"%,.0f".format(limit)}")
-                                    if (spent > limit) append(" · over")
+                                    if (periodBudgetMultiplier != null) {
+                                        appendMono("${analyticsState.currency}${"%,.0f".format(spent)}")
+                                        append(" / ")
+                                        appendMono("${analyticsState.currency}${"%,.0f".format(limit)}")
+                                        if (spent > limit) append(" · over")
+                                    } else {
+                                        appendMono("${analyticsState.currency}${"%,.0f".format(monthlyLimit)}")
+                                        append(" / month")
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (spent > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (periodBudgetMultiplier != null && spent > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        val (_, catColor) = rememberCategoryColors(cat)
-                        androidx.compose.material3.LinearWavyProgressIndicator(
-                            progress = { frac },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics {
-                                    progressBarRangeInfo = ProgressBarRangeInfo(frac, 0f..1f)
-                                    contentDescription = "$cat budget ${(frac * 100).roundToInt()}% used"
-                                },
-                            color = if (spent > limit) MaterialTheme.colorScheme.error else catColor,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                        )
+                        if (periodBudgetMultiplier != null) {
+                            Spacer(Modifier.height(4.dp))
+                            val (_, catColor) = rememberCategoryColors(cat)
+                            androidx.compose.material3.LinearWavyProgressIndicator(
+                                progress = { frac },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics {
+                                        progressBarRangeInfo = ProgressBarRangeInfo(frac, 0f..1f)
+                                        contentDescription = "$cat budget ${(frac * 100).roundToInt()}% used"
+                                    },
+                                color = if (spent > limit) MaterialTheme.colorScheme.error else catColor,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                stopSize = 0.dp
+                            )
+                        }
                     }
                 }
             }
@@ -1790,36 +1831,56 @@ private fun PeriodSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doub
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val diff = state.monthlySpendTotal - state.previousPeriodTotal
             Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val summaryTile: @Composable (Int, String, Double, Modifier) -> Unit = { i, label, value, tileMod ->
+            val summaryPairs = if (state.periodType == AnalyticsPeriodType.ALL_TIME) {
+                listOf(
+                    Triple("Group total tracked", money(state.totalMoneyTracked), ExpressiveTone.Neutral),
+                    Triple("Your share overall", money(state.yourShareTotal), ExpressiveTone.Primary)
+                )
+            } else {
+                val changeVal = when {
+                    abs(diff) < 0.01 -> "${symbol}0"
+                    diff > 0 -> "+${money(diff)}"
+                    else -> "-${money(-diff)}"
+                }
+                val changeTone = when {
+                    abs(diff) < 0.01 -> ExpressiveTone.Neutral
+                    diff > 0 -> ExpressiveTone.Error
+                    else -> ExpressiveTone.Primary
+                }
+                listOf(
+                    Triple("Change vs $prevNameLower", changeVal, changeTone),
+                    Triple(prevLabel, money(state.previousPeriodTotal), ExpressiveTone.Neutral)
+                )
+            }
+            val summaryTile: @Composable (Triple<String, String, ExpressiveTone>, Boolean, Modifier) -> Unit = { (label, valueStr, tone), highlighted, tileMod ->
                 com.opensplit.ui.components.ExpressiveStatTile(
                     label = label,
-                    value = money(value),
-                    highlighted = i == 0,
-                    tone = if (i == 0) ExpressiveTone.Primary else ExpressiveTone.Neutral,
-                    containerColor = if (i == 0) null else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    value = valueStr,
+                    highlighted = highlighted,
+                    tone = tone,
+                    containerColor = if (highlighted) null else MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = tileMod
                 )
             }
-            val summaryPairs = listOf(state.periodLabel to state.monthlySpendTotal, prevLabel to state.previousPeriodTotal)
             val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 if (maxWidth < 280.dp || fontScale >= 1.5f) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        summaryPairs.forEachIndexed { i, (label, value) ->
-                            summaryTile(i, label, value, Modifier.fillMaxWidth())
+                        summaryPairs.forEachIndexed { i, pair ->
+                            summaryTile(pair, i == 0, Modifier.fillMaxWidth())
                         }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        summaryPairs.forEachIndexed { i, (label, value) ->
-                            summaryTile(i, label, value, Modifier.weight(1f))
+                        summaryPairs.forEachIndexed { i, pair ->
+                            summaryTile(pair, i == 0, Modifier.weight(1f))
                         }
                     }
                 }
             }
 
-            val diff = state.monthlySpendTotal - state.previousPeriodTotal
             if (state.monthlySpendTotal <= 0.009) {
                 Text(
                     "No spending recorded in this period",
@@ -1849,16 +1910,35 @@ private fun PeriodSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doub
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (state.hasMixedCurrencies) {
+                Text(
+                    "≈ Multi-currency totals use fixed conversion rates.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            if (state.periodType == AnalyticsPeriodType.MONTH) {
+            val summaryBudgetMultiplier = when (state.periodType) {
+                AnalyticsPeriodType.MONTH -> 1.0
+                AnalyticsPeriodType.YEAR -> 12.0
+                else -> null
+            }
+            if (summaryBudgetMultiplier != null) {
                 if (budgets.isNotEmpty()) {
-                    val totalBudget = budgets.values.sum()
+                    val totalBudget = budgets.values.sum() * summaryBudgetMultiplier
                     val budgetedSpend = budgets.keys.sumOf { cat -> state.categoryBreakdown.firstOrNull { it.category == cat }?.amount ?: 0.0 }
                     val used = (budgetedSpend / totalBudget).coerceAtLeast(0.0)
                     val over = budgetedSpend > totalBudget
+                    val budgetCatsLabel = budgets.keys.sorted().joinToString(", ")
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row {
-                            Text("Budget used", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Budget used ($budgetCatsLabel)",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
                             Text(
                                 "${(used * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelLarge.copy(fontFamily = MoneyFontFamily),
@@ -1875,7 +1955,8 @@ private fun PeriodSummaryCard(state: AnalyticsUiState, budgets: Map<String, Doub
                                     stateDescription = "${(used * 100).toInt()}% of budget used"
                                 },
                             color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            stopSize = 0.dp
                         )
                         Text(
                             if (over) monoText {

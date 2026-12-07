@@ -172,9 +172,9 @@ private fun OnboardingCarousel(
                     )
                 }
             } else {
-                // Slide 3 Dual CTAs
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Button(
@@ -189,28 +189,17 @@ private fun OnboardingCarousel(
                         )
                     ) {
                         Text(
-                            text = "Create account",
+                            text = "Continue to sign in",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-
-                    OutlinedButton(
-                        onClick = onGetStarted,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
-                        shapes = androidx.compose.material3.ButtonDefaults.shapesFor(androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Text(
-                            text = "I have an account",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = "New or existing account · Google sign-in",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -378,7 +367,7 @@ private fun OnboardingSlide2() {
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "Describe an expense in plain words, scan a receipt, or let AI do the math. AI features use your own API key — OpenSplit never sees it.",
+            text = "Describe an expense in plain words, scan a receipt, or let AI do the math. Works out of the box with built-in free AI, or use your own API key anytime.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -571,13 +560,62 @@ private fun LoginView(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                Text(
-                    text = "By continuing you agree to our Terms of Service and Privacy Policy.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                )
+                var showLegalTitle by remember { mutableStateOf<String?>(null) }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "By continuing you agree to our",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center
+                    )
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        TextButton(
+                            onClick = { showLegalTitle = "Terms of Service" },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Terms of Service", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        TextButton(
+                            onClick = { showLegalTitle = "Privacy Policy" },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Privacy Policy", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                showLegalTitle?.let { docTitle ->
+                    AlertDialog(
+                        onDismissRequest = { showLegalTitle = null },
+                        title = { Text(docTitle, fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                if (docTitle == "Terms of Service") {
+                                    "OpenSplit is open-source software for tracking shared expenses. You remain responsible for verifying recorded balances, settlements, and payments with your group members."
+                                } else {
+                                    "Your groups, expenses, and balances sync via your Firebase account. Uploaded receipts stay within your groups, optional AI API keys never leave your device, and detected payment notifications are parsed locally without storing notification text."
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showLegalTitle = null }) { Text("Close") }
+                        }
+                    )
+                }
             }
         }
     }

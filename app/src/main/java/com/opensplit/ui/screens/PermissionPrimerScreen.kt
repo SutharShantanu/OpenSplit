@@ -9,6 +9,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,11 +63,16 @@ fun PermissionPrimerScreen(
             )
         }
     ) { innerPadding ->
+        val detectorIncluded = remember(context) { com.opensplit.service.PaymentDetector.isIncluded(context) }
+        val hasListenerAccess = remember(context) {
+            detectorIncluded && com.opensplit.service.PaymentDetector.hasAccess(context)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             Card(
@@ -77,7 +84,7 @@ fun PermissionPrimerScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(24.dp)
+                        .padding(20.dp)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -138,23 +145,54 @@ fun PermissionPrimerScreen(
                         description = "Get real-time updates when expenses or settlements are added"
                     )
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    if (detectorIncluded) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        PermissionRow(
+                            icon = OpenSplitIcons.Payments,
+                            title = if (hasListenerAccess) "Payment notification access (On)" else "Payment notification access (Optional)",
+                            description = "Read bank & UPI notifications locally so OpenSplit can spot completed payments"
+                        )
+                        if (!hasListenerAccess) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(com.opensplit.service.PaymentDetector.accessSettingsIntent(context))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open notification access", textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
 
                     Button(
                         shapes = androidx.compose.material3.ButtonDefaults.shapesFor(androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
                         onClick = {
                             multiplePermissionLauncher.launch(permissionsToRequest)
                         },
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
                     ) {
-                        Text("Grant All Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Grant All Permissions",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    TextButton(shapes = com.opensplit.ui.theme.appButtonShapes(), 
+                    TextButton(
+                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                        modifier = Modifier.heightIn(min = 48.dp),
                         onClick = {
                             viewModel.markPrimerCompleted()
                             onComplete()

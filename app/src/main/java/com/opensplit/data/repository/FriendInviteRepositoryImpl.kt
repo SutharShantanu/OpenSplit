@@ -97,6 +97,18 @@ class FriendInviteRepositoryImpl(
         Result.success(com.opensplit.domain.model.FriendLink(com.opensplit.domain.model.InviteLink.FRIEND_BASE_URL + token, token, expires))
     } catch (e: Exception) { Result.failure(e) }
 
+    override suspend fun previewFriendLink(token: String, me: String): Result<String> = try {
+        val doc = friendLinks.document(token).get().await()
+        val owner = doc.getString("uid") ?: throw IllegalStateException("This friend link is invalid or expired.")
+        val expires = doc.getTimestamp("expiresAt")
+        if (expires != null && expires.seconds <= com.google.firebase.Timestamp.now().seconds) {
+            throw IllegalStateException("This friend link has expired. Ask for a fresh one.")
+        }
+        if (owner == me) throw IllegalStateException("That's your own link.")
+        val ownerName = doc.getString("name")?.takeIf { it.isNotBlank() } ?: "a friend"
+        Result.success(ownerName)
+    } catch (e: Exception) { Result.failure(e) }
+
     override suspend fun acceptFriendLink(token: String, me: String, currency: String): Result<String> = try {
         val doc = friendLinks.document(token).get().await()
         val owner = doc.getString("uid") ?: throw IllegalStateException("This friend link is invalid or expired.")

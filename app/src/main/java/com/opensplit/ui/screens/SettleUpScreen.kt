@@ -30,7 +30,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +47,7 @@ import com.opensplit.domain.model.toDisplayName
 import com.opensplit.ui.components.LocalSnackbarController
 import com.opensplit.ui.theme.OpenSplitIcons
 import com.opensplit.ui.theme.OpenSplitTokens
+import com.opensplit.util.AmountParser
 import com.opensplit.util.CurrencyFormatter
 import com.opensplit.ui.viewmodel.SettleUpViewModel
 
@@ -55,52 +59,123 @@ fun SettleUpScreen(
     suggestedToUid: String? = null,
     suggestedAmount: Double? = null,
     suggestedMethod: SettlementMethod? = null,
+    isDetectedPayment: Boolean = false,
+    detectedDirection: String? = null,
+    detectedCounterparty: String? = null,
+    detectedSourceCurrency: String? = null,
     onNavigateBack: () -> Unit,
+    onOpenReceipt: ((settlementId: String?) -> Unit)? = null,
     onSaved: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val members by viewModel.members.collectAsStateWithLifecycle()
     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
     val currency by viewModel.currency.collectAsStateWithLifecycle()
+    val groupName by viewModel.groupName.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarController.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = com.opensplit.ui.components.LocalBusy.current
 
+    val currencyMismatch = isDetectedPayment &&
+        !detectedSourceCurrency.isNullOrBlank() &&
+        !currency.equals(detectedSourceCurrency, ignoreCase = true)
+
     var fromUid by rememberSaveable { mutableStateOf(suggestedFromUid ?: currentUserId ?: "") }
     var toUid by rememberSaveable { mutableStateOf(suggestedToUid ?: "") }
-    var amountText by rememberSaveable { mutableStateOf(suggestedAmount?.let { CurrencyFormatter.format(it, showSymbol = false) } ?: "") }
+    var amountText by rememberSaveable {
+        mutableStateOf(
+            if (suggestedAmount != null && suggestedAmount > 0 && !currencyMismatch) {
+                AmountParser.formatForInput(suggestedAmount, currency)
+            } else {
+                ""
+            }
+        )
+    }
     var note by rememberSaveable { mutableStateOf("") }
-    
-    var method by rememberSaveable { mutableStateOf(suggestedMethod ?: SettlementMethod.UPI) }
-    // A method chosen before opening (e.g. the split button's menu) counts as picked.
+    var method by rememberSaveable { mutableStateOf(suggestedMethod ?: SettlementMethod.CASH) }
     var methodPickedByHand by rememberSaveable { mutableStateOf(suggestedMethod != null) }
+    var upiChooserOpened by rememberSaveable { mutableStateOf(false) }
+
     val usualMethod by viewModel.usualMethod.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
     val settlements by viewModel.settlements.collectAsStateWithLifecycle()
-    // Start on the method this person usually pays with, unless they already picked one.
-    LaunchedEffect(usualMethod) { usualMethod?.let { if (!methodPickedByHand) method = it } }
+
+    val isUpiSupported = currency.equals("INR", ignoreCase = true)
+    val supportedMethods = remember(isUpiSupported) {
+        if (isUpiSupported) {
+            listOf(SettlementMethod.UPI, SettlementMethod.CASH, SettlementMethod.BANK_TRANSFER, SettlementMethod.OTHER)
+        } else {
+            listOf(SettlementMethod.CASH, SettlementMethod.BANK_TRANSFER, SettlementMethod.OTHER)
+        }
+    }
+    LaunchedEffect(supportedMethods, usualMethod) {
+        if (!methodPickedByHand) {
+            val preferred = usualMethod?.takeIf { it in supportedMethods }
+                ?: if (isUpiSupported) SettlementMethod.UPI else supportedMethods.first()
+            method = preferred
+        } else if (method !in supportedMethods) {
+            method = supportedMethods.first()
+        }
+    }
 
     var isSuccessScreenShown by remember { mutableStateOf(false) }
+    var recordedSettlementId by remember { mutableStateOf<String?>(null) }
     var recordedSettlementAmount by remember { mutableStateOf(0.0) }
+    var activityWarning by remember { mutableStateOf(false) }
+    var failedMessage by remember { mutableStateOf<String?>(null) }
     var memberPickerTarget by remember { mutableStateOf<String?>(null) } // "from" or "to"
 
     val displayMembers = members
 
-    LaunchedEffect(members, currentUserId, suggestedFromUid, suggestedToUid, suggestedAmount) {
+    LaunchedEffect(
+        members, currentUserId, suggestedFromUid, suggestedToUid, suggestedAmount,
+        currency, detectedDirection, detectedCounterparty, currencyMismatch
+    ) {
         if (members.isNotEmpty()) {
-            if (suggestedFromUid != null && members.any { it.uid == suggestedFromUid }) {
-                fromUid = suggestedFromUid
-            } else if (fromUid.isEmpty() || members.none { it.uid == fromUid }) {
-                fromUid = currentUserId?.takeIf { id -> members.any { it.uid == id } } ?: members.first().uid
+            val matchedCounterpartyUid = detectedCounterparty?.takeIf { it.isNotBlank() }?.let { query ->
+                members.firstOrNull {
+                    it.uid != currentUserId && it.displayName.contains(query, ignoreCase = true)
+                }?.uid
             }
-            if (suggestedToUid != null && suggestedToUid != fromUid && members.any { it.uid == suggestedToUid }) {
-                toUid = suggestedToUid
-            } else if (toUid.isEmpty() || toUid == fromUid || members.none { it.uid == toUid }) {
-                toUid = members.firstOrNull { it.uid != fromUid }?.uid ?: ""
+            when {
+                suggestedFromUid != null && members.any { it.uid == suggestedFromUid } -> {
+                    fromUid = suggestedFromUid
+                    if (suggestedToUid != null && suggestedToUid != fromUid && members.any { it.uid == suggestedToUid }) {
+                        toUid = suggestedToUid
+                    } else if (toUid.isEmpty() || toUid == fromUid || members.none { it.uid == toUid }) {
+                        toUid = members.firstOrNull { it.uid != fromUid }?.uid ?: ""
+                    }
+                }
+                detectedDirection == "CREDIT" && currentUserId != null && members.any { it.uid == currentUserId } -> {
+                    // Detected money received: user is recipient, counterparty is payer.
+                    toUid = currentUserId!!
+                    if (matchedCounterpartyUid != null) {
+                        fromUid = matchedCounterpartyUid
+                    } else if (fromUid.isEmpty() || fromUid == toUid || members.none { it.uid == fromUid }) {
+                        fromUid = members.firstOrNull { it.uid != toUid }?.uid ?: ""
+                    }
+                }
+                else -> {
+                    if (fromUid.isEmpty() || members.none { it.uid == fromUid }) {
+                        fromUid = currentUserId?.takeIf { id -> members.any { it.uid == id } } ?: members.first().uid
+                    }
+                    if (suggestedToUid != null && suggestedToUid != fromUid && members.any { it.uid == suggestedToUid }) {
+                        toUid = suggestedToUid
+                    } else if (matchedCounterpartyUid != null && matchedCounterpartyUid != fromUid) {
+                        toUid = matchedCounterpartyUid
+                    } else if (toUid.isEmpty() || toUid == fromUid || members.none { it.uid == toUid }) {
+                        toUid = members.firstOrNull { it.uid != fromUid }?.uid ?: ""
+                    }
+                }
             }
         }
-        if (amountText.isEmpty() && suggestedAmount != null && suggestedAmount > 0) {
-            amountText = CurrencyFormatter.format(suggestedAmount, showSymbol = false)
+        if (currencyMismatch && amountText.isNotEmpty() && suggestedAmount != null &&
+            AmountParser.parse(amountText, currency, locale).let { it is AmountParser.ParseResult.Valid && kotlin.math.abs(it.amount - suggestedAmount) < 0.01 }
+        ) {
+            amountText = ""
+        } else if (amountText.isEmpty() && suggestedAmount != null && suggestedAmount > 0 && !currencyMismatch) {
+            amountText = AmountParser.formatForInput(suggestedAmount, currency)
         }
     }
 
@@ -109,9 +184,13 @@ fun SettleUpScreen(
 
     val currencySymbol = remember(currency) { CurrencyFormatter.getCurrencySymbol(currency) }
 
-    val rawAmount = amountText.replace(",", "").toDoubleOrNull() ?: 0.0
+    val parsedAmountResult = remember(amountText, currency, locale) {
+        AmountParser.parse(amountText, currency, locale)
+    }
+    val rawAmount = (parsedAmountResult as? AmountParser.ParseResult.Valid)?.amount ?: 0.0
+    val amountError = (parsedAmountResult as? AmountParser.ParseResult.Invalid)?.message
     var isRecording by remember { mutableStateOf(false) }
-    val canSubmit = fromUid.isNotBlank() && toUid.isNotBlank() && fromUid != toUid && rawAmount > 0 && !isRecording
+    val canSubmit = fromUid.isNotBlank() && toUid.isNotBlank() && fromUid != toUid && rawAmount > 0 && amountError == null && !isRecording
 
     val balanceBefore = remember(expenses, settlements, fromUid, toUid) {
         if (fromUid.isBlank() || toUid.isBlank() || fromUid == toUid) {
@@ -125,9 +204,26 @@ fun SettleUpScreen(
             )
         }
     }
-    val paymentEffect = remember(balanceBefore, rawAmount, fromUid, toUid, currentUserId, fromUser, toUser, currency) {
-        if (balanceBefore == null || rawAmount <= 0) {
+    val paymentEffect = remember(
+        balanceBefore, rawAmount, fromUid, toUid, currentUserId, fromUser, toUser, currency,
+        suggestedFromUid, suggestedToUid, suggestedAmount
+    ) {
+        if (balanceBefore == null || rawAmount <= 0 ||
+            (currentUserId != fromUid && currentUserId != toUid)
+        ) {
             null
+        } else if (
+            suggestedAmount != null &&
+            suggestedFromUid == fromUid &&
+            suggestedToUid == toUid &&
+            (balanceBefore <= 0.01 || kotlin.math.abs(balanceBefore - suggestedAmount) > 0.01)
+        ) {
+            com.opensplit.util.SettlementEffectFormatter.describeGroupSuggestion(
+                amount = rawAmount,
+                currency = currency,
+                fromName = fromUser?.displayName ?: "Someone",
+                toName = toUser?.displayName ?: "someone"
+            )
         } else {
             com.opensplit.util.SettlementEffectFormatter.describe(
                 balanceBefore = balanceBefore,
@@ -143,12 +239,11 @@ fun SettleUpScreen(
         }
     }
 
-    // Dynamic Indian Rupee formatting with proper commas
-    val formattedDisplayAmount = remember(amountText) {
+    val formattedDisplayAmount = remember(rawAmount, currency) {
         if (rawAmount > 0) {
-            CurrencyFormatter.format(rawAmount, showSymbol = false)
+            CurrencyFormatter.format(rawAmount, currencyCode = currency, showSymbol = false)
         } else {
-            "0"
+            if (CurrencyFormatter.fractionDigits(currency) == 0) "0" else "0.00"
         }
     }
 
@@ -161,23 +256,24 @@ fun SettleUpScreen(
         }
     }
 
+    val payeeVpa = toUser?.upiId?.trim()
+    val hasValidPayeeVpa = payeeVpa != null && com.opensplit.util.Upi.isValidVpa(payeeVpa)
+    val canLaunchUpiApp = method == SettlementMethod.UPI && fromUid == currentUserId && isUpiSupported && hasValidPayeeVpa && rawAmount > 0 && amountError == null
+
+    val handleOpenUpiApp = {
+        if (canLaunchUpiApp) {
+            runCatching {
+                val uri = com.opensplit.util.Upi.payUri(payeeVpa, toUser.displayName, rawAmount, note.ifBlank { "OpenSplit settlement" })
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Pay via UPI app"))
+                upiChooserOpened = true
+            }.onFailure { snackbar.showMessage("No UPI app found") }
+        }
+    }
+
     val handleRecordSettlement = {
         if (canSubmit) {
-            // Open a UPI app only when you are the payer, it's an INR group and the payee has a
-            // valid UPI ID on their profile; otherwise the payment is just recorded.
-            if (method == SettlementMethod.UPI && fromUid == currentUserId) {
-                val vpa = toUser?.upiId?.trim()
-                when {
-                    currency != "INR" -> snackbar.showMessage("UPI only supports INR; recorded without opening a UPI app")
-                    vpa == null || !com.opensplit.util.Upi.isValidVpa(vpa) ->
-                        snackbar.showMessage("${toUser?.displayName ?: "They"} hasn't added a UPI ID yet; payment recorded only")
-                    else -> runCatching {
-                        val uri = com.opensplit.util.Upi.payUri(vpa, toUser.displayName, rawAmount, note.ifBlank { "OpenSplit settlement" })
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Pay via UPI app"))
-                    }.onFailure { snackbar.showMessage("No UPI app found") }
-                }
-            }
-
+            failedMessage = null
+            activityWarning = false
             isRecording = true
             busy.show("Recording payment…")
             viewModel.addSettlement(
@@ -186,19 +282,38 @@ fun SettleUpScreen(
                 amount = rawAmount,
                 method = method,
                 note = note.ifBlank { null },
-                onSuccess = {
+                onSuccess = { savedId ->
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     isRecording = false
                     busy.hide()
+                    recordedSettlementId = savedId
                     recordedSettlementAmount = rawAmount
                     onSaved()
                     isSuccessScreenShown = true
+                },
+                onFailure = { error ->
+                    isRecording = false
+                    busy.hide()
+                    failedMessage = error
+                },
+                onWarning = {
+                    activityWarning = true
                 }
             )
         }
     }
 
-    if (isSuccessScreenShown) {
+    if (failedMessage != null) {
+        SettlementFailedOverlay(
+            amount = rawAmount,
+            currency = currency,
+            currencySymbol = currencySymbol,
+            toName = toUser?.displayName ?: "Recipient",
+            errorMessage = failedMessage!!,
+            onRetry = { handleRecordSettlement() },
+            onCancel = { failedMessage = null }
+        )
+    } else if (isSuccessScreenShown) {
         // Successful Settlement Screen
         val successSubtitle = when {
             fromUid == currentUserId -> "You paid ${toUser?.displayName ?: "Recipient"}"
@@ -207,12 +322,21 @@ fun SettleUpScreen(
         }
         SettlementSuccessOverlay(
             amount = recordedSettlementAmount,
+            currency = currency,
             currencySymbol = currencySymbol,
             subtitle = successSubtitle,
             fromName = fromUser?.displayName ?: "Payer",
             toName = toUser?.displayName ?: "Recipient",
             method = method,
-            onDone = onNavigateBack
+            activityWarning = activityWarning,
+            onDone = onNavigateBack,
+            onViewReceipt = {
+                if (onOpenReceipt != null) {
+                    onOpenReceipt(recordedSettlementId)
+                } else {
+                    onNavigateBack()
+                }
+            }
         )
     } else {
         Scaffold(
@@ -221,7 +345,20 @@ fun SettleUpScreen(
                     title = {
                         Column {
                             Text("Record Payment", fontWeight = FontWeight.Bold)
-                            Text("Settle your balances instantly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val contextLine = buildString {
+                                if (groupName.isNotBlank()) {
+                                    append(groupName)
+                                    append(" · ")
+                                }
+                                append(currency)
+                            }
+                            Text(
+                                contextLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     },
                     navigationIcon = {
@@ -330,9 +467,34 @@ fun SettleUpScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
 
-                        // Amount Input Section
+                        if (currencyMismatch && suggestedAmount != null && suggestedAmount > 0) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = OpenSplitTokens.SpaceMD)
+                            ) {
+                                Text(
+                                    text = "Detected ${CurrencyFormatter.format(suggestedAmount, detectedSourceCurrency)}" +
+                                        "${detectedCounterparty?.let { " ($it)" }.orEmpty()}, but this group uses $currency. " +
+                                        "Enter an explicit converted $currency amount or go back to choose a $detectedSourceCurrency group.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        // Amount Input Section — always shows currency & group context
+                        val currencyDisplay = CurrencyFormatter.getCurrencyData(currency)
                         Text(
-                            text = "AMOUNT TO SETTLE",
+                            text = buildString {
+                                append("AMOUNT IN ")
+                                append(currency)
+                                if (groupName.isNotBlank()) {
+                                    append(" · ")
+                                    append(groupName.uppercase())
+                                }
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -347,6 +509,15 @@ fun SettleUpScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp)
                         ) {
+                            Text(
+                                text = currencySymbol,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
                             BasicTextField(
                                 value = amountText,
                                 onValueChange = { newValue ->
@@ -363,19 +534,21 @@ fun SettleUpScreen(
                                 ),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .semantics { contentDescription = "Amount in ${currencyDisplay.name}" },
                                 decorationBox = { innerTextField ->
                                     Box(
                                         contentAlignment = Alignment.Center,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.widthIn(min = 120.dp)
                                     ) {
                                         if (amountText.isEmpty()) {
                                             Text(
-                                                text = "0.00",
+                                                text = if (CurrencyFormatter.fractionDigits(currency) == 0) "0" else "0.00",
                                                 style = MaterialTheme.typography.displayMedium.copy(
                                                     fontSize = dynamicFontSize,
                                                     fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                                     textAlign = TextAlign.Center
                                                 )
                                             )
@@ -386,16 +559,27 @@ fun SettleUpScreen(
                             )
                         }
 
-                        // Full Balance Shortcut Chip
-                        if (suggestedAmount != null && suggestedAmount > 0) {
+                        if (amountError != null) {
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                            Text(
+                                text = amountError,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        // Balance / Detected Amount Shortcut Chip
+                        if (!currencyMismatch && suggestedAmount != null && suggestedAmount > 0) {
                             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
                             SuggestionChip(
-                                onClick = { amountText = CurrencyFormatter.format(suggestedAmount, showSymbol = false) },
+                                onClick = { amountText = AmountParser.formatForInput(suggestedAmount, currency) },
                                 label = {
                                     Text(
                                         text = com.opensplit.ui.theme.monoText {
-                                            append("Full Balance: ")
-                                            appendMono(CurrencyFormatter.format(suggestedAmount, showSymbol = false))
+                                            append(if (isDetectedPayment) "Detected amount: " else "Full Balance: ")
+                                            appendMono(CurrencyFormatter.format(suggestedAmount, currencyCode = currency))
                                         },
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -411,7 +595,8 @@ fun SettleUpScreen(
                         paymentEffect?.let { effect ->
                             Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -420,7 +605,7 @@ fun SettleUpScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "BEFORE THIS PAYMENT",
+                                        text = "If you record this",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -457,19 +642,38 @@ fun SettleUpScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-                        // Connected button group: one method, shape morphs on selection.
-                        val isUpiSupported = currency.equals("INR", ignoreCase = true)
-                        val methods = if (isUpiSupported) {
-                            listOf(SettlementMethod.UPI, SettlementMethod.CASH, SettlementMethod.BANK_TRANSFER, SettlementMethod.OTHER)
-                        } else {
-                            listOf(SettlementMethod.CASH, SettlementMethod.BANK_TRANSFER, SettlementMethod.OTHER)
+                        val options = supportedMethods.map {
+                            when (it) {
+                                SettlementMethod.UPI -> "UPI"
+                                SettlementMethod.CASH -> "Cash"
+                                SettlementMethod.BANK_TRANSFER -> "Bank"
+                                SettlementMethod.OTHER -> "Other"
+                            }
                         }
-                        val options = if (isUpiSupported) listOf("UPI", "Cash", "Bank", "Other") else listOf("Cash", "Bank", "Other")
                         com.opensplit.ui.components.ConnectedChoiceGroup(
                             options = options,
-                            selectedIndex = methods.indexOf(method).takeIf { it >= 0 } ?: 0,
-                            onSelect = { method = methods[it]; methodPickedByHand = true }
+                            selectedIndex = supportedMethods.indexOf(method).takeIf { it >= 0 } ?: 0,
+                            onSelect = { method = supportedMethods[it]; methodPickedByHand = true }
                         )
+                        if (method == SettlementMethod.UPI && fromUid == currentUserId && isUpiSupported && !hasValidPayeeVpa) {
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                            Text(
+                                text = "${toUser?.displayName ?: "Recipient"} hasn't added a UPI ID yet — recording this payment won't open a UPI app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        if (upiChooserOpened) {
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                            Text(
+                                text = "Returned from UPI app? Tap Record payment below once you confirm the transfer went through.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -492,14 +696,32 @@ fun SettleUpScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Marking as settled doesn't transfer money. Please ensure you've paid via your banking or UPI app first.",
+                            text = if (canLaunchUpiApp) {
+                                "Opening a UPI app does not change your OpenSplit balances automatically. Confirm with Record payment after paying."
+                            } else {
+                                "Recording a payment updates OpenSplit balances only; it does not transfer money."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                // Save Settlement Button
+                if (canLaunchUpiApp) {
+                    OutlinedButton(
+                        onClick = handleOpenUpiApp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
+                        shapes = androidx.compose.material3.ButtonDefaults.shapesFor(androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
+                    ) {
+                        SymbolIcon(OpenSplitIcons.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open UPI app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Record Payment Button (distinct from launching UPI)
                 Button(
                     onClick = handleRecordSettlement,
                     enabled = canSubmit,
@@ -519,7 +741,7 @@ fun SettleUpScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Save Settlement",
+                        text = if (upiChooserOpened) "Confirm & record payment" else "Record payment",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -604,12 +826,15 @@ fun SettleUpScreen(
 @Composable
 private fun SettlementSuccessOverlay(
     amount: Double,
+    currency: String,
     currencySymbol: String,
     subtitle: String,
     fromName: String,
     toName: String,
     method: SettlementMethod,
-    onDone: () -> Unit
+    activityWarning: Boolean,
+    onDone: () -> Unit,
+    onViewReceipt: () -> Unit
 ) {
     AnimatedVisibility(
         visible = true,
@@ -653,7 +878,7 @@ private fun SettlementSuccessOverlay(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 Text(
-                    text = "Settle up complete!",
+                    text = "Payment recorded",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -669,7 +894,7 @@ private fun SettlementSuccessOverlay(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Amount Sent Card
+                // Amount Recorded Card
                 Card(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
@@ -684,14 +909,14 @@ private fun SettlementSuccessOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "AMOUNT SENT",
+                            text = "AMOUNT RECORDED",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "$currencySymbol${CurrencyFormatter.format(amount, showSymbol = false)}",
+                            text = "$currencySymbol${CurrencyFormatter.format(amount, currencyCode = currency, showSymbol = false)}",
                             fontFamily = com.opensplit.ui.theme.MoneyFontFamily,
                             style = MaterialTheme.typography.displayMedium,
                             fontWeight = FontWeight.Bold,
@@ -699,10 +924,19 @@ private fun SettlementSuccessOverlay(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "via ${if (method == SettlementMethod.UPI) "UPI Transfer" else "Cash / Manual"}",
+                            text = "via ${method.toDisplayName()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (activityWarning) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "The payment was recorded, but its activity entry could not be updated.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -730,7 +964,7 @@ private fun SettlementSuccessOverlay(
 
                 OutlinedButton(
                     shapes = androidx.compose.material3.ButtonDefaults.shapesFor(androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
-                    onClick = onDone,
+                    onClick = onViewReceipt,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
@@ -754,6 +988,7 @@ private fun SettlementSuccessOverlay(
 @Composable
 fun SettlementFailedOverlay(
     amount: Double,
+    currency: String = "INR",
     currencySymbol: String,
     toName: String,
     errorMessage: String = "Something went wrong while recording the settlement. Please try again.",
@@ -832,7 +1067,7 @@ fun SettlementFailedOverlay(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = com.opensplit.ui.theme.monoText {
-                            appendMono("$currencySymbol${CurrencyFormatter.format(amount, showSymbol = false)}")
+                            appendMono("$currencySymbol${CurrencyFormatter.format(amount, currencyCode = currency, showSymbol = false)}")
                             append(" to $toName")
                         },
                         style = MaterialTheme.typography.titleLarge,
@@ -869,7 +1104,7 @@ fun SettlementFailedOverlay(
                     .fillMaxWidth()
                     .heightIn(min = androidx.compose.material3.ButtonDefaults.MediumContainerHeight)
             ) {
-                Text("Cancel", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                Text("Edit payment", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             }
         }
     }

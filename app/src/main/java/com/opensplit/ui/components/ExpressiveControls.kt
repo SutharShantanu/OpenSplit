@@ -164,10 +164,17 @@ fun ActionFabMenu(
     actions: List<FabAction>,
     icon: Symbol,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expandedState: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    BackHandler(expanded) { expanded = false }
+    var internalExpanded by rememberSaveable { mutableStateOf(false) }
+    val expanded = expandedState ?: internalExpanded
+    val setExpanded: (Boolean) -> Unit = { next ->
+        internalExpanded = next
+        onExpandedChange?.invoke(next)
+    }
+    BackHandler(expanded) { setExpanded(false) }
     FloatingActionButtonMenu(
         expanded = expanded,
         modifier = modifier,
@@ -175,7 +182,7 @@ fun ActionFabMenu(
         button = {
             ToggleFloatingActionButton(
                 checked = expanded,
-                onCheckedChange = { expanded = it },
+                onCheckedChange = setExpanded,
                 modifier = Modifier.semantics {
                     this.contentDescription = contentDescription
                     stateDescription = if (expanded) "Expanded" else "Collapsed"
@@ -191,7 +198,7 @@ fun ActionFabMenu(
     ) {
         actions.forEach { action ->
             FloatingActionButtonMenuItem(
-                onClick = { expanded = false; action.onClick() },
+                onClick = { setExpanded(false); action.onClick() },
                 icon = { SymbolIcon(action.icon, contentDescription = null) },
                 text = { Text(action.label) }
             )

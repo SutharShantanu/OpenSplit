@@ -20,6 +20,7 @@ data class WidgetBalanceData(
     val netBalance: Double = 0.0,
     val totalOwed: Double = 0.0,
     val totalOwe: Double = 0.0,
+    val extraCurrencies: Int = 0,
     val lastUpdatedMillis: Long = System.currentTimeMillis()
 )
 
@@ -37,6 +38,7 @@ object WidgetDataHelper {
     private const val KEY_NET_BALANCE = "key_net_balance"
     private const val KEY_TOTAL_OWED = "key_total_owed"
     private const val KEY_TOTAL_OWE = "key_total_owe"
+    private const val KEY_EXTRA_CURRENCIES = "key_extra_currencies"
     private const val KEY_LAST_UPDATED = "key_last_updated"
 
     private fun getPrefs(context: Context): SharedPreferences =
@@ -54,6 +56,7 @@ object WidgetDataHelper {
             netBalance = prefs.getDouble(KEY_NET_BALANCE),
             totalOwed = prefs.getDouble(KEY_TOTAL_OWED),
             totalOwe = prefs.getDouble(KEY_TOTAL_OWE),
+            extraCurrencies = prefs.getInt(KEY_EXTRA_CURRENCIES, 0),
             lastUpdatedMillis = prefs.getLong(KEY_LAST_UPDATED, System.currentTimeMillis())
         )
     }
@@ -75,6 +78,7 @@ object WidgetDataHelper {
             .putLong(KEY_NET_BALANCE, java.lang.Double.doubleToRawLongBits(data.netBalance))
             .putLong(KEY_TOTAL_OWED, java.lang.Double.doubleToRawLongBits(data.totalOwed))
             .putLong(KEY_TOTAL_OWE, java.lang.Double.doubleToRawLongBits(data.totalOwe))
+            .putInt(KEY_EXTRA_CURRENCIES, data.extraCurrencies)
             .putLong(KEY_LAST_UPDATED, data.lastUpdatedMillis)
             .apply()
     }
@@ -87,11 +91,12 @@ object WidgetDataHelper {
         currencyCode: String,
         netBalance: Double,
         totalOwed: Double,
-        totalOwe: Double
+        totalOwe: Double,
+        extraCurrencies: Int = 0
     ) {
         saveWidgetData(
             context,
-            WidgetBalanceData(isLoggedIn, displayName, currencyCode, netBalance, totalOwed, totalOwe, System.currentTimeMillis())
+            WidgetBalanceData(isLoggedIn, displayName, currencyCode, netBalance, totalOwed, totalOwe, extraCurrencies, System.currentTimeMillis())
         )
         notifyAllWidgets(context)
     }
@@ -110,18 +115,22 @@ object WidgetDataHelper {
                 var net = 0.0
                 var owed = 0.0
                 var owe = 0.0
-                // ponytail: only groups in the default currency count; a multi-currency widget needs per-currency rows.
+                val activeOtherCurrencies = mutableSetOf<String>()
                 for (group in groups) {
-                    if (!group.currency.ifBlank { defaultCurrency }.equals(defaultCurrency, ignoreCase = true)) continue
+                    val cur = group.currency.ifBlank { defaultCurrency }
                     val expenses = container.expenseRepository.getExpensesForGroup(group.id).firstOrNull().orEmpty()
                     val settlements = container.settlementRepository.getSettlementsForGroup(group.id).firstOrNull().orEmpty()
                     val bal = BalanceCalculator.netBalances(expenses.filter { !it.isDeleted }, settlements)[uid] ?: 0.0
+                    if (!cur.equals(defaultCurrency, ignoreCase = true)) {
+                        if (kotlin.math.abs(bal) > 0.01) activeOtherCurrencies.add(cur.uppercase())
+                        continue
+                    }
                     net += bal
                     if (bal > 0.01) owed += bal else if (bal < -0.01) owe -= bal
                 }
                 saveWidgetData(
                     context,
-                    WidgetBalanceData(true, user?.displayName?.ifBlank { null } ?: "User", defaultCurrency, net, owed, owe, System.currentTimeMillis())
+                    WidgetBalanceData(true, user?.displayName?.ifBlank { null } ?: "User", defaultCurrency, net, owed, owe, activeOtherCurrencies.size, System.currentTimeMillis())
                 )
             }
         } catch (e: Exception) {

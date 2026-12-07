@@ -113,6 +113,9 @@ fun AddExpenseScreen(
     editingExpense: Expense? = null,
     prefillAmount: Double? = null,
     prefillDescription: String? = null,
+    startInManualMode: Boolean = false,
+    prefillSourceCurrency: String? = null,
+    prefillDirection: String? = null,
     onSaved: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -145,9 +148,15 @@ fun AddExpenseScreen(
         onDispose { android.util.Log.i("ReceiptScan", "SCREEN exit ${System.identityHashCode(screenToken)}") }
     }
 
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var requestDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     val draftHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     ModalBottomSheet(
-        onDismissRequest = onNavigateBack,
+        onDismissRequest = {
+            val confirm = requestDismiss
+            if (confirm != null) confirm() else onNavigateBack()
+        },
         sheetState = sheetState,
         containerColor = BottomSheetDefaults.ContainerColor,
         shape = BottomSheetDefaults.ExpandedShape
@@ -170,12 +179,25 @@ fun AddExpenseScreen(
             val members = data.members
 
             val isEditing = editingExpense != null
+            val detectedCurrencyMismatch = !prefillSourceCurrency.isNullOrBlank() &&
+                !prefillSourceCurrency.equals(group.currency, ignoreCase = true)
 
             var description by rememberSaveable { mutableStateOf(editingExpense?.description ?: prefillDescription ?: "") }
             var isDescriptionEditing by rememberSaveable { mutableStateOf(false) }
             val descriptionFocusRequester = remember { FocusRequester() }
-            var amountText by rememberSaveable { mutableStateOf((editingExpense?.amount ?: prefillAmount)?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else "%.2f".format(java.util.Locale.US, it) } ?: "") }
-            var category by rememberSaveable { mutableStateOf(editingExpense?.category ?: "Food") }
+            var amountText by rememberSaveable {
+                mutableStateOf(
+                    if (detectedCurrencyMismatch) ""
+                    else (editingExpense?.amount ?: prefillAmount)?.takeIf { it > 0 }?.let {
+                        com.opensplit.util.AmountParser.formatForInput(it, group.currency)
+                    } ?: ""
+                )
+            }
+            var category by rememberSaveable {
+                mutableStateOf(
+                    editingExpense?.category?.takeIf { !it.equals("All", ignoreCase = true) } ?: "Food"
+                )
+            }
             // True once the user picks a category by hand; suggestions then stop overriding it.
             var categoryTouched by rememberSaveable { mutableStateOf(isEditing) }
             var categoryFromAi by rememberSaveable { mutableStateOf(false) }
@@ -292,10 +314,55 @@ fun AddExpenseScreen(
             var pickedReceiptName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
             var existingReceiptUrl by rememberSaveable { mutableStateOf(editingExpense?.receiptImageUrl) }
 
-            // Entry Tab State: 0 = AI Entry, 1 = Manual Entry
-            var selectedEntryTab by rememberSaveable { mutableStateOf(if (isEditing) 1 else 0) }
+            // Entry Tab State: 0 = AI Entry, 1 = Manual Entry (detected or prefilled entries land directly on Manual)
+            var selectedEntryTab by rememberSaveable {
+                mutableStateOf(if (isEditing || startInManualMode || (prefillAmount != null && prefillAmount > 0)) 1 else 0)
+            }
+            var showMoreOptions by rememberSaveable {
+                mutableStateOf(
+                    isEditing ||
+                        pickedReceiptUri != null ||
+                        existingReceiptUrl != null ||
+                        recurrenceFreq != RecurrenceFrequency.NONE ||
+                        notes.isNotBlank()
+                )
+            }
             // No AI key: open on Manual Entry rather than a locked tab. Re-runs only if the lock changes.
             androidx.compose.runtime.LaunchedEffect(aiUnlocked) { if (!aiUnlocked) selectedEntryTab = 1 }
+
+            val hasMeaningfulUnsavedEdits = !isSaving && (
+                if (isEditing) {
+                    description != editingExpense?.description ||
+                        notes != (editingExpense?.notes ?: "") ||
+                        pickedReceiptUri != null
+                } else {
+                    description.isNotBlank() ||
+                        amountText.isNotBlank() ||
+                        notes.isNotBlank() ||
+                        pickedReceiptUri != null
+                }
+            )
+            SideEffect {
+                requestDismiss = {
+                    if (hasMeaningfulUnsavedEdits) showDiscardConfirm = true else onNavigateBack()
+                }
+            }
+            if (showDiscardConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDiscardConfirm = false },
+                    title = { Text("Discard unsaved expense?") },
+                    text = { Text("Your entered amount and details haven't been saved yet.") },
+                    confirmButton = {
+                        Button(
+                            onClick = { showDiscardConfirm = false; onNavigateBack() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) { Text("Discard") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep editing") }
+                    }
+                )
+            }
 
             var aiNaturalInput by rememberSaveable { mutableStateOf("") }
             var isParsingText by rememberSaveable { mutableStateOf(false) }
@@ -633,7 +700,7 @@ fun AddExpenseScreen(
                 }
             }
 
-            val totalAmount = amountText.toDoubleOrNull() ?: 0.0
+            val totalAmount = (com.opensplit.util.AmountParser.parse(amountText, group.currency) as? com.opensplit.util.AmountParser.ParseResult.Valid)?.amount ?: 0.0
 
             // Multi-payer map (uid -> amount), only when the toggle is on; must sum to total.
             val payerMap: Map<String, Double>? = if (multiplePayers) {
@@ -1046,8 +1113,37 @@ fun AddExpenseScreen(
                     // ---- MANUAL ENTRY VIEW ----
 
 
-                // Amount: symbol + big number, auto-focused, digits with at most one dot and two decimals.
+                if (detectedCurrencyMismatch && prefillAmount != null && prefillAmount > 0 && prefillSourceCurrency != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Detected payment was in $prefillSourceCurrency (${com.opensplit.util.CurrencyFormatter.format(prefillAmount, prefillSourceCurrency)}), but this group uses ${group.currency}. Enter the ${group.currency} amount manually.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else if (prefillDirection == "CREDIT") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Detected incoming payment${prefillDescription?.let { " from $it" }.orEmpty()}. Confirm who paid below before saving.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                // Amount: symbol + big number, auto-focused, respects currency fraction digits.
                 val amountFocus = remember { FocusRequester() }
+                val maxDecimals = remember(group.currency) { com.opensplit.util.CurrencyFormatter.fractionDigits(group.currency) }
                 LaunchedEffect(selectedEntryTab) { if (selectedEntryTab == 1 && amountText.isBlank()) runCatching { amountFocus.requestFocus() } }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1059,7 +1155,7 @@ fun AddExpenseScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Amount · ${group.currency}",
+                            text = "Amount · ${group.name} (${group.currency})",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1082,8 +1178,12 @@ fun AddExpenseScreen(
                                     val cleaned = buildString {
                                         var dot = false
                                         for (c in new) {
-                                            if (c.isDigit()) { if (dot && length - indexOf('.') > 2) continue; append(c) }
-                                            else if (c == '.' && !dot && length > 0) { dot = true; append(c) }
+                                            if (c.isDigit()) {
+                                                if (dot && length - indexOf('.') > maxDecimals) continue
+                                                append(c)
+                                            } else if (c == '.' && maxDecimals > 0 && !dot && length > 0) {
+                                                dot = true; append(c)
+                                            }
                                         }
                                     }
                                     val limited = cleaned.take(12)
@@ -1094,13 +1194,17 @@ fun AddExpenseScreen(
                                 },
                                 textStyle = moneyStyle,
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                keyboardOptions = KeyboardOptions(keyboardType = if (maxDecimals == 0) KeyboardType.Number else KeyboardType.Decimal),
                                 visualTransformation = remember(group.currency) { CurrencyAmountVisualTransformation(group.currency) },
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.focusRequester(amountFocus).width(IntrinsicSize.Min).widthIn(min = 72.dp),
+                                modifier = Modifier
+                                    .focusRequester(amountFocus)
+                                    .width(IntrinsicSize.Min)
+                                    .widthIn(min = 72.dp)
+                                    .semantics { contentDescription = "Amount in ${group.currency}" },
                                 decorationBox = { inner ->
                                     Box(contentAlignment = Alignment.CenterStart) {
-                                        if (amountText.isEmpty()) Text("0", style = moneyStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
+                                        if (amountText.isEmpty()) Text("0", style = moneyStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)))
                                         inner()
                                     }
                                 }
@@ -1134,7 +1238,7 @@ fun AddExpenseScreen(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)) {
-                // Category Selection
+                // Category Selection (filter sentinel "All" excluded by default)
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
                         Text(
@@ -1148,118 +1252,6 @@ fun AddExpenseScreen(
                     CategoryChipRow(
                         selectedCategory = category,
                         onCategorySelected = { category = it; categoryTouched = true; categoryFromAi = false }
-                    )
-                }
-
-                // Date + Notes
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
-                ) {
-                    Text("Date", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.weight(1f))
-                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { showDatePicker = true }) {
-                        Text(
-                            java.text.SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
-                                .format(java.util.Date(selectedDateMillis))
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.expense_time),
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val timeLabel = androidx.compose.ui.res.stringResource(com.opensplit.R.string.change_expense_time)
-                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
-                        modifier = Modifier.semantics { contentDescription = timeLabel },
-                        onClick = { showTimePicker = true }) {
-                        Text(android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(selectedDateMillis)))
-                    }
-                }
-                if (isNotesEditing) {
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Notes") },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { isNotesEditing = false }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(notesFocusRequester)
-                    )
-                    LaunchedEffect(Unit) { notesFocusRequester.requestFocus() }
-                } else {
-                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), 
-                        onClick = { isNotesEditing = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = OpenSplitTokens.SpaceMD, vertical = OpenSplitTokens.SpaceMD)
-                    ) {
-                        SymbolIcon(OpenSplitIcons.Notes, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
-                        Text(
-                            text = notes.ifBlank { "Add notes (optional)" },
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Start,
-                            color = if (notes.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current
-                        )
-                    }
-                }
-
-                // Receipt attachment: photo, PDF invoice or text/CSV statement.
-                Column {
-                    Text("Receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-                    val attachedName = pickedReceiptName ?: existingReceiptUrl?.substringAfterLast('/')
-                    if (attachedName != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SymbolIcon(
-                                if (attachedName.endsWith(".pdf", ignoreCase = true)) OpenSplitIcons.Pdf else OpenSplitIcons.AttachFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
-                            Text(
-                                text = attachedName,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1
-                            )
-                            IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = {
-                                isScanning = false
-                                pickedReceiptUri = null
-                                pickedReceiptName = null
-                                existingReceiptUrl = null
-                            }) {
-                                SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove receipt")
-                            }
-                        }
-                    } else {
-                        OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), 
-                            onClick = { android.util.Log.i("ReceiptScan", "launch document picker (inline)"); documentPicker.launch(ReceiptDocuments.PICKER_MIME_TYPES) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            SymbolIcon(OpenSplitIcons.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
-                            Text("Attach receipt (photo, PDF or document)")
-                        }
-                    }
-                }
-
-                // Repeat / recurrence
-                Column {
-                    Text("Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
-                    com.opensplit.ui.components.ChoiceToggleRow(
-                        options = RecurrenceFrequency.entries.map { com.opensplit.domain.logic.RecurrenceScheduler.label(it) },
-                        selectedIndex = recurrenceFreq.ordinal,
-                        onSelect = { recurrenceFreq = RecurrenceFrequency.entries[it] }
                     )
                 }
 
@@ -1869,6 +1861,169 @@ fun AddExpenseScreen(
                     }
                 }
 
+                // More options (Date, Time, Notes, Receipt, Repeat) collapsed by default for progressive disclosure
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showMoreOptions = !showMoreOptions }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Date, notes, receipt & repeat",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                val summary = buildList {
+                                    add(
+                                        java.text.SimpleDateFormat("MMM d", LocalConfiguration.current.locales[0])
+                                            .format(java.util.Date(selectedDateMillis))
+                                    )
+                                    if (notes.isNotBlank()) add("Notes added")
+                                    if (pickedReceiptName != null || existingReceiptUrl != null) add("Receipt attached")
+                                    if (recurrenceFreq != RecurrenceFrequency.NONE) add(com.opensplit.domain.logic.RecurrenceScheduler.label(recurrenceFreq))
+                                }.joinToString(" · ")
+                                Text(
+                                    text = summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            SymbolIcon(
+                                symbol = if (showMoreOptions) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
+                                contentDescription = if (showMoreOptions) "Hide extra options" else "Show extra options"
+                            )
+                        }
+                        if (showMoreOptions) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceMD)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)
+                                ) {
+                                    Text("Date", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { showDatePicker = true }) {
+                                        Text(
+                                            java.text.SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0])
+                                                .format(java.util.Date(selectedDateMillis))
+                                        )
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.expense_time),
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    val timeLabel = androidx.compose.ui.res.stringResource(com.opensplit.R.string.change_expense_time)
+                                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                        modifier = Modifier.semantics { contentDescription = timeLabel },
+                                        onClick = { showTimePicker = true }) {
+                                        Text(android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(selectedDateMillis)))
+                                    }
+                                }
+                                if (isNotesEditing) {
+                                    OutlinedTextField(
+                                        value = notes,
+                                        onValueChange = { notes = it },
+                                        label = { Text("Notes") },
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Sentences,
+                                            imeAction = ImeAction.Done
+                                        ),
+                                        keyboardActions = KeyboardActions(onDone = { isNotesEditing = false }),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(notesFocusRequester)
+                                    )
+                                    LaunchedEffect(Unit) { notesFocusRequester.requestFocus() }
+                                } else {
+                                    OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                        onClick = { isNotesEditing = true },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = OpenSplitTokens.SpaceMD, vertical = OpenSplitTokens.SpaceMD)
+                                    ) {
+                                        SymbolIcon(OpenSplitIcons.Notes, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
+                                        Text(
+                                            text = notes.ifBlank { "Add notes (optional)" },
+                                            modifier = Modifier.weight(1f),
+                                            textAlign = TextAlign.Start,
+                                            color = if (notes.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current
+                                        )
+                                    }
+                                }
+
+                                Column {
+                                    Text("Receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                                    val attachedName = pickedReceiptName ?: existingReceiptUrl?.substringAfterLast('/')
+                                    if (attachedName != null) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            SymbolIcon(
+                                                if (attachedName.endsWith(".pdf", ignoreCase = true)) OpenSplitIcons.Pdf else OpenSplitIcons.AttachFile,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
+                                            Text(
+                                                text = attachedName,
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1
+                                            )
+                                            IconButton(shapes = com.opensplit.ui.theme.appIconButtonShapes(), onClick = {
+                                                isScanning = false
+                                                pickedReceiptUri = null
+                                                pickedReceiptName = null
+                                                existingReceiptUrl = null
+                                            }) {
+                                                SymbolIcon(OpenSplitIcons.Close, contentDescription = "Remove receipt")
+                                            }
+                                        }
+                                    } else {
+                                        OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                            onClick = { android.util.Log.i("ReceiptScan", "launch document picker (inline)"); documentPicker.launch(ReceiptDocuments.PICKER_MIME_TYPES) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            SymbolIcon(OpenSplitIcons.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(OpenSplitTokens.SpaceSM))
+                                            Text("Attach receipt (photo, PDF or document)")
+                                        }
+                                    }
+                                }
+
+                                Column {
+                                    Text("Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXS))
+                                    com.opensplit.ui.components.ChoiceToggleRow(
+                                        options = RecurrenceFrequency.entries.map { com.opensplit.domain.logic.RecurrenceScheduler.label(it) },
+                                        selectedIndex = recurrenceFreq.ordinal,
+                                        onSelect = { recurrenceFreq = RecurrenceFrequency.entries[it] }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
 
                 // Save Expense Button with Duplicate Prevention
@@ -1894,7 +2049,7 @@ fun AddExpenseScreen(
                                 amount = totalAmount,
                                 paidBy = effectivePaidBy,
                                 multiPayer = if (multiplePayers) payerMap else null,
-                                category = category,
+                                category = if (category.equals("All", ignoreCase = true)) "Other" else category,
                                 currency = group.currency,
                                 splitType = sType,
                                 splits = splitsList,
@@ -1950,16 +2105,17 @@ fun AddExpenseScreen(
                     }
                 }
                 saveError?.let { err ->
+                    val offlineQueued = err.contains("UNAVAILABLE", ignoreCase = true)
                     val friendly = when {
                         err.contains("PERMISSION_DENIED", ignoreCase = true) -> "You don't have permission to save to this group."
-                        err.contains("UNAVAILABLE", ignoreCase = true) -> "Network offline. Changes will sync when connected."
+                        offlineQueued -> "Queued offline — this expense will sync when connected."
                         err.contains("NOT_FOUND", ignoreCase = true) -> "Group or expense was not found."
-                        else -> err.substringAfter(": ").take(100).ifEmpty { err.take(100) }
+                        else -> "Couldn't save: ${err.substringAfter(": ").take(100).ifEmpty { err.take(100) }}"
                     }
                     Text(
-                        text = "Couldn't save: $friendly",
+                        text = friendly,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = if (offlineQueued) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = OpenSplitTokens.SpaceSM)
                     )

@@ -9,6 +9,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -89,6 +90,7 @@ fun GroupsScreen(
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val groupLastActivity by viewModel.groupLastActivity.collectAsStateWithLifecycle()
     var showCreateGroupDialog by remember { mutableStateOf(false) }
+    var createGroupError by remember { mutableStateOf<String?>(null) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var selectedCurrencyFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -278,21 +280,40 @@ fun GroupsScreen(
                             ),
                             modifier = Modifier.fillMaxSize()
                     ) {
-                        // Net balance hero. Per-currency; the largest outstanding currency leads.
+                        // Net balance hero. Per-currency; active obligations lead, preserving offsetting currencies.
                         item(key = "hero") {
                             val home = (homeState as? ScreenState.Success)?.data
                             if (home != null) {
-                                val nonZeroNet = home.netByCurrency.filterValues { kotlin.math.abs(it) > 0.001 }
-                                val primaryCurrency = nonZeroNet.maxByOrNull { kotlin.math.abs(it.value) }?.key
-                                    ?: home.nudgeCurrency
+                                val activeCurrencies = (home.youAreOwedByCurrency.keys + home.youOweByCurrency.keys + home.netByCurrency.keys)
+                                    .filter { cur ->
+                                        (home.youAreOwedByCurrency[cur] ?: 0.0) > 0.01 ||
+                                            (home.youOweByCurrency[cur] ?: 0.0) > 0.01 ||
+                                            kotlin.math.abs(home.netByCurrency[cur] ?: 0.0) > 0.001
+                                    }
+                                    .distinct()
+                                val primaryCurrency = activeCurrencies.maxByOrNull { cur ->
+                                    (home.youAreOwedByCurrency[cur] ?: 0.0) + (home.youOweByCurrency[cur] ?: 0.0)
+                                } ?: home.nudgeCurrency
+                                val extraCurrencies = activeCurrencies.count { !it.equals(primaryCurrency, ignoreCase = true) }
                                 HeroBalanceCard(
                                     amount = home.netByCurrency[primaryCurrency] ?: 0.0,
                                     currency = primaryCurrency,
                                     youAreOwed = home.youAreOwedByCurrency[primaryCurrency] ?: 0.0,
                                     youOwe = home.youOweByCurrency[primaryCurrency] ?: 0.0,
+                                    subtitle = if (extraCurrencies > 0) "Showing $primaryCurrency balances (+$extraCurrencies more)" else null,
                                     onOwedToYouClick = { breakdownType = "OWED_TO_YOU" },
                                     onYouOweClick = { breakdownType = "YOU_OWE" },
                                     modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceMD)
+                                )
+                            } else {
+                                // Reserve vertical space while initial home state hydrates to prevent 35% launch shift.
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = OpenSplitTokens.SpaceMD)
+                                        .height(148.dp)
+                                        .clip(MaterialTheme.shapes.extraLarge)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 )
                             }
                         }
@@ -625,9 +646,20 @@ fun GroupsScreen(
     breakdownType?.let { type ->
         val home = (homeState as? ScreenState.Success)?.data
         if (home != null) {
+            val activeCurrencies = (home.youAreOwedByCurrency.keys + home.youOweByCurrency.keys + home.netByCurrency.keys)
+                .filter { cur ->
+                    (home.youAreOwedByCurrency[cur] ?: 0.0) > 0.01 ||
+                        (home.youOweByCurrency[cur] ?: 0.0) > 0.01 ||
+                        kotlin.math.abs(home.netByCurrency[cur] ?: 0.0) > 0.001
+                }
+                .distinct()
+            val selectedBreakdownCurrency = activeCurrencies.maxByOrNull { cur ->
+                (home.youAreOwedByCurrency[cur] ?: 0.0) + (home.youOweByCurrency[cur] ?: 0.0)
+            } ?: home.nudgeCurrency
             BalanceBreakdownSheet(
                 breakdownType = type,
                 homeState = home,
+                currency = selectedBreakdownCurrency,
                 mainViewModel = viewModel,
                 onDismiss = { breakdownType = null },
                 onNavigateToGroup = { breakdownType = null; onGroupClick(it) },
@@ -671,11 +703,20 @@ fun GroupsScreen(
     if (showCreateGroupDialog) {
         CreateGroupDialog(
             defaultCurrency = (homeState as? ScreenState.Success)?.data?.user?.defaultCurrency?.ifBlank { null } ?: "INR",
-            onDismiss = { showCreateGroupDialog = false },
+            errorMessage = createGroupError,
+            onDismiss = { showCreateGroupDialog = false; createGroupError = null },
             onCreate = { name, currency, avatarKey ->
-                showCreateGroupDialog = false
+                createGroupError = null
                 busy.show("Creating group…")
-                viewModel.createGroup(name, currency, avatarKey) { busy.hide(); snackbar.showMessage("Created $name") }
+                viewModel.createGroup(name, currency, avatarKey) { ok ->
+                    busy.hide()
+                    if (ok) {
+                        showCreateGroupDialog = false
+                        snackbar.showMessage("Created $name")
+                    } else {
+                        createGroupError = "Couldn't create group — check your connection and try again."
+                    }
+                }
             }
         )
     }

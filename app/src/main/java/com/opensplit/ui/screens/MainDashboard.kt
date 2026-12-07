@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
@@ -146,7 +152,9 @@ fun MainDashboard(
     var showAddExpensePicker by remember { mutableStateOf(false) }
     var showSettleUpPicker by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
+    var createGroupError by remember { mutableStateOf<String?>(null) }
     var showQrSheet by remember { mutableStateOf(false) }
+    var qrInitialTab by remember { mutableStateOf(0) }
     var showInviteHistorySheet by remember { mutableStateOf(false) }
     val friendsState by mainViewModel.friendsBalances.collectAsStateWithLifecycle()
     val hasFriends = ((friendsState as? ScreenState.Success)?.data?.isNotEmpty() == true)
@@ -169,14 +177,25 @@ fun MainDashboard(
         }
     }
 
-    // Settling needs someone else in the group: open the only such group, pick between several, or say there is none.
+    // Settlement needs someone else in the group; optional preferredCurrency filters for detected payments.
     var settleQuery by remember { mutableStateOf("") }
-    fun settleUp(query: String = "") {
+    var settlePreferredCurrency by remember { mutableStateOf<String?>(null) }
+    fun settleUp(query: String = "", preferredCurrency: String? = null) {
         settleQuery = query
+        settlePreferredCurrency = preferredCurrency
         val settleable = allGroups.filter { it.memberIds.size > 1 }
-        when (settleable.size) {
-            0 -> snackbar.showMessage("Nobody to settle with yet. Add people to a group first.")
-            1 -> rootNavController.navigate("settle_up/${settleable.first().id}$query")
+        val matching = if (preferredCurrency != null) {
+            settleable.filter { it.currency.equals(preferredCurrency, ignoreCase = true) }
+        } else {
+            settleable
+        }
+        when {
+            settleable.isEmpty() -> snackbar.showMessage("Nobody to settle with yet. Add people to a group first.")
+            preferredCurrency != null && matching.isEmpty() -> {
+                // Keep all settleable groups accessible, but open picker so user explicitly decides.
+                showSettleUpPicker = true
+            }
+            matching.size == 1 -> rootNavController.navigate("settle_up/${matching.first().id}$query")
             else -> showSettleUpPicker = true
         }
     }
@@ -197,6 +216,7 @@ fun MainDashboard(
                 }
                 com.opensplit.widget.OpenSplitBalanceWidgetProvider.ACTION_SCAN_QR -> {
                     mainViewModel.ensureFriendLink()
+                    qrInitialTab = 1
                     showQrSheet = true
                     onWidgetActionConsumed()
                 }
@@ -211,13 +231,31 @@ fun MainDashboard(
                 else -> if (pendingWidgetAction.startsWith(com.opensplit.service.PaymentDetector.ACTION_EXPENSE_PREFIX) ||
                     pendingWidgetAction.startsWith(com.opensplit.service.PaymentDetector.ACTION_SETTLE_PREFIX)
                 ) {
-                    // A detected payment: open the form with its amount filled in.
+                    // A detected payment: preserve amount, direction, counterparty, and INR source currency.
                     val expense = pendingWidgetAction.startsWith(com.opensplit.service.PaymentDetector.ACTION_EXPENSE_PREFIX)
                     val id = pendingWidgetAction.substringAfter(':').toLongOrNull()
                     val p = id?.let { appContainer.detectedPayments.get(it) }
                     if (p == null) snackbar.showMessage("That payment is no longer in the list")
-                    else if (expense) addExpense("?amount=${p.amount}&paymentId=${p.id}" + (p.counterparty?.let { "&desc=" + android.net.Uri.encode(it) } ?: ""))
-                    else settleUp("?amount=${p.amount}&paymentId=${p.id}")
+                    else if (expense) {
+                        val params = buildList {
+                            add("amount=${p.amount}")
+                            add("paymentId=${p.id}")
+                            add("tab=manual")
+                            add("sourceCurrency=INR")
+                            add("direction=${p.direction.name}")
+                            p.counterparty?.takeIf { it.isNotBlank() }?.let { add("desc=" + android.net.Uri.encode(it)) }
+                        }.joinToString("&")
+                        addExpense("?$params")
+                    } else {
+                        val params = buildList {
+                            add("amount=${p.amount}")
+                            add("paymentId=${p.id}")
+                            add("direction=${p.direction.name}")
+                            add("sourceCurrency=INR")
+                            p.counterparty?.takeIf { it.isNotBlank() }?.let { add("counterparty=" + android.net.Uri.encode(it)) }
+                        }.joinToString("&")
+                        settleUp("?$params", preferredCurrency = "INR")
+                    }
                     onWidgetActionConsumed()
                 } else if (pendingWidgetAction.startsWith(com.opensplit.service.NotificationHelper.ACTION_OPEN_GROUP_PREFIX)) {
                     // Tapped a notification about a group.
@@ -235,11 +273,14 @@ fun MainDashboard(
     // Compose rebuild everything below (and skip the tab slide).
     // M3 Expressive FAB menu: the create actions for money and groups in one place. It floats
     // above the nav bar (not docked in it), so opening it never resizes the bar.
+    var groupsFabExpanded by rememberSaveable { mutableStateOf(false) }
     val groupsFabMenu: @Composable (Modifier) -> Unit = { menuModifier ->
         com.opensplit.ui.components.ActionFabMenu(
             modifier = menuModifier,
             icon = OpenSplitIcons.AddExpense,
             contentDescription = "Create",
+            expandedState = groupsFabExpanded,
+            onExpandedChange = { groupsFabExpanded = it },
             actions = listOf(
                 com.opensplit.ui.components.FabAction("Add expense", OpenSplitIcons.AddExpense) { addExpense() },
                 com.opensplit.ui.components.FabAction("Settle up", OpenSplitIcons.Settle) { settleUp() },
@@ -249,18 +290,8 @@ fun MainDashboard(
         )
     }
     val groupsFab: @Composable () -> Unit = {}
-    val peopleFab: @Composable () -> Unit = {
-        FloatingActionButton(
-            onClick = { mainViewModel.ensureFriendLink(); showQrSheet = true },
-            shape = androidx.compose.foundation.shape.CircleShape,
-            modifier = Modifier.size(if (screenWidthDp < 360) 56.dp else 72.dp),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        ) { SymbolIcon(OpenSplitIcons.PersonAdd, contentDescription = "Add friend") }
-    }
     val fab: (@Composable () -> Unit)? = when (selectedTab) {
         DashboardTab.GROUPS -> groupsFab
-        DashboardTab.PEOPLE -> peopleFab
         else -> null
     }
 
@@ -307,9 +338,8 @@ fun MainDashboard(
                     val c = MaterialTheme.colorScheme
                     val search = com.opensplit.ui.components.MenuAction(OpenSplitIcons.Search, "Search") { showGlobalSearch = true }
                     when (tab) {
-                        // Related actions as one connected button group.
+                        // Related actions as one connected button group (creation stays in the primary FAB).
                         DashboardTab.GROUPS -> com.opensplit.ui.components.HeaderButtonGroup(listOf(
-                            com.opensplit.ui.components.MenuAction(OpenSplitIcons.GroupAdd, "New group") { showCreateGroup = true },
                             com.opensplit.ui.components.MenuAction(OpenSplitIcons.History, "Settlement history") { rootNavController.navigate("settlement_history") },
                             search
                         ))
@@ -332,6 +362,7 @@ fun MainDashboard(
 
         // No Scaffold: none of its slots are used, and its content subcomposition was being
         // recreated on some tab switches, which reset SlidingTabHost and skipped the slide.
+        val fabMenuOpen = groupsFabExpanded && fab === groupsFab && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -341,9 +372,99 @@ fun MainDashboard(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Top
                     )
                 )
+                .then(
+                    if (fabMenuOpen) {
+                        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                        Modifier.semantics { hideFromAccessibility() }
+                    } else Modifier
+                )
         ) {
             androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
             com.opensplit.ui.components.OfflineBanner()
+            val bannerContext = androidx.compose.ui.platform.LocalContext.current
+            val detectorAvailable = remember(bannerContext) { com.opensplit.service.PaymentDetector.isIncluded(bannerContext) }
+            val detectedItems by appContainer.detectedPayments.items.collectAsStateWithLifecycle()
+            val latestPending = remember(detectedItems, detectorAvailable) {
+                if (detectorAvailable) {
+                    detectedItems.firstOrNull { it.status == com.opensplit.data.payment.DetectedPayment.Status.PENDING }
+                } else null
+            }
+            if (latestPending != null) {
+                val pendingCount = detectedItems.count { it.status == com.opensplit.data.payment.DetectedPayment.Status.PENDING }
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            SymbolIcon(
+                                symbol = com.opensplit.ui.theme.OpenSplitIcons.Payments,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = com.opensplit.service.PaymentDetector.summary(latestPending) +
+                                    if (pendingCount > 1) " (+${pendingCount - 1} more)" else "",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2
+                            )
+                        }
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                        ) {
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = {
+                                    val descParam = latestPending.counterparty?.takeIf { it.isNotBlank() }
+                                        ?.let { "&desc=" + android.net.Uri.encode(it) }
+                                        .orEmpty()
+                                    addExpense(
+                                        "?amount=${latestPending.amount}&paymentId=${latestPending.id}" +
+                                            "&tab=manual&sourceCurrency=INR&direction=${latestPending.direction.name}$descParam"
+                                    )
+                                }
+                            ) { Text("Add expense") }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    val cpParam = latestPending.counterparty?.takeIf { it.isNotBlank() }
+                                        ?.let { "&counterparty=" + android.net.Uri.encode(it) }
+                                        .orEmpty()
+                                    settleUp(
+                                        query = "?amount=${latestPending.amount}&paymentId=${latestPending.id}" +
+                                            "&direction=${latestPending.direction.name}&sourceCurrency=INR$cpParam",
+                                        preferredCurrency = "INR"
+                                    )
+                                }
+                            ) { Text("Settle up") }
+                            androidx.compose.material3.TextButton(
+                                onClick = { rootNavController.navigate("payment_detection") }
+                            ) { Text("Review") }
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    appContainer.detectedPayments.setStatus(
+                                        latestPending.id,
+                                        com.opensplit.data.payment.DetectedPayment.Status.IGNORED
+                                    )
+                                }
+                            ) { Text("Ignore") }
+                        }
+                    }
+                }
+            }
             // Pull down on any tab to refresh. Firestore streams live, so a refresh means: flush queued
             // writes to the server and re-subscribe any flow that is sitting in an error state.
             // Healthy flows are left alone (re-subscribing them flashes their empty state).
@@ -512,7 +633,8 @@ fun MainDashboard(
                             onNavigateBack = {},
                             showTopBar = false,
                             onOpenExpense = { gId, eId -> rootNavController.navigate("expense_detail/$gId/$eId") },
-                            onOpenGroup = { gId -> rootNavController.navigate("group_detail/$gId") }
+                            onOpenGroup = { gId -> rootNavController.navigate("group_detail/$gId") },
+                            onOpenSettlementHistory = { rootNavController.navigate("settlement_history") }
                         )
                         DashboardTab.INSIGHTS -> AnalyticsScreen(
                             viewModel = analyticsViewModel,
@@ -540,7 +662,14 @@ fun MainDashboard(
         visible = showBottomBar,
         enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it },
         exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it },
-        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+        modifier = Modifier
+            .align(androidx.compose.ui.Alignment.BottomCenter)
+            .then(
+                if (groupsFabExpanded && fab === groupsFab && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)) {
+                    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                    Modifier.semantics { hideFromAccessibility() }
+                } else Modifier
+            )
     ) {
         com.opensplit.ui.components.AppNavigationBar(
             items = DashboardTab.entries.map { tab ->
@@ -554,12 +683,28 @@ fun MainDashboard(
             }
         )
     }
-    if (wide || showBottomBar) {
+    val modalScrimActive = groupsFabExpanded && fab === groupsFab && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)
+    if (modalScrimActive) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                ) { groupsFabExpanded = false }
+                .semantics(mergeDescendants = true) {
+                    isTraversalGroup = true
+                    contentDescription = "Dismiss quick create menu"
+                    role = androidx.compose.ui.semantics.Role.Button
+                }
+        )
+    }
+    if ((wide || showBottomBar) && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)) {
         val actionModifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
             .navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 100.dp)
         if (fab === groupsFab) groupsFabMenu(actionModifier)
         else if (fab != null) Box(actionModifier) { fab() }
-
     }
     if (selectedTab != DashboardTab.SETTINGS) {
         Box(
@@ -582,6 +727,7 @@ fun MainDashboard(
             onNavigateToGroup = { rootNavController.navigate("group_detail/$it") },
             onNavigateToExpense = { groupId, expenseId -> rootNavController.navigate("expense_detail/$groupId/$expenseId") },
             onNavigateToFriend = { rootNavController.navigate("person_balance/$it") },
+            onNavigateToSettlement = { settlementId -> rootNavController.navigate("settlement_history?inspectId=$settlementId") },
             onAddExpense = { addExpense() },
             onCreateGroup = { showCreateGroup = true },
             onSettleUp = { settleUp() },
@@ -602,12 +748,24 @@ fun MainDashboard(
     }
 
     if (showSettleUpPicker) {
+        val candidates = allGroups.filter { it.memberIds.size > 1 }.let { list ->
+            val filtered = settlePreferredCurrency?.let { cur ->
+                list.filter { it.currency.equals(cur, ignoreCase = true) }
+            } ?: emptyList()
+            filtered.ifEmpty { list }
+        }
+        val titleText = if (settlePreferredCurrency != null && candidates.none { it.currency.equals(settlePreferredCurrency, ignoreCase = true) }) {
+            "No $settlePreferredCurrency group — pick a group"
+        } else {
+            "Select Group to Settle Up"
+        }
         GroupSelectionDialog(
-            title = "Select Group to Settle Up",
-            groups = allGroups.filter { it.memberIds.size > 1 },
-            onDismiss = { showSettleUpPicker = false },
+            title = titleText,
+            groups = candidates,
+            onDismiss = { showSettleUpPicker = false; settlePreferredCurrency = null },
             onSelectGroup = {
                 showSettleUpPicker = false
+                settlePreferredCurrency = null
                 rootNavController.navigate("settle_up/$it$settleQuery")
             }
         )
@@ -616,11 +774,20 @@ fun MainDashboard(
     if (showCreateGroup) {
         CreateGroupDialog(
             defaultCurrency = currentUserState?.defaultCurrency?.ifBlank { null } ?: "INR",
-            onDismiss = { showCreateGroup = false },
+            errorMessage = createGroupError,
+            onDismiss = { showCreateGroup = false; createGroupError = null },
             onCreate = { name, currency, avatarKey ->
-                showCreateGroup = false
+                createGroupError = null
                 busy.show("Creating group…")
-                mainViewModel.createGroup(name, currency, avatarKey) { busy.hide(); snackbar.showMessage("Created $name") }
+                mainViewModel.createGroup(name, currency, avatarKey) { ok ->
+                    busy.hide()
+                    if (ok) {
+                        showCreateGroup = false
+                        snackbar.showMessage("Created $name")
+                    } else {
+                        createGroupError = "Couldn't create group — check your connection and try again."
+                    }
+                }
             }
         )
     }
@@ -630,8 +797,9 @@ fun MainDashboard(
             link = myFriendLink,
             linkError = myFriendLinkError,
             onRetry = { mainViewModel.ensureFriendLink(force = true) },
-            onDismiss = { showQrSheet = false },
-            onOpenLink = { kind, token -> rootNavController.navigate(if (kind == "join") "join/$token" else "friend/$token") }
+            onDismiss = { showQrSheet = false; qrInitialTab = 0 },
+            onOpenLink = { kind, token -> rootNavController.navigate(if (kind == "join") "join/$token" else "friend/$token") },
+            initialTab = qrInitialTab
         )
     }
 

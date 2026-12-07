@@ -82,13 +82,19 @@ class RecurringExpensesViewModel(private val container: AppContainer) : ViewMode
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun setPaused(item: RecurringItem, paused: Boolean) {
-        val rule = item.expense.recurrence ?: return
-        viewModelScope.launch { container.expenseRepository.updateExpense(item.expense.copy(recurrence = rule.copy(paused = paused)), uid) }
+    fun setPaused(item: RecurringItem, paused: Boolean, onResult: (Boolean) -> Unit = {}) {
+        val rule = item.expense.recurrence ?: run { onResult(false); return }
+        viewModelScope.launch {
+            val ok = container.expenseRepository.updateExpense(item.expense.copy(recurrence = rule.copy(paused = paused)), uid).isSuccess
+            onResult(ok)
+        }
     }
 
-    fun stop(item: RecurringItem) {
-        viewModelScope.launch { container.expenseRepository.updateExpense(item.expense.copy(recurrence = null), uid) }
+    fun stop(item: RecurringItem, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = container.expenseRepository.updateExpense(item.expense.copy(recurrence = null), uid).isSuccess
+            onResult(ok)
+        }
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
@@ -205,12 +211,25 @@ private fun RecurringRow(
                 Spacer(Modifier.height(OpenSplitTokens.SpaceSM))
                 Row(horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceSM)) {
                     AssistChip(
-                        onClick = { viewModel.setPaused(item, !rule.paused); toast(if (rule.paused) "Resumed ${exp.description}" else "Paused ${exp.description}") },
+                        onClick = {
+                            val nextPaused = !rule.paused
+                            viewModel.setPaused(item, nextPaused) { ok ->
+                                toast(
+                                    if (!ok) "Couldn't update ${exp.description}"
+                                    else if (nextPaused) "Paused ${exp.description}"
+                                    else "Resumed ${exp.description}"
+                                )
+                            }
+                        },
                         label = { Text(if (rule.paused) "Resume" else "Pause") },
                         leadingIcon = { SymbolIcon(if (rule.paused) OpenSplitIcons.Autorenew else OpenSplitIcons.Pending, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     AssistChip(
-                        onClick = { viewModel.stop(item); toast("Stopped repeating ${exp.description}") },
+                        onClick = {
+                            viewModel.stop(item) { ok ->
+                                toast(if (ok) "Stopped repeating ${exp.description}" else "Couldn't stop ${exp.description}")
+                            }
+                        },
                         label = { Text("Stop repeating") },
                         leadingIcon = { SymbolIcon(OpenSplitIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )

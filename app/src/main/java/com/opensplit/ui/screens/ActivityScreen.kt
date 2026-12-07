@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,7 +90,8 @@ fun ActivityScreen(
     onNavigateBack: () -> Unit,
     showTopBar: Boolean = false,
     onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
-    onOpenGroup: (groupId: String) -> Unit = {}
+    onOpenGroup: (groupId: String) -> Unit = {},
+    onOpenSettlementHistory: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val hazeState = remember { HazeState() }
@@ -126,6 +129,9 @@ fun ActivityScreen(
                 ) {
 
                     Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
+
+                    var datePreset by remember { mutableStateOf(DateRangePreset.ALL_TIME) }
+                    var customRangeLabel by remember { mutableStateOf<String?>(null) }
 
                     // Group Selector & Sort Controls
                     Row(
@@ -218,8 +224,6 @@ fun ActivityScreen(
                         }
 
                         // Date range
-                        var datePreset by remember { mutableStateOf(DateRangePreset.ALL_TIME) }
-                        var customRangeLabel by remember { mutableStateOf<String?>(null) }
                         var dateDropdownExpanded by remember { mutableStateOf(false) }
                         var showCustomRangeDialog by remember { mutableStateOf(false) }
 
@@ -305,13 +309,24 @@ fun ActivityScreen(
                             }
                         }
 
-                        // Unread toggle
+                        // Unread toggle & Mark all read
+                        val lastSeen = uiState.lastSeenBeforeThisVisit
+                        val anyUnread = lastSeen != null && uiState.activities.any {
+                            it.timestamp.seconds > lastSeen.seconds && it.actorUid != viewModel.currentUserId
+                        }
                         FilterChip(
                             selected = uiState.unreadOnly,
                             onClick = { viewModel.setUnreadOnly(!uiState.unreadOnly) },
                             label = { Text("Unread") },
                             leadingIcon = { SymbolIcon(if (uiState.unreadOnly) OpenSplitIcons.Notifications else OpenSplitIcons.Notification, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         )
+                        if (anyUnread) {
+                            AssistChip(
+                                onClick = { viewModel.markAllRead() },
+                                label = { Text("Mark all read") },
+                                leadingIcon = { SymbolIcon(OpenSplitIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            )
+                        }
 
                         // Reset, only when something is active
                         androidx.compose.animation.AnimatedVisibility(visible = uiState.hasActiveFilters || datePreset != DateRangePreset.ALL_TIME) {
@@ -379,6 +394,7 @@ fun ActivityScreen(
                             FilterChip(
                                 selected = uiState.selectedTypeFilter == filter,
                                 onClick = { viewModel.setTypeFilter(filter) },
+                                modifier = Modifier.semantics { role = androidx.compose.ui.semantics.Role.RadioButton },
                                 label = { Text(filter.label, maxLines = 1) },
                                 leadingIcon = if (icon != null) ({ SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null
                             )
@@ -402,17 +418,30 @@ fun ActivityScreen(
                                 BellWavesIllustration(size = 140.dp)
                                 Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceXL))
                                 Text(
-                                    text = if (uiState.searchQuery.isNotBlank()) "No Matching Activity" else "No Activity Yet",
+                                    text = if (uiState.searchQuery.isNotBlank() || uiState.hasActiveFilters) "No Matching Activity" else "No Activity Yet",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
                                 Text(
-                                    text = if (uiState.searchQuery.isNotBlank()) "Try refining your search query or filters." else "Activity will show up here as your groups do things.",
+                                    text = if (uiState.searchQuery.isNotBlank() || uiState.hasActiveFilters) {
+                                        "No activity matches your current filters or search."
+                                    } else {
+                                        "Activity will show up here as your groups do things."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
+                                if (uiState.hasActiveFilters || datePreset != DateRangePreset.ALL_TIME) {
+                                    Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
+                                    OutlinedButton(
+                                        shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                        onClick = { viewModel.clearFilters(); datePreset = DateRangePreset.ALL_TIME }
+                                    ) {
+                                        Text("Clear filters")
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -458,7 +487,7 @@ fun ActivityScreen(
                                         )
                                     }
                                     itemsIndexed(activitiesForBucket, key = { _, a -> a.id }) { idx, act ->
-                                        val isUnread = lastSeen != null && act.timestamp.seconds > lastSeen.seconds
+                                        val isUnread = lastSeen != null && act.timestamp.seconds > lastSeen.seconds && act.actorUid != viewModel.currentUserId
                                         val rowShape = com.opensplit.ui.components.segmentShape(idx, activitiesForBucket.size)
                                         val showDateInRow = label != "Today" && label != "Yesterday"
                                         androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
@@ -468,7 +497,8 @@ fun ActivityScreen(
                                                 shape = rowShape,
                                                 includeDate = showDateInRow,
                                                 onOpenExpense = onOpenExpense,
-                                                onOpenGroup = onOpenGroup
+                                                onOpenGroup = onOpenGroup,
+                                                onOpenSettlementHistory = onOpenSettlementHistory
                                             )
                                         }
                                     }
@@ -494,7 +524,8 @@ private fun ActivityRow(
     shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
     includeDate: Boolean = false,
     onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
-    onOpenGroup: (groupId: String) -> Unit = {}
+    onOpenGroup: (groupId: String) -> Unit = {},
+    onOpenSettlementHistory: (() -> Unit)? = null
 ) {
     val timeStr = remember(act.timestamp, includeDate) {
         val pattern = if (includeDate) "MMM d · h:mm a" else "h:mm a"
@@ -509,18 +540,19 @@ private fun ActivityRow(
     }
 
     val canOpenExpense = act.relatedExpenseId != null && act.groupId.isNotBlank()
+    val canOpenSettlement = act.type == ActivityType.SETTLEMENT_ADDED && (onOpenSettlementHistory != null || act.groupId.isNotBlank())
     val canOpenGroup = (act.type == ActivityType.GROUP_CREATED || act.type == ActivityType.MEMBER_ADDED || act.type == ActivityType.MEMBER_REMOVED) && act.groupId.isNotBlank()
-    val isClickable = canOpenExpense || canOpenGroup
+    val isClickable = canOpenExpense || canOpenSettlement || canOpenGroup
 
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable(enabled = isClickable) {
-                if (canOpenExpense) {
-                    onOpenExpense(act.groupId, act.relatedExpenseId!!)
-                } else if (canOpenGroup) {
-                    onOpenGroup(act.groupId)
+                when {
+                    canOpenExpense -> onOpenExpense(act.groupId, act.relatedExpenseId!!)
+                    canOpenSettlement -> if (onOpenSettlementHistory != null) onOpenSettlementHistory() else onOpenGroup(act.groupId)
+                    canOpenGroup -> onOpenGroup(act.groupId)
                 }
             },
         colors = ListItemDefaults.colors(

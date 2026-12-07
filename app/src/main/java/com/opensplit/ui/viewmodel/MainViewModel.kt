@@ -299,9 +299,13 @@ class MainViewModel(
         }
     }
 
-    fun createGroup(name: String, currency: String = "INR", avatarKey: String? = null, onDone: () -> Unit = {}) {
+    fun createGroup(name: String, currency: String = "INR", avatarKey: String? = null, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val uid = authRepository.getCurrentUserId() ?: return@launch
+            val uid = authRepository.getCurrentUserId()
+            if (uid == null) {
+                onDone(false)
+                return@launch
+            }
             val newGroup = Group(
                 name = name,
                 createdBy = uid,
@@ -309,8 +313,8 @@ class MainViewModel(
                 currency = currency,
                 avatarKey = avatarKey
             )
-            groupRepository.createGroup(newGroup)
-            onDone()
+            val result = groupRepository.createGroup(newGroup)
+            onDone(result.isSuccess)
         }
     }
 }

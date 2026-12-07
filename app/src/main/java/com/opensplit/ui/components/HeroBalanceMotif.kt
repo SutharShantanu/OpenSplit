@@ -122,6 +122,7 @@ fun AnimatedAmountText(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HeroBalanceCard(
     amount: Double,
@@ -135,10 +136,10 @@ fun HeroBalanceCard(
     onYouOweClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val hasObligations = youAreOwed > 0.01 || youOwe > 0.01
     val cardTitle = title ?: when {
         isSpendTotal -> "Total expenditure"
-        amount > 0.01 -> "You are owed in total"
-        amount < -0.01 -> "You owe in total"
+        hasObligations || !subtitle.isNullOrEmpty() -> "Net balance · $currency"
         else -> "All settled up"
     }
 
@@ -178,20 +179,24 @@ fun HeroBalanceCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = cardTitle,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                        )
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (!isSpendTotal) {
                         val statusLabel = when {
                             amount > 0.01 -> "Net positive"
                             amount < -0.01 -> "Net owed"
+                            hasObligations -> "Offsetting"
                             else -> "Settled"
                         }
                         StatusBadge(
@@ -204,8 +209,12 @@ fun HeroBalanceCard(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Large Hero Amount (tabular M3 Expressive DigitRoll)
-                val heroFormatted = "$symbol${com.opensplit.util.CurrencyFormatter.format(displayAmount, currencyCode = currency, showSymbol = false)}"
+                // Large Hero Amount (tabular M3 Expressive DigitRoll, auto-sized to prevent clipping)
+                val heroFormatted = buildString {
+                    if (!isSpendTotal && amount < -0.01) append("−")
+                    append(symbol)
+                    append(com.opensplit.util.CurrencyFormatter.format(displayAmount, currencyCode = currency, showSymbol = false))
+                }
                 val heroFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val heroBaseStyle = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
@@ -215,10 +224,21 @@ fun HeroBalanceCard(
                     text = heroFormatted,
                     style = if (heroFontScale >= 1.3f) heroBaseStyle.copy(fontSize = (heroBaseStyle.fontSize.value * 0.85f).sp) else heroBaseStyle,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    contentDescription = "$cardTitle $heroFormatted"
+                    contentDescription = "$cardTitle $heroFormatted",
+                    modifier = Modifier.fillMaxWidth()
                 )
 
-                if (!isSpendTotal && (youAreOwed > 0.01 || youOwe > 0.01)) {
+                if (!subtitle.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                        )
+                    )
+                }
+
+                if (!isSpendTotal && hasObligations) {
                     Spacer(modifier = Modifier.height(16.dp))
 
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -267,20 +287,20 @@ fun HeroBalanceCard(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Ratio Progress Bar (M3 Expressive Wavy Indicator with accessible semantics)
                     val totalSum = (youAreOwed + youOwe).toFloat()
-                    val owedRatio = if (totalSum > 0.001f) (youAreOwed.toFloat() / totalSum).coerceIn(0.04f, 0.96f) else 0.5f
+                    val owedRatio = if (totalSum > 0.001f) (youAreOwed.toFloat() / totalSum).coerceIn(0f, 1f) else 0.5f
                     val owedPct = if (totalSum > 0.001f) ((youAreOwed / (youAreOwed + youOwe)) * 100.0).roundToInt() else 50
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "Balance mix",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            modifier = Modifier.padding(end = 8.dp)
                         )
                         Text(
                             text = monoText {
@@ -306,13 +326,8 @@ fun HeroBalanceCard(
                                 )
                             },
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f)
-                    )
-                } else if (!subtitle.isNullOrEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f),
+                        stopSize = 0.dp
                     )
                 }
             }

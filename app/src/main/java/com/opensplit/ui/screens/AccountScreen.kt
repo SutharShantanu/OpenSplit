@@ -139,6 +139,9 @@ fun AccountScreen(
     val theme by viewModel.themeFlow.collectAsStateWithLifecycle(initialValue = "system")
     val dynamicColor by viewModel.dynamicColorFlow.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     val notificationsEnabled by viewModel.notificationsEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
+    val disabledNotificationTypes by viewModel.disabledNotificationTypesFlow.collectAsStateWithLifecycle(initialValue = emptySet())
+    val detectedItems by appContainer.detectedPayments.items.collectAsStateWithLifecycle()
+    val pendingDetectedCount = detectedItems.count { it.status == com.opensplit.data.payment.DetectedPayment.Status.PENDING }
     val aiProvider by viewModel.aiProviderFlow.collectAsStateWithLifecycle(initialValue = com.opensplit.data.ai.CLOUD_FREE_PROVIDER_ID)
     val providerApiKeys by viewModel.providerApiKeysFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
     val customEndpoint by viewModel.customEndpointFlow.collectAsStateWithLifecycle(initialValue = "http://localhost:11434/v1")
@@ -200,7 +203,11 @@ fun AccountScreen(
                             dailyQuotaRemaining = dailyQuotaRemaining,
                             dailyQuotaLimit = dailyQuotaLimit,
                             userAiPlan = userAiPlan,
+                            notificationsEnabled = notificationsEnabled,
+                            disabledNotificationTypesCount = disabledNotificationTypes.size,
+                            pendingDetectedCount = pendingDetectedCount,
                             onSelectCategory = { selectedCategory = it },
+                            onOpenPermissions = { rootNavController.navigate("permission_primer") },
                             onSignOutClick = { showSignOutDialog = true },
                             onNavigateToHistory = { rootNavController.navigate("settlement_history") },
                             onNavigateToActivity = { rootNavController.navigate("activity") },
@@ -425,7 +432,11 @@ fun AccountOverviewScreen(
     dailyQuotaRemaining: Int? = null,
     dailyQuotaLimit: Int = 20,
     userAiPlan: String = "open_source",
+    notificationsEnabled: Boolean = true,
+    disabledNotificationTypesCount: Int = 0,
+    pendingDetectedCount: Int = 0,
     onSelectCategory: (AccountCategory) -> Unit,
+    onOpenPermissions: () -> Unit = {},
     onSignOutClick: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToActivity: () -> Unit,
@@ -513,11 +524,14 @@ fun AccountOverviewScreen(
             TopAppBar(
                 expandedHeight = 88.dp,
                 title = {
+                    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                     Text(
                         text = "Settings",
-                        style = MaterialTheme.typography.headlineLargeEmphasized,
+                        style = if (fontScale >= 1.3f) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLargeEmphasized,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -600,6 +614,43 @@ fun AccountOverviewScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+            if (serverReachable == false || !isOnline) {
+                item(key = "sync_issue_banner") {
+                    Surface(
+                        onClick = { showSyncBottomSheet = true },
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            SymbolIcon(
+                                symbol = if (!isOnline) OpenSplitIcons.WifiOff else OpenSplitIcons.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (!isOnline) "Offline — changes stay on this device" else "Cloud sync attention needed",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (!isOnline) "Edits sync automatically when you reconnect. Tap for sync details." else "Could not reach sync server. Tap to inspect status.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            SymbolIcon(OpenSplitIcons.ChevronRight, contentDescription = "Cloud Sync", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
             // ---------------------------------------------------------------------------------
             // HERO PROFILE CARD (AVATAR + AUTH STATUS + AI QUOTA STRIP)
             // ---------------------------------------------------------------------------------
@@ -678,14 +729,25 @@ fun AccountOverviewScreen(
                                         }
                                     }
                                 }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.success,
-                                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    modifier = Modifier
-                                        .size(13.dp)
-                                        .align(Alignment.BottomEnd)
-                                ) {}
+                                if (serverReachable == true && isOnline) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.success,
+                                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .align(Alignment.BottomEnd)
+                                    ) {}
+                                } else if (serverReachable == false || !isOnline) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.error,
+                                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .align(Alignment.BottomEnd)
+                                    ) {}
+                                }
                             }
 
                             Spacer(modifier = Modifier.width(14.dp))
@@ -695,14 +757,16 @@ fun AccountOverviewScreen(
                                     text = data.user.displayName ?: "User",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 if (!data.user.email.isNullOrBlank()) {
                                     Text(
                                         text = data.user.email,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -740,8 +804,9 @@ fun AccountOverviewScreen(
                                                 text = "${data.authProvider} connected",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                softWrap = false,
+                                                maxLines = 2,
+                                                softWrap = true,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
@@ -792,16 +857,21 @@ fun AccountOverviewScreen(
                                 .clickable { onSelectCategory(AccountCategory.AI_PROVIDERS) }
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            Row(
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                ) {
                                     SymbolIcon(
                                         symbol = OpenSplitIcons.AutoAwesome,
                                         contentDescription = null,
-                                        tint = if (remaining <= 3 && !hasCustomKey) {
+                                        tint = if (remaining <= 3 && !hasCustomKey && !isOpenSourcePlan) {
                                             MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.primary
@@ -846,20 +916,23 @@ fun AccountOverviewScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            if (!hasCustomKey && !isOpenSourcePlan) {
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            LinearWavyProgressIndicator(
-                                progress = { quotaFraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { progressBarRangeInfo = ProgressBarRangeInfo(quotaFraction, 0f..1f) },
-                                color = if (remaining <= 3 && !hasCustomKey) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                            )
+                                LinearWavyProgressIndicator(
+                                    progress = { quotaFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics { progressBarRangeInfo = ProgressBarRangeInfo(quotaFraction, 0f..1f) },
+                                    color = if (remaining <= 3) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    stopSize = 0.dp
+                                )
+                            }
 
                             Spacer(modifier = Modifier.height(6.dp))
 
@@ -873,7 +946,7 @@ fun AccountOverviewScreen(
                                 Text(
                                     text = when {
                                         hasCustomKey -> "Unlimited requests with your key"
-                                        isOpenSourcePlan -> "gpt-oss-20b, Llama 3.3 & Qwen VL · No key needed"
+                                        isOpenSourcePlan -> "Built-in AI active · Configure models in AI settings"
                                         isDailyQuotaExhausted -> "Limit reached · Resets at 00:00 UTC"
                                         userAiPlan.lowercase() != "free" -> "${userAiPlan.replaceFirstChar { it.uppercase() }} plan · Resets daily at 00:00 UTC"
                                         else -> "Standard plan · Resets daily at 00:00 UTC"
@@ -975,9 +1048,23 @@ fun AccountOverviewScreen(
                                             if (!hasKey) "Off" else "${aiProvider.replaceFirstChar { it.uppercase() }} (Unlimited)"
                                         }
                                     }
-                                    AccountCategory.NOTIFICATIONS -> "On"
+                                    AccountCategory.NOTIFICATIONS -> {
+                                        val osEnabled = androidx.core.app.NotificationManagerCompat.from(storageContext).areNotificationsEnabled()
+                                        val totalTypes = com.opensplit.domain.model.NotificationType.entries.size
+                                        when {
+                                            !osEnabled -> "System off"
+                                            !notificationsEnabled -> "Paused"
+                                            disabledNotificationTypesCount > 0 -> "${(totalTypes - disabledNotificationTypesCount).coerceAtLeast(0)}/$totalTypes on"
+                                            else -> "On"
+                                        }
+                                    }
                                     AccountCategory.PAYMENT_DETECTION -> androidx.compose.ui.platform.LocalContext.current.let { ctx ->
-                                        when { !com.opensplit.service.PaymentDetector.isIncluded(ctx) -> "Not included"; com.opensplit.service.PaymentDetector.hasAccess(ctx) -> "On"; else -> "Off" }
+                                        when {
+                                            !com.opensplit.service.PaymentDetector.isIncluded(ctx) -> "Not included"
+                                            pendingDetectedCount > 0 -> "$pendingDetectedCount pending"
+                                            com.opensplit.service.PaymentDetector.hasAccess(ctx) -> "On"
+                                            else -> "Off"
+                                        }
                                     }
                                     AccountCategory.DATA_BACKUP -> data.allExpenses.size.let { "$it ${if (it == 1) "item" else "items"}" }
                                     AccountCategory.SECURITY -> "Protected"
@@ -1082,6 +1169,28 @@ fun AccountOverviewScreen(
             // ---------------------------------------------------------------------------------
             item {
                 Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = onOpenPermissions,
+                    shapes = com.opensplit.ui.theme.appButtonShapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    SymbolIcon(
+                        symbol = OpenSplitIcons.Shield,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Device permissions",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 OutlinedButton(
                     onClick = onSignOutClick,

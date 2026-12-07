@@ -72,7 +72,8 @@ private val CURRENCIES = listOf("INR", "USD", "EUR", "GBP", "JPY", "AUD", "CAD",
 fun CreateGroupDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String, currency: String, avatarKey: String?) -> Unit,
-    defaultCurrency: String = "INR"
+    defaultCurrency: String = "INR",
+    errorMessage: String? = null
 ) {
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf<String?>(null) }
@@ -84,6 +85,9 @@ fun CreateGroupDialog(
     var currency by remember { mutableStateOf(defaultCurrency) }
     var currencyMenu by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) submitting = false
+    }
     val focus = remember { FocusRequester() }
     val aiService = LocalAiService.current
     val canCreate = name.trim().length >= 2
@@ -128,6 +132,15 @@ fun CreateGroupDialog(
                 Button(enabled = canCreate && !submitting, shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { if (!submitting) { submitting = true; onCreate(name.trim(), currency, avatarKey) } }) {
                     if (submitting) InlineBusy("Creating…") else Text("Create")
                 }
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // Avatar + name side by side

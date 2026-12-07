@@ -101,13 +101,16 @@ val ALL_CATEGORIES = listOf(
     "Education", "Gifts", "Pets", "Other"
 )
 
+/** Real expense categories only; excludes the list-filter sentinel "All". */
+val EXPENSE_CATEGORIES = ALL_CATEGORIES.filterNot { it == "All" }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryChipRow(
     selectedCategory: String,
     onCategorySelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    categories: List<String> = ALL_CATEGORIES
+    categories: List<String> = EXPENSE_CATEGORIES
 ) {
     var showGridSheet by remember { mutableStateOf(false) }
 

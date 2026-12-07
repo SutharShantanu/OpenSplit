@@ -1,11 +1,18 @@
 package com.opensplit.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.components.SettingsGroupCard
 import com.opensplit.ui.components.SettingsGroupDivider
 import com.opensplit.ui.components.SymbolIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,19 +44,26 @@ import com.opensplit.ui.theme.OpenSplitIcons
 @Composable
 fun NotificationSettingsScreen(
     onNavigateBack: () -> Unit,
-    prefs: com.opensplit.domain.repository.UserPreferencesRepository? = null
+    prefs: com.opensplit.domain.repository.UserPreferencesRepository? = null,
+    onOpenPermissions: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val snackbar = LocalSnackbarController.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val disabled by (prefs?.disabledNotificationTypesFlow ?: kotlinx.coroutines.flow.flowOf(emptySet<String>())).collectAsStateWithLifecycle(initialValue = emptySet())
-    fun on(type: com.opensplit.domain.model.NotificationType) = type.id !in disabled
-    fun set(type: com.opensplit.domain.model.NotificationType, enabled: Boolean) {
+    var osNotificationsEnabled by remember {
+        mutableStateOf(runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(true))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        osNotificationsEnabled = runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(true)
+    }
+    val masterEnabled by (prefs?.notificationsEnabledFlow ?: kotlinx.coroutines.flow.flowOf(true))
+        .collectAsStateWithLifecycle(initialValue = true)
+    val disabled by (prefs?.disabledNotificationTypesFlow ?: kotlinx.coroutines.flow.flowOf(emptySet<String>()))
+        .collectAsStateWithLifecycle(initialValue = emptySet())
+    fun on(type: NotificationType) = type.id !in disabled
+    fun set(type: NotificationType, enabled: Boolean) {
         scope.launch { prefs?.setNotificationTypeEnabled(type.id, enabled) }
     }
-    val newExpensesEnabled = on(NotificationType.EXPENSE_ADDED)
-    val expenseUpdatesEnabled = on(NotificationType.EXPENSE_EDITED)
-    val paymentRequestsEnabled = on(NotificationType.PAYMENT)
-    val automaticRemindersEnabled = on(NotificationType.REMINDER)
 
     Scaffold(
         topBar = {
@@ -82,66 +96,189 @@ fun NotificationSettingsScreen(
                     .responsiveContentWidth(maxWidth = 720.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-            Text(
-                text = "Control how and when OpenSplit alerts you about shared expenses and group activity.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            SettingsGroupCard(title = "Expense alerts", icon = OpenSplitIcons.ReceiptLong) {
-                NotificationToggleRow(
-                    title = "New expenses",
-                    subtitle = "When someone adds a new expense involving you.",
-                    checked = newExpensesEnabled,
-                    onCheckedChange = {
-                        set(NotificationType.EXPENSE_ADDED, it)
-                        snackbar.showMessage(if (it) "New expense alerts enabled" else "New expense alerts disabled")
-                    }
+                Text(
+                    text = "Control how and when OpenSplit alerts you about shared expenses, payments, and group activity.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                SettingsGroupDivider()
-
-                NotificationToggleRow(
-                    title = "Expense updates",
-                    subtitle = "Changes to amount, date, or split logic on your expenses.",
-                    checked = expenseUpdatesEnabled,
-                    onCheckedChange = {
-                        set(NotificationType.EXPENSE_EDITED, it)
-                        snackbar.showMessage(if (it) "Expense update alerts enabled" else "Expense update alerts disabled")
+                if (!osNotificationsEnabled) {
+                    SettingsGroupCard(title = "System notifications blocked", icon = OpenSplitIcons.Warning) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Notifications for OpenSplit are turned off in Android settings, so push alerts won't appear even when enabled below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching { context.startActivity(intent) }.onFailure {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Open Android notification settings")
+                            }
+                        }
                     }
-                )
+                }
+
+                SettingsGroupCard(title = "All notifications", icon = OpenSplitIcons.Notifications) {
+                    NotificationToggleRow(
+                        title = "Allow OpenSplit notifications",
+                        subtitle = if (masterEnabled) "Push alerts are active for enabled categories below." else "All OpenSplit push notifications are paused on this device.",
+                        checked = masterEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch { prefs?.setNotificationsEnabled(enabled) }
+                            snackbar.showMessage(if (enabled) "Notifications enabled" else "All notifications paused")
+                        }
+                    )
+                }
+
+                SettingsGroupCard(title = "Expense alerts", icon = OpenSplitIcons.ReceiptLong) {
+                    NotificationToggleRow(
+                        title = NotificationType.EXPENSE_ADDED.label,
+                        subtitle = NotificationType.EXPENSE_ADDED.description,
+                        checked = masterEnabled && on(NotificationType.EXPENSE_ADDED),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.EXPENSE_ADDED, it)
+                            snackbar.showMessage(if (it) "New expense alerts enabled" else "New expense alerts disabled")
+                        }
+                    )
+
+                    SettingsGroupDivider()
+
+                    NotificationToggleRow(
+                        title = NotificationType.EXPENSE_EDITED.label,
+                        subtitle = NotificationType.EXPENSE_EDITED.description,
+                        checked = masterEnabled && on(NotificationType.EXPENSE_EDITED),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.EXPENSE_EDITED, it)
+                            snackbar.showMessage(if (it) "Expense update alerts enabled" else "Expense update alerts disabled")
+                        }
+                    )
+                }
+
+                SettingsGroupCard(title = "Payments & reminders", icon = OpenSplitIcons.Payments) {
+                    NotificationToggleRow(
+                        title = NotificationType.PAYMENT.label,
+                        subtitle = NotificationType.PAYMENT.description,
+                        checked = masterEnabled && on(NotificationType.PAYMENT),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.PAYMENT, it)
+                            snackbar.showMessage(if (it) "Payment alerts enabled" else "Payment alerts disabled")
+                        }
+                    )
+
+                    SettingsGroupDivider()
+
+                    NotificationToggleRow(
+                        title = NotificationType.REMINDER.label,
+                        subtitle = NotificationType.REMINDER.description,
+                        checked = masterEnabled && on(NotificationType.REMINDER),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.REMINDER, it)
+                            snackbar.showMessage(if (it) "Reminder alerts enabled" else "Reminder alerts disabled")
+                        }
+                    )
+                }
+
+                SettingsGroupCard(title = "Groups & friends", icon = OpenSplitIcons.Groups) {
+                    NotificationToggleRow(
+                        title = NotificationType.FRIEND_REQUEST.label,
+                        subtitle = NotificationType.FRIEND_REQUEST.description,
+                        checked = masterEnabled && on(NotificationType.FRIEND_REQUEST),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.FRIEND_REQUEST, it)
+                            snackbar.showMessage(if (it) "Friend request alerts enabled" else "Friend request alerts disabled")
+                        }
+                    )
+
+                    SettingsGroupDivider()
+
+                    NotificationToggleRow(
+                        title = NotificationType.MEMBER_JOINED.label,
+                        subtitle = NotificationType.MEMBER_JOINED.description,
+                        checked = masterEnabled && on(NotificationType.MEMBER_JOINED),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.MEMBER_JOINED, it)
+                            snackbar.showMessage(if (it) "Member activity alerts enabled" else "Member activity alerts disabled")
+                        }
+                    )
+
+                    SettingsGroupDivider()
+
+                    NotificationToggleRow(
+                        title = NotificationType.RECURRING.label,
+                        subtitle = NotificationType.RECURRING.description,
+                        checked = masterEnabled && on(NotificationType.RECURRING),
+                        enabled = masterEnabled,
+                        onCheckedChange = {
+                            set(NotificationType.RECURRING, it)
+                            snackbar.showMessage(if (it) "Recurring bill alerts enabled" else "Recurring bill alerts disabled")
+                        }
+                    )
+                }
+
+                SettingsGroupCard(title = "Permissions & tips", icon = OpenSplitIcons.Shield) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "You can also mute notifications per group inside any group's Group settings sheet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (onOpenPermissions != null) {
+                            OutlinedButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = onOpenPermissions
+                            ) {
+                                Text("Review app permissions")
+                            }
+                        } else {
+                            OutlinedButton(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text("Open Android app permissions")
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
-
-            SettingsGroupCard(title = "Settlement reminders", icon = OpenSplitIcons.Payments) {
-                NotificationToggleRow(
-                    title = "Payment requests",
-                    subtitle = "When someone sends you a reminder to settle up.",
-                    checked = paymentRequestsEnabled,
-                    onCheckedChange = {
-                        set(NotificationType.PAYMENT, it)
-                        snackbar.showMessage(if (it) "Payment request reminders enabled" else "Payment request reminders disabled")
-                    }
-                )
-
-                SettingsGroupDivider()
-
-                NotificationToggleRow(
-                    title = "Automatic reminders",
-                    subtitle = "Weekly digest of outstanding balances you owe.",
-                    checked = automaticRemindersEnabled,
-                    onCheckedChange = {
-                        set(NotificationType.REMINDER, it)
-                        snackbar.showMessage(if (it) "Weekly digest reminders enabled" else "Weekly digest reminders disabled")
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
-}
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
@@ -150,6 +287,7 @@ private fun NotificationToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -157,6 +295,7 @@ private fun NotificationToggleRow(
             .fillMaxWidth()
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
@@ -173,7 +312,7 @@ private fun NotificationToggleRow(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -185,6 +324,7 @@ private fun NotificationToggleRow(
 
         com.opensplit.ui.components.AppSwitch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = null
         )
     }

@@ -2,6 +2,7 @@ package com.opensplit.ui.components
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -25,13 +26,14 @@ fun HeaderAction(
     contentDescription: String,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     FilledTonalIconButton(
         onClick = onClick,
         shapes = com.opensplit.ui.theme.appIconButtonShapes(),
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container, contentColor = content),
-        modifier = Modifier.padding(horizontal = 4.dp).size(48.dp)
+        modifier = modifier.padding(horizontal = 4.dp).size(48.dp)
     ) { SymbolIcon(icon, contentDescription = contentDescription) }
 }
 
@@ -109,10 +111,15 @@ fun HeaderButtonGroup(actions: List<MenuAction>, modifier: Modifier = Modifier) 
     }
 }
 
-/** Round tonal back button for sub-screen headers. */
+/** Round tonal back button for sub-screen headers; always prioritized first in TalkBack traversal. */
 @Composable
-fun RoundBackButton(onClick: () -> Unit) {
-    HeaderAction(OpenSplitIcons.ArrowBack, "Back", onClick = onClick)
+fun RoundBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    HeaderAction(
+        icon = OpenSplitIcons.ArrowBack,
+        contentDescription = "Back",
+        modifier = modifier.semantics { traversalIndex = -1f },
+        onClick = onClick
+    )
 }
 
 /** Shape of row [index] of [count] in a segmented list: large outer corners, tight between rows. */

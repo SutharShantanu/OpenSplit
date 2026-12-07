@@ -65,11 +65,12 @@ fun InviteFriendSheet(
     linkError: String?,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    onOpenLink: (kind: String, token: String) -> Unit
+    onOpenLink: (kind: String, token: String) -> Unit,
+    initialTab: Int = 0
 ) {
     val context = LocalContext.current
     val snackbar = LocalSnackbarController.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 1)) }
     var pasted by remember { mutableStateOf("") }
 
     fun handleScanned(text: String) {

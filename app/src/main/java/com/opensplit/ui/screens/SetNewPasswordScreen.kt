@@ -107,6 +107,10 @@ fun SetNewPasswordScreen(
                     }
                 }
                 errorMessage != null -> {
+                    val signedIn = appContainer.authRepository.currentUserId != null
+                    var recoveryEmail by remember { mutableStateOf("") }
+                    var sendingReset by remember { mutableStateOf(false) }
+                    var recoveryStatus by remember { mutableStateOf<String?>(null) }
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -122,12 +126,53 @@ fun SetNewPasswordScreen(
                         Text("Couldn't reset password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceSM))
                         Text(
-                            "${errorMessage}\n\nThis link may have expired — request a new one from Account & Settings.",
+                            if (signedIn) {
+                                "$errorMessage\n\nThis link may have expired — request a new one from Account & Settings."
+                            } else {
+                                "$errorMessage\n\nThis link may have expired. Enter your email below to request a new password reset link."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceLG))
-                        Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onDone) { Text("Close") }
+                        if (!signedIn) {
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
+                            OutlinedTextField(
+                                value = recoveryEmail,
+                                onValueChange = { recoveryEmail = it },
+                                label = { Text("Account email") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            recoveryStatus?.let { status ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
+                            Button(
+                                shapes = com.opensplit.ui.theme.appButtonShapes(),
+                                enabled = recoveryEmail.contains("@") && !sendingReset,
+                                onClick = {
+                                    sendingReset = true
+                                    scope.launch {
+                                        val res = appContainer.authRepository.sendPasswordResetEmail(recoveryEmail.trim())
+                                        recoveryStatus = res.fold(
+                                            onSuccess = { "Reset email sent to ${recoveryEmail.trim()}" },
+                                            onFailure = { it.message ?: "Couldn't send reset email" }
+                                        )
+                                        sendingReset = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (sendingReset) "Sending…" else "Send new reset link")
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onDone) { Text("Back to sign in") }
+                        } else {
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceLG))
+                            Button(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onDone) { Text("Close") }
+                        }
                     }
                 }
                 else -> {

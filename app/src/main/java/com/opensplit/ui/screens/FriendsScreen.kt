@@ -108,7 +108,7 @@ fun FriendsScreen(
                             start = OpenSplitTokens.SpaceLG,
                             end = OpenSplitTokens.SpaceLG,
                             top = OpenSplitTokens.SpaceMD,
-                            bottom = com.opensplit.ui.components.AppNavigationBarClearance
+                            bottom = com.opensplit.ui.components.AppNavigationBarClearance + 24.dp
                         ),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -182,15 +182,6 @@ fun FriendsScreen(
                                 )
                             }
                         } else {
-                            item(key = "search_friends") {
-                                AppSearchBar(
-                                    query = searchQuery,
-                                    onQueryChange = { searchQuery = it },
-                                    placeholderText = "Search friends...",
-                                    modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
-                                )
-                            }
-
                             item(key = "total_balance_card") {
                                 val summary = remember(balances) {
                                     val byCurrency = linkedMapOf<String, Double>()
@@ -238,6 +229,15 @@ fun FriendsScreen(
                                             FriendFilterOption.YOU_OWE
                                         }
                                     },
+                                    modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
+                                )
+                            }
+
+                            item(key = "search_friends") {
+                                AppSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    placeholderText = "Search friends...",
                                     modifier = Modifier.padding(bottom = OpenSplitTokens.SpaceSM)
                                 )
                             }
@@ -336,15 +336,37 @@ fun FriendsScreen(
                                             com.opensplit.ui.components.UserAvatar(fb.user.photoUrl, fb.user.displayName, size = 44.dp)
                                         },
                                         trailingContent = {
-                                            Text(
-                                                text = text,
-                                                color = color,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                textAlign = TextAlign.End,
-                                                maxLines = 1,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                            )
+                                            if (lines.isEmpty()) {
+                                                Text(
+                                                    text = "Settled up",
+                                                    color = MaterialTheme.colorScheme.financialNeutral,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textAlign = TextAlign.End
+                                                )
+                                            } else {
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    lines.forEach { (currency, bal) ->
+                                                        val amt = com.opensplit.util.CurrencyFormatter.format(abs(bal), currency)
+                                                        val lineColor = if (bal > 0.01) {
+                                                            MaterialTheme.colorScheme.financialPositive
+                                                        } else {
+                                                            MaterialTheme.colorScheme.financialNegative
+                                                        }
+                                                        Text(
+                                                            text = com.opensplit.ui.theme.monoText {
+                                                                append(if (bal > 0.01) "Owes you " else "You owe ")
+                                                                appendMono(amt)
+                                                            },
+                                                            color = lineColor,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            textAlign = TextAlign.End,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     )
                                 }

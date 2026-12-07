@@ -103,17 +103,25 @@ private fun BalanceContent(data: WidgetBalanceData) {
     val c = GlanceTheme.colors
     val net = data.netBalance
     val currency = data.currencyCode.ifBlank { "INR" }
+    val hasObligations = data.totalOwed > 0.01 || data.totalOwe > 0.01
     val (status, amount, amountColor) = when {
         !data.isLoggedIn -> Triple("Sign in to see balances", "OpenSplit", c.onSurface)
         net > 0.01 -> Triple("You are owed", "+" + CurrencyFormatter.format(net, currency), c.primary)
         net < -0.01 -> Triple("You owe", "−" + CurrencyFormatter.format(abs(net), currency), c.error)
+        hasObligations -> Triple("Net $currency", CurrencyFormatter.format(0.0, currency), c.onSurface)
+        data.extraCurrencies > 0 -> Triple(
+            "+${data.extraCurrencies} other ${if (data.extraCurrencies == 1) "currency" else "currencies"}",
+            CurrencyFormatter.format(0.0, currency),
+            c.onSurface
+        )
         else -> Triple("All settled up", CurrencyFormatter.format(0.0, currency), c.onSurface)
     }
+    val extraSuffix = if (data.extraCurrencies > 0) " (+${data.extraCurrencies} other)" else ""
     val detail = when {
         !data.isLoggedIn -> "Tap to open OpenSplit"
-        data.totalOwed > 0.01 && data.totalOwe > 0.01 ->
-            "Owed ${CurrencyFormatter.format(data.totalOwed, currency)} · You owe ${CurrencyFormatter.format(data.totalOwe, currency)}"
-        else -> "Across your $currency groups"
+        hasObligations ->
+            "Owed ${CurrencyFormatter.format(data.totalOwed, currency)} · You owe ${CurrencyFormatter.format(data.totalOwe, currency)}$extraSuffix"
+        else -> "Across your $currency groups$extraSuffix"
     }
 
     // A 2-row widget is only ~140dp tall: with the buttons showing, the detail line only fits from 180dp.

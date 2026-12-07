@@ -97,8 +97,16 @@ class AppUpdater(
         }
     }
 
-    /** This build has payment detection, so it updates from the payment-detection (-pd) releases. */
-    private val paymentDetectionBuild by lazy { com.opensplit.service.PaymentDetector.isIncluded(context) }
+    /** Explicit release feed channel decoupled from AndroidManifest service declaration. */
+    private val paymentDetectionBuild: Boolean
+        get() = explicitPaymentDetectionChannel ?: BuildConfig.PAYMENT_DETECTION_CHANNEL
+    private var explicitPaymentDetectionChannel: Boolean? = null
+
+    fun setPaymentDetectionChannelForTest(enabled: Boolean?) {
+        explicitPaymentDetectionChannel = enabled
+    }
+
+    internal fun usesPaymentDetectionChannel(): Boolean = paymentDetectionBuild
 
     /**
      * Newest payment-detection release (pre-release tagged "-pd"), or null. Normal builds use it

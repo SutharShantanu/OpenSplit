@@ -131,4 +131,21 @@ class UpdateSheetTest {
             assertEquals("https://github.com/SutharShantanu/OpenSplit/releases", started?.dataString)
         }
     }
+
+    @Test
+    fun updaterUsesExplicitChannelFlagIndependentOfManifest() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        val updater = AppUpdater(app)
+        // Normal builds default PAYMENT_DETECTION_CHANNEL to false regardless of manifest lookups.
+        assertEquals(com.opensplit.BuildConfig.PAYMENT_DETECTION_CHANNEL, updater.usesPaymentDetectionChannel())
+        updater.setPaymentDetectionChannelForTest(true)
+        assertEquals(true, updater.usesPaymentDetectionChannel())
+        updater.setPaymentDetectionChannelForTest(false)
+        assertEquals(false, updater.usesPaymentDetectionChannel())
+
+        // Standard feed allows cross-grade into newer -pd build; PD feed requires strictly newer PD version.
+        assertEquals(true, AppUpdater.shouldOfferPaymentDetectionBuild(false, listOf(1, 0, 81), listOf(1, 0, 81)))
+        assertEquals(false, AppUpdater.shouldOfferPaymentDetectionBuild(true, listOf(1, 0, 81), listOf(1, 0, 81)))
+        assertEquals(true, AppUpdater.shouldOfferPaymentDetectionBuild(true, listOf(1, 0, 82), listOf(1, 0, 81)))
+    }
 }

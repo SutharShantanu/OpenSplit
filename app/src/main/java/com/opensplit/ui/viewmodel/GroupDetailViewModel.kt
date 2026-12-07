@@ -47,8 +47,19 @@ class GroupDetailViewModel(
     private val pendingInviteRepository: PendingInviteRepository,
     private val authRepository: AuthRepository? = null,
     private val storageRepository: StorageRepository? = null,
-    private val inviteLinkRepository: com.opensplit.domain.repository.InviteLinkRepository? = null
+    private val inviteLinkRepository: com.opensplit.domain.repository.InviteLinkRepository? = null,
+    private val userPreferencesRepository: com.opensplit.domain.repository.UserPreferencesRepository? = null
 ) : ViewModel() {
+
+    val isGroupMuted: StateFlow<Boolean> = (userPreferencesRepository?.mutedGroupIdsFlow ?: flowOf(emptySet()))
+        .map { groupId in it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setGroupMuted(muted: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository?.setGroupMuted(groupId, muted)
+        }
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     /** Null until the first snapshot arrives; an empty list means "loaded, none exist". */

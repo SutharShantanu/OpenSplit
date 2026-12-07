@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,10 +60,13 @@ fun PersonBalanceScreen(
     var selectedActivitySort by rememberSaveable { mutableStateOf(PersonActivitySort.NEWEST) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showSettleGroups by remember { mutableStateOf(false) }
+    var simplifiedConfirmAction by remember { mutableStateOf<Pair<Group, PersonBalanceActions.Action>?>(null) }
+    var inspectingSettlement by remember { mutableStateOf<Settlement?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.semantics { traversalIndex = -1f },
                 title = { Text("Friend balance", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
@@ -206,12 +211,16 @@ fun PersonBalanceScreen(
                                                 val action = uiState.groupActions.firstOrNull {
                                                     it.group.id == group.id
                                                 }
-                                                onNavigateToSettleUp?.invoke(
-                                                    group.id,
-                                                    action?.fromUid,
-                                                    action?.toUid,
-                                                    action?.amount
-                                                )
+                                                if (action != null && action.isSimplified && !action.isDirectWithFriend) {
+                                                    simplifiedConfirmAction = group to action
+                                                } else {
+                                                    onNavigateToSettleUp?.invoke(
+                                                        group.id,
+                                                        action?.fromUid,
+                                                        action?.toUid,
+                                                        action?.amount
+                                                    )
+                                                }
                                             } else {
                                                 viewModel.openDirectGroup { gId ->
                                                     if (gId != null) {
@@ -502,7 +511,8 @@ fun PersonBalanceScreen(
                                         groupName = groupNames[settlement.groupId],
                                         friendName = friendName,
                                         currentUserId = uiState.currentUserId,
-                                        dateFormat = dateFormat
+                                        dateFormat = dateFormat,
+                                        onClick = { inspectingSettlement = settlement }
                                     )
                                 }
                             }
@@ -539,12 +549,99 @@ fun PersonBalanceScreen(
             onDismiss = { showSettleGroups = false },
             onSelect = { group, action ->
                 showSettleGroups = false
-                onNavigateToSettleUp?.invoke(
-                    group.id,
-                    action?.fromUid,
-                    action?.toUid,
-                    action?.amount
+                if (action != null && action.isSimplified && !action.isDirectWithFriend) {
+                    simplifiedConfirmAction = group to action
+                } else {
+                    onNavigateToSettleUp?.invoke(
+                        group.id,
+                        action?.fromUid,
+                        action?.toUid,
+                        action?.amount
+                    )
+                }
+            }
+        )
+    }
+
+    simplifiedConfirmAction?.let { (group, action) ->
+        val friendName = success?.data?.friend?.displayName ?: "this person"
+        val party = action.counterpartyName ?: "another group member"
+        val formattedAmt = CurrencyFormatter.format(action.amount, action.currency)
+        val isPaying = action.fromUid == success?.data?.currentUserId
+        AlertDialog(
+            onDismissRequest = { simplifiedConfirmAction = null },
+            title = { Text("Routed by Simplify debts") },
+            text = {
+                Text(
+                    "${group.name} uses Simplify debts. Instead of a direct transfer with $friendName, " +
+                        (if (isPaying) "paying $party $formattedAmt" else "$party paying you $formattedAmt") +
+                        " settles the group balance that includes $friendName."
                 )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    simplifiedConfirmAction = null
+                    onNavigateToSettleUp?.invoke(group.id, action.fromUid, action.toUid, action.amount)
+                }) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { simplifiedConfirmAction = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    inspectingSettlement?.let { item ->
+        val d = success?.data
+        val fName = d?.friend?.displayName ?: "Friend"
+        val uid = d?.currentUserId.orEmpty()
+        val isPaidByMe = item.fromUid == uid
+        val fromLabel = if (isPaidByMe) "You" else fName
+        val toLabel = if (item.toUid == uid) "You" else fName
+        val effect = com.opensplit.util.SettlementEffectFormatter.describe(
+            settlement = item,
+            viewerUid = uid,
+            fromName = fromLabel,
+            toName = toLabel
+        )
+        AlertDialog(
+            onDismissRequest = { inspectingSettlement = null },
+            title = {
+                Text(
+                    when {
+                        isPaidByMe -> "You paid $toLabel"
+                        item.toUid == uid -> "$fromLabel paid you"
+                        else -> "$fromLabel paid $toLabel"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        CurrencyFormatter.format(item.amount, item.currency),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = MoneyFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "${item.method.toDisplayName()} · ${SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0]).format(item.date.toDate())}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    item.note?.takeIf { it.isNotBlank() && !it.equals(item.method.toDisplayName(), ignoreCase = true) }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    effect?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectingSettlement = null }) { Text("Close") }
             }
         )
     }
@@ -644,23 +741,32 @@ private fun SettlementActivityCard(
     groupName: String?,
     friendName: String,
     currentUserId: String,
-    dateFormat: SimpleDateFormat
+    dateFormat: SimpleDateFormat,
+    onClick: () -> Unit = {}
 ) {
     val paidByMe = settlement.fromUid == currentUserId
-    val title = if (paidByMe) "You paid $friendName" else "$friendName paid you"
+    val receivedByMe = settlement.toUid == currentUserId
+    val fromLabel = if (paidByMe) "You" else friendName
+    val toLabel = if (receivedByMe) "You" else friendName
+    val title = when {
+        paidByMe -> "You paid $friendName"
+        receivedByMe -> "$friendName paid you"
+        else -> "$fromLabel paid $toLabel"
+    }
+    val methodLabel = settlement.method.toDisplayName()
     val meta = buildString {
-        append(settlement.method.toDisplayName())
+        append(methodLabel)
         groupName?.let { append(" · ").append(it) }
         append(" · ").append(dateFormat.format(settlement.date.toDate()))
     }
-    val amountColor = if (paidByMe) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.financialPositive
+    val amountColor = when {
+        paidByMe -> MaterialTheme.colorScheme.error
+        receivedByMe -> MaterialTheme.colorScheme.financialPositive
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -704,7 +810,9 @@ private fun SettlementActivityCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                settlement.note?.takeIf { it.isNotBlank() }?.let { note ->
+                settlement.note?.takeIf {
+                    it.isNotBlank() && !it.trim().equals(methodLabel, ignoreCase = true)
+                }?.let { note ->
                     Text(
                         text = note,
                         style = MaterialTheme.typography.bodySmall,
@@ -716,8 +824,8 @@ private fun SettlementActivityCard(
                 com.opensplit.util.SettlementEffectFormatter.describe(
                     settlement = settlement,
                     viewerUid = currentUserId,
-                    fromName = friendName,
-                    toName = friendName
+                    fromName = fromLabel,
+                    toName = toLabel
                 )?.let { effect ->
                     Text(
                         text = effect,
@@ -772,14 +880,33 @@ private fun SettleUpGroupSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val owedGroups = groups.filter { actions[it.id] != null }
+            val settledGroups = groups.filter { actions[it.id] == null }
             Spacer(modifier = Modifier.height(4.dp))
-            groups.forEach { group ->
+            owedGroups.forEach { group ->
                 SettleUpGroupRow(
                     group = group,
                     action = actions[group.id],
                     currentUserId = currentUserId,
                     onClick = { onSelect(group, actions[group.id]) }
                 )
+            }
+            if (settledGroups.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (owedGroups.isEmpty()) "All settled — record anyway" else "Settled groups (record anyway)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                settledGroups.forEach { group ->
+                    SettleUpGroupRow(
+                        group = group,
+                        action = null,
+                        currentUserId = currentUserId,
+                        onClick = { onSelect(group, null) }
+                    )
+                }
             }
         }
     }

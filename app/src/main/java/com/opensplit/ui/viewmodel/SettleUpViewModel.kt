@@ -18,6 +18,7 @@ import com.opensplit.domain.repository.UserRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,9 @@ class SettleUpViewModel(
     private val _currency = MutableStateFlow<String>("INR")
     val currency: StateFlow<String> = _currency.asStateFlow()
 
+    private val _groupName = MutableStateFlow<String>("")
+    val groupName: StateFlow<String> = _groupName.asStateFlow()
+
     /** The method this user paid with most often in this group, once there is any history. */
     private val _usualMethod = MutableStateFlow<SettlementMethod?>(null)
     val usualMethod: StateFlow<SettlementMethod?> = _usualMethod.asStateFlow()
@@ -71,6 +75,7 @@ class SettleUpViewModel(
 
             val group = groupRepository.getGroup(groupId)
             if (group != null) {
+                _groupName.value = group.name
                 _currency.value = group.currency
                 val loadedMembers = coroutineScope {
                     group.memberIds.map { memberId ->
@@ -95,47 +100,68 @@ class SettleUpViewModel(
         amount: Double,
         method: SettlementMethod,
         note: String?,
-        onSuccess: () -> Unit
+        onSuccess: (settlementId: String?) -> Unit,
+        onFailure: (String) -> Unit = {},
+        onWarning: () -> Unit = {}
     ) {
         // Guard against invalid settlements (self-payment or non-positive amount).
-        if (fromUid == toUid || amount <= 0) return
+        if (fromUid == toUid || amount <= 0) {
+            onFailure("Select distinct people and a positive amount")
+            return
+        }
 
         viewModelScope.launch {
-            val balanceBefore = BalanceCalculator.pairwiseNet(
-                expenses = expenseRepository.getExpensesForGroup(groupId).first(),
-                settlements = settlementRepository.getSettlementsForGroup(groupId).first(),
-                fromUid = fromUid,
-                toUid = toUid
-            )
-            val settlement = Settlement(
-                id = java.util.UUID.randomUUID().toString(),
-                groupId = groupId,
-                fromUid = fromUid,
-                toUid = toUid,
-                amount = amount,
-                currency = _currency.value,
-                method = method,
-                note = note,
-                createdBy = _currentUserId.value.orEmpty(),
-                balanceBefore = balanceBefore
-            )
-            val fromName = _members.value.find { it.uid == fromUid }?.displayName ?: "A member"
-            val toName = _members.value.find { it.uid == toUid }?.displayName ?: "B member"
-            val groupNameStr = groupRepository.getGroup(groupId)?.name ?: "Group"
-
-            val result = settlementRepository.addSettlement(groupId, settlement)
-            if (result.isSuccess) {
-                val formatted = com.opensplit.util.CurrencyFormatter.format(amount, _currency.value)
-                activityRepository.logActivity(
-                    groupId,
-                    Activity(
-                        type = ActivityType.SETTLEMENT_ADDED,
-                        actorUid = fromUid,
-                        message = "$fromName paid $formatted to $toName in '$groupNameStr'",
-                        relatedExpenseId = result.getOrNull()
-                    )
+            try {
+                val balanceBefore = BalanceCalculator.pairwiseNet(
+                    expenses = expenseRepository.getExpensesForGroup(groupId).first(),
+                    settlements = settlementRepository.getSettlementsForGroup(groupId).first(),
+                    fromUid = fromUid,
+                    toUid = toUid
                 )
-                onSuccess()
+                val settlement = Settlement(
+                    id = java.util.UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    fromUid = fromUid,
+                    toUid = toUid,
+                    amount = amount,
+                    currency = _currency.value,
+                    method = method,
+                    note = note,
+                    createdBy = _currentUserId.value.orEmpty(),
+                    balanceBefore = balanceBefore
+                )
+                val fromName = _members.value.find { it.uid == fromUid }?.displayName ?: "A member"
+                val toName = _members.value.find { it.uid == toUid }?.displayName ?: "B member"
+                val groupNameStr = _groupName.value.ifBlank { groupRepository.getGroup(groupId)?.name ?: "Group" }
+
+                val result = settlementRepository.addSettlement(groupId, settlement)
+                if (result.isSuccess) {
+                    val savedId = result.getOrNull() ?: settlement.id
+                    val formatted = com.opensplit.util.CurrencyFormatter.format(amount, _currency.value)
+                    try {
+                        val activityResult = activityRepository.logActivity(
+                            groupId,
+                            Activity(
+                                type = ActivityType.SETTLEMENT_ADDED,
+                                actorUid = fromUid,
+                                message = "$fromName paid $formatted to $toName in '$groupNameStr'",
+                                relatedExpenseId = savedId
+                            )
+                        )
+                        if (activityResult.isFailure) onWarning()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onWarning()
+                    }
+                    onSuccess(savedId)
+                } else {
+                    onFailure(result.exceptionOrNull()?.message ?: "Couldn't record settlement. Please try again.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onFailure(e.message ?: "Couldn't record settlement. Please try again.")
             }
         }
     }

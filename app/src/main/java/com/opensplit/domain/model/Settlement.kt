@@ -7,7 +7,7 @@ enum class SettlementMethod { CASH, UPI, BANK_TRANSFER, OTHER }
 fun SettlementMethod.toDisplayName(): String = when (this) {
     SettlementMethod.CASH -> "Cash"
     SettlementMethod.UPI -> "UPI"
-    SettlementMethod.BANK_TRANSFER -> "Bank"
+    SettlementMethod.BANK_TRANSFER -> "Bank transfer"
     SettlementMethod.OTHER -> "Other"
 }
 

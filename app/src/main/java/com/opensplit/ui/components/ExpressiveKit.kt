@@ -128,8 +128,9 @@ fun StatusBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = fg,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

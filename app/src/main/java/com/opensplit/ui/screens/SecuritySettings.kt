@@ -131,7 +131,7 @@ fun AccountSecuritySubScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("UPI ID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                data.user.upiId ?: "Add so friends can pay you via UPI",
+                                data.user.upiId ?: "Add your VPA so friends can open UPI apps when paying you",
                                 style = if (data.user.upiId != null) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (data.user.upiId != null) FontWeight.Bold else FontWeight.Normal
                             )
@@ -204,7 +204,12 @@ fun AccountSecuritySubScreen(
                     label = { Text("name@bank") },
                     singleLine = true,
                     isError = !valid,
-                    supportingText = { Text(if (valid) "Leave empty to remove" else "Looks like name@bank") },
+                    supportingText = {
+                        Text(
+                            if (valid) "Shared with group members to prefill their Open UPI app button. Leave empty to remove."
+                            else "Enter a valid UPI VPA like name@okicici"
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             },

@@ -79,7 +79,8 @@ class GroupDetailViewModelFactory(
                 pendingInviteRepository = container.pendingInviteRepository,
                 authRepository = container.authRepository,
                 storageRepository = container.storageRepository,
-                inviteLinkRepository = container.inviteLinkRepository
+                inviteLinkRepository = container.inviteLinkRepository,
+                userPreferencesRepository = container.userPreferencesRepository
             ) as T
         }
         if (modelClass.isAssignableFrom(AccountViewModel::class.java)) {

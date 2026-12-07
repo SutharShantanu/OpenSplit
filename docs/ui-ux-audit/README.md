@@ -23,6 +23,27 @@ These findings either misrepresent money, prevent recovery, or make an action in
 
 *One settlement before and after Save. The test repository captured the same amount and method shown on the confirmation.*
 
+## Remediation pass and scores
+
+The current `main` worktree applies the audited fixes across settlement entry and history, detected-payment handoff, balance breakdowns and widgets, notifications, search, settings recovery, large-text layouts, and screen-reader semantics. Settlement entry now keeps the group and ISO currency beside the amount, rejects ambiguous or out-of-range input instead of changing its magnitude, presents UPI launch separately from recording a payment, restores the form after a failed write, and opens the saved settlement from **View receipt**. Suggested group-level transfers no longer claim a direct bilateral debt when the pairwise ledger does not support that claim.
+
+Scores below rate implementation against the audit acceptance criteria, not user preference. Ten means all criteria were implemented and verified on a device with assistive technology where relevant. These are conservative worktree scores: the complete Android unit/Compose fixture suite passed (**170 tests, 0 failures, 1 skipped**) and the debug APK built; the Android 16 emulator was used to inspect the dashboard and settlement preview without recording a payment. Physical TalkBack, a post-change 200% font-scale sweep, real UPI/payment notifications, and real-user task testing remain unverified.
+
+| Audit section | Score / 10 | Evidence and remaining validation |
+| --- | ---: | --- |
+| Findings to fix first | **8.5** | Settlement parsing, method selection, direction/currency handoff, group balance context, history roles, and recovery paths are implemented. Unit tests cover parser edge cases; payment submission and external UPI were not exercised against a real account. |
+| Second pass: release, notifications, currencies | **8.0** | Update-channel selection, effective notification controls, balance-effect language, and multi-currency indicators are implemented. Android notification settings and muted-group behavior still need device confirmation. |
+| Third pass: live layout and accessibility | **8.0** | Large-text wrapping, modal FAB scrim, traversal, action deduplication, and search scopes were addressed. Only standard-size emulator screens were rechecked after changes; no full 200%/TalkBack pass was run. |
+| Rest of the user journey | **7.5** | Recovery, invite, backup, activity, and onboarding flows were updated and fixture-tested; camera, OS permission denial/recovery, notification delivery, and offline interruption need live validation. |
+| **Hierarchy** | **8.0** | Financial amount, direction, group, and currency are explicit; some action hierarchy still needs first-time-user testing. |
+| **Progressive disclosure** | **7.5** | Expense entry and detection handoff are clearer; primer and advanced settings flows need usability testing at small sizes. |
+| **Consistency** | **8.0** | Payment method, confirmation, history, and search terminology are aligned; remaining app-wide wording needs human review. |
+| **Contrast** | **8.0** | Theme-aware financial colors and field contrast were improved; post-change WCAG measurements across wallpaper themes are not yet recorded. |
+| **Accessibility** | **7.5** | Labels, traversal order, chart data, and large-text layouts were improved; physical TalkBack and Switch Access validation remain outstanding. |
+| **Proximity** | **8.5** | Amounts remain adjacent to payer, recipient, group, currency, and payment method context. |
+| **Alignment and available space** | **7.5** | Responsive layouts were added for long amounts and narrow viewports; 320 x 640 dp at 200% and tablet/foldable behavior remain unverified on device. |
+| **Overall Figma-principles average** | **7.9** | Equal-weight mean of the seven principle scores above; limited by the device and user-testing gaps noted here. |
+
 ## Second pass: release parity, notifications and multi-currency clarity
 
 Commits `64047a9` and `e3644aa` added the person-screen group chooser, a balance-effect preview, and payment detection in normal builds. Re-auditing `main` at `e3644aa` with offline Compose fixture renders confirmed that the first-pass monetary failures above still reproduce (save for the group chooser now showing per-group amounts) and surfaced six more issues across updates, notifications, balance effects and multi-currency screens.

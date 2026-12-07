@@ -41,6 +41,11 @@ android {
       ?: ""
     buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
 
+    val isPaymentDetectionChannel =
+      (System.getenv("VERSION_NAME")?.endsWith("-pd") == true) ||
+        project.hasProperty("paymentDetectionBuild")
+    buildConfigField("boolean", "PAYMENT_DETECTION_CHANNEL", "$isPaymentDetectionChannel")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

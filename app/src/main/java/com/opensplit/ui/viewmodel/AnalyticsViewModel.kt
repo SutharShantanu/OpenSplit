@@ -103,7 +103,9 @@ data class AnalyticsUiState(
     /** List of all years for which user has expenses or the current year. */
     val availableYears: List<Int> = listOf(Calendar.getInstance().get(Calendar.YEAR)),
     /** Whether the user can navigate to the next period (future guard). */
-    val canGoForward: Boolean = false
+    val canGoForward: Boolean = false,
+    /** True when expenses in scope include a non-default currency converted with fixed rates. */
+    val hasMixedCurrencies: Boolean = false
 )
 
 /** State of the on-demand AI insights card. */
@@ -544,7 +546,8 @@ class AnalyticsViewModel(private val appContainer: AppContainer) : ViewModel() {
                         spendBasis = spendBasis,
                         selectedCategory = effectiveCategory,
                         availableYears = availableYears,
-                        canGoForward = canGoForward
+                        canGoForward = canGoForward,
+                        hasMixedCurrencies = periodExpenses.any { !it.currency.ifBlank { currencyCode }.equals(currencyCode, ignoreCase = true) }
                     )
                 )
             }

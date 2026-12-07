@@ -113,6 +113,7 @@ fun GroupSelectionDialog(
 fun BalanceBreakdownSheet(
     breakdownType: String, // "OWED_TO_YOU" or "YOU_OWE"
     homeState: HomeUiState,
+    currency: String = homeState.nudgeCurrency,
     mainViewModel: com.opensplit.ui.viewmodel.MainViewModel? = null,
     onDismiss: () -> Unit,
     onNavigateToGroup: (String) -> Unit,
@@ -120,27 +121,23 @@ fun BalanceBreakdownSheet(
     onNavigateToPersonBalance: ((String) -> Unit)? = null
 ) {
     val isOwedToYou = breakdownType == "OWED_TO_YOU"
-    val primaryCurrency = homeState.nudgeCurrency
+    val primaryCurrency = currency
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = By Group, 1 = By Friend
 
     val friendsBalancesState by (mainViewModel?.friendsBalances?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(com.opensplit.ui.viewmodel.ScreenState.Success(emptyList())) })
     val allFriendsBalances = (friendsBalancesState as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data ?: emptyList()
 
-    val relevantGroups = remember(homeState.recentGroups, homeState.allGroups, isOwedToYou) {
-        if (isOwedToYou) {
-            homeState.recentGroups.filter { it.balance > 0.01 }
-        } else {
-            homeState.recentGroups.filter { it.balance < -0.01 }
+    val relevantGroups = remember(homeState.recentGroups, homeState.allGroups, isOwedToYou, primaryCurrency) {
+        homeState.recentGroups.filter { item ->
+            val groupCur = item.group.currency.ifBlank { primaryCurrency }
+            groupCur.equals(primaryCurrency, ignoreCase = true) &&
+                if (isOwedToYou) item.balance > 0.01 else item.balance < -0.01
         }
     }
 
     val relevantFriends = remember(allFriendsBalances, isOwedToYou, primaryCurrency) {
-        allFriendsBalances.filter { friend ->
-            if (isOwedToYou) friend.owesYou else friend.youOwe
-        }.mapNotNull { friend ->
-            val net = friend.balancesByCurrency[primaryCurrency]
-                ?: friend.balancesByCurrency.values.firstOrNull()
-                ?: 0.0
+        allFriendsBalances.mapNotNull { friend ->
+            val net = friend.balancesByCurrency[primaryCurrency] ?: 0.0
             if ((isOwedToYou && net > 0.01) || (!isOwedToYou && net < -0.01)) {
                 friend to net
             } else null
@@ -188,7 +185,7 @@ fun BalanceBreakdownSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         SymbolIcon(
-                            symbol = if (isOwedToYou) OpenSplitIcons.ArrowUpward else OpenSplitIcons.ArrowDownward,
+                            symbol = if (isOwedToYou) OpenSplitIcons.ArrowDownward else OpenSplitIcons.ArrowUpward,
                             contentDescription = null,
                             tint = if (isOwedToYou) posColor else negColor
                         )
@@ -196,7 +193,7 @@ fun BalanceBreakdownSheet(
 
                     Column {
                         Text(
-                            text = if (isOwedToYou) "Owed to You Breakdown" else "You Owe Breakdown",
+                            text = if (isOwedToYou) "Owed to You · $primaryCurrency" else "You Owe · $primaryCurrency",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )

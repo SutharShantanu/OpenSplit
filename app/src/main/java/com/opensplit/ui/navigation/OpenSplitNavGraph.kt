@@ -168,8 +168,12 @@ private fun SignedInDestinations(
             com.opensplit.ui.screens.PermissionPrimerScreen(
                 viewModel = vm,
                 onComplete = {
-                    navController.navigate("home") {
-                        popUpTo("permission_primer") { inclusive = true }
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    } else {
+                        navController.navigate("home") {
+                            popUpTo("permission_primer") { inclusive = true }
+                        }
                     }
                 }
             )
@@ -288,8 +292,8 @@ private fun SignedInDestinations(
         }
 
         dialog(
-            "add_expense/{groupId}?amount={amount}&desc={desc}&paymentId={paymentId}",
-            arguments = listOf("amount", "desc", "paymentId").map {
+            "add_expense/{groupId}?amount={amount}&desc={desc}&paymentId={paymentId}&tab={tab}&sourceCurrency={sourceCurrency}&direction={direction}",
+            arguments = listOf("amount", "desc", "paymentId", "tab", "sourceCurrency", "direction").map {
                 androidx.navigation.navArgument(it) { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
             },
             dialogProperties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -305,44 +309,34 @@ private fun SignedInDestinations(
                 onNavigateBack = { navController.popBackStack() },
                 prefillAmount = backStackEntry.arguments?.getString("amount")?.toDoubleOrNull(),
                 prefillDescription = backStackEntry.arguments?.getString("desc"),
+                startInManualMode = backStackEntry.arguments?.getString("tab") == "manual",
+                prefillSourceCurrency = backStackEntry.arguments?.getString("sourceCurrency"),
+                prefillDirection = backStackEntry.arguments?.getString("direction"),
                 onSaved = { paymentId?.let { appContainer.detectedPayments.setStatus(it, com.opensplit.data.payment.DetectedPayment.Status.ADDED) } }
             )
         }
 
         composable(
-            route = "settle_up/{groupId}?fromUid={fromUid}&toUid={toUid}&amount={amount}&paymentId={paymentId}&method={method}",
+            route = "settle_up/{groupId}?fromUid={fromUid}&toUid={toUid}&amount={amount}&paymentId={paymentId}&method={method}&direction={direction}&counterparty={counterparty}&sourceCurrency={sourceCurrency}",
             arguments = listOf(
-                androidx.navigation.navArgument("fromUid") {
-                    type = androidx.navigation.NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                androidx.navigation.navArgument("toUid") {
-                    type = androidx.navigation.NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                androidx.navigation.navArgument("amount") {
-                    type = androidx.navigation.NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                androidx.navigation.navArgument("paymentId") {
-                    type = androidx.navigation.NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                androidx.navigation.navArgument("method") {
+                "fromUid", "toUid", "amount", "paymentId", "method",
+                "direction", "counterparty", "sourceCurrency"
+            ).map {
+                androidx.navigation.navArgument(it) {
                     type = androidx.navigation.NavType.StringType
                     nullable = true
                     defaultValue = null
                 }
-            )
+            }
         ) { backStackEntry ->
             val groupId = backStackEntry.arguments?.getString("groupId") ?: return@composable
             val fromUid = backStackEntry.arguments?.getString("fromUid")
             val toUid = backStackEntry.arguments?.getString("toUid")
             val amount = backStackEntry.arguments?.getString("amount")?.toDoubleOrNull()
+            val paymentId = backStackEntry.arguments?.getString("paymentId")?.toLongOrNull()
+            val direction = backStackEntry.arguments?.getString("direction")
+            val counterparty = backStackEntry.arguments?.getString("counterparty")
+            val sourceCurrency = backStackEntry.arguments?.getString("sourceCurrency")
             val vm: com.opensplit.ui.viewmodel.SettleUpViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                 factory = com.opensplit.ui.viewmodel.SettleUpViewModelFactory(
                     groupId = groupId,
@@ -358,9 +352,20 @@ private fun SignedInDestinations(
                 suggestedAmount = amount,
                 suggestedMethod = backStackEntry.arguments?.getString("method")
                     ?.let { m -> com.opensplit.domain.model.SettlementMethod.entries.firstOrNull { it.name == m } },
+                isDetectedPayment = paymentId != null,
+                detectedDirection = direction,
+                detectedCounterparty = counterparty,
+                detectedSourceCurrency = sourceCurrency,
                 onNavigateBack = { navController.popBackStack() },
+                onOpenReceipt = { savedId ->
+                    navController.navigate(
+                        if (!savedId.isNullOrBlank()) "settlement_history?inspectId=$savedId" else "settlement_history"
+                    ) {
+                        popUpTo("settle_up/$groupId") { inclusive = true }
+                    }
+                },
                 onSaved = {
-                    backStackEntry.arguments?.getString("paymentId")?.toLongOrNull()?.let {
+                    paymentId?.let {
                         appContainer.detectedPayments.setStatus(it, com.opensplit.data.payment.DetectedPayment.Status.ADDED)
                     }
                 }
@@ -431,17 +436,30 @@ private fun SignedInDestinations(
             )
         }
 
-        composable("settlement_history") {
+        composable(
+            route = "settlement_history?inspectId={inspectId}",
+            arguments = listOf(
+                androidx.navigation.navArgument("inspectId") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val inspectId = backStackEntry.arguments?.getString("inspectId")
             val currentUid = appContainer.authRepository.currentUserId ?: ""
             // Every settlement across the user's groups, newest first.
             @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-            val settlements by remember(currentUid) {
-                appContainer.groupRepository.getGroupsForUser(currentUid).flatMapLatest { groups ->
-                    if (groups.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList())
-                    else kotlinx.coroutines.flow.combine(
-                        groups.map { appContainer.settlementRepository.getSettlementsForGroup(it.id) }
-                    ) { lists -> lists.flatMap { it }.sortedByDescending { it.date } }
-                }
+            val groups by remember(currentUid) {
+                appContainer.groupRepository.getGroupsForUser(currentUid)
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val groupNames = remember(groups) { groups.associate { it.id to it.name } }
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            val settlements by remember(currentUid, groups) {
+                if (groups.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else kotlinx.coroutines.flow.combine(
+                    groups.map { appContainer.settlementRepository.getSettlementsForGroup(it.id) }
+                ) { lists -> lists.flatMap { it }.sortedByDescending { it.date } }
             }.collectAsStateWithLifecycle(initialValue = emptyList())
             val userMap by androidx.compose.runtime.produceState(emptyMap<String, com.opensplit.domain.model.User>(), settlements) {
                 value = settlements.flatMap { listOf(it.fromUid, it.toUid) }.distinct()
@@ -454,6 +472,8 @@ private fun SignedInDestinations(
             com.opensplit.ui.screens.SettlementHistoryScreen(
                 settlements = settlements,
                 userMap = userMap,
+                groupNames = groupNames,
+                initialInspectId = inspectId,
                 currentUid = currentUid,
                 defaultCurrency = userMap[currentUid]?.defaultCurrency ?: defaultCurrency,
                 onNavigateBack = { navController.popBackStack() }

@@ -151,6 +151,14 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
                 val net = netByCurrency[defaultCurrency] ?: 0.0
                 val owed = youAreOwedByCurrency[defaultCurrency] ?: 0.0
                 val owe = youOweByCurrency[defaultCurrency] ?: 0.0
+                val extraCurrencies = (youAreOwedByCurrency.keys + youOweByCurrency.keys + netByCurrency.keys)
+                    .distinct()
+                    .count { cur ->
+                        !cur.equals(defaultCurrency, ignoreCase = true) &&
+                            ((youAreOwedByCurrency[cur] ?: 0.0) > 0.01 ||
+                                (youOweByCurrency[cur] ?: 0.0) > 0.01 ||
+                                kotlin.math.abs(netByCurrency[cur] ?: 0.0) > 0.01)
+                    }
                 try {
                     com.opensplit.widget.WidgetDataHelper.updateFromDashboard(
                         context = appContainer.applicationContext,
@@ -159,7 +167,8 @@ class HomeViewModel(private val appContainer: AppContainer) : ViewModel() {
                         currencyCode = defaultCurrency,
                         netBalance = net,
                         totalOwed = owed,
-                        totalOwe = owe
+                        totalOwe = owe,
+                        extraCurrencies = extraCurrencies
                     )
                 } catch (e: Exception) {
                     // Non-fatal widget update

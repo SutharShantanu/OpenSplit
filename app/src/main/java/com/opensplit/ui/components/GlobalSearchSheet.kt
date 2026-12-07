@@ -42,6 +42,7 @@ fun GlobalSearchSheet(
     onNavigateToGroup: (String) -> Unit,
     onNavigateToExpense: (groupId: String, expenseId: String) -> Unit,
     onNavigateToFriend: (String) -> Unit,
+    onNavigateToSettlement: ((String) -> Unit)? = null,
     onAddExpense: (() -> Unit)? = null,
     onCreateGroup: (() -> Unit)? = null,
     onSettleUp: (() -> Unit)? = null,
@@ -210,42 +211,44 @@ fun GlobalSearchSheet(
                     contentPadding = PaddingValues(bottom = OpenSplitTokens.SpaceXL)
                 ) {
                     // 1. SEARCH SUGGESTIONS CHIPS
-                    item {
-                        SectionHeader(title = "Search suggestions")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
-                            verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = OpenSplitTokens.SpaceXS)
-                        ) {
-                            val suggestions = listOf(
-                                Triple("Food & dining", "Food", OpenSplitIcons.CategoryFood),
-                                Triple("Trip & travel", "Trip", OpenSplitIcons.CategoryTravel),
-                                Triple("Rent & bills", "Rent", OpenSplitIcons.CategoryRent),
-                                Triple("Groceries", "Grocery", OpenSplitIcons.CategoryGroceries),
-                                Triple("Transport", "Transport", OpenSplitIcons.CategoryTransport),
-                                Triple("Movies", "Movie", OpenSplitIcons.CategoryEntertainment)
-                            )
-                            suggestions.forEach { (label, keyword, icon) ->
-                                SuggestionChip(
-                                    onClick = { query = keyword },
-                                    icon = { SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
+                    if (typeFilter == SearchType.ALL || typeFilter == SearchType.EXPENSES) {
+                        item {
+                            SectionHeader(title = "Search suggestions")
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                verticalArrangement = Arrangement.spacedBy(OpenSplitTokens.SpaceXS),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = OpenSplitTokens.SpaceXS)
+                            ) {
+                                val suggestions = listOf(
+                                    Triple("Food & dining", "Food", OpenSplitIcons.CategoryFood),
+                                    Triple("Travel & transit", "Travel", OpenSplitIcons.CategoryTravel),
+                                    Triple("Rent & bills", "Rent", OpenSplitIcons.CategoryRent),
+                                    Triple("Groceries", "Groceries", OpenSplitIcons.CategoryGroceries),
+                                    Triple("Transport", "Transport", OpenSplitIcons.CategoryTransport),
+                                    Triple("Movies & fun", "Entertainment", OpenSplitIcons.CategoryEntertainment)
                                 )
+                                suggestions.forEach { (label, keyword, icon) ->
+                                    SuggestionChip(
+                                        onClick = { query = keyword },
+                                        icon = { SymbolIcon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                                        colors = SuggestionChipDefaults.suggestionChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // 2. RECENT GROUPS
-                    if (groups.isNotEmpty()) {
+                    val recentGroups = groups.filterNot { it.isDirect }
+                    if (typeFilter in listOf(SearchType.ALL, SearchType.GROUPS) && recentGroups.isNotEmpty()) {
                         item {
                             SectionHeader(title = "Recent Groups")
                         }
-                        items(groups.take(3)) { group ->
+                        items(recentGroups.take(3)) { group ->
                             ListItem(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -264,12 +267,12 @@ fun GlobalSearchSheet(
                         }
                     }
 
-                    // 4. RECENT EXPENSES
-                    if (expenses.isNotEmpty()) {
+                    val recentExpenses = if (onlyMine) expenses.filter { it.paidBy == currentUid } else expenses
+                    if (typeFilter in listOf(SearchType.ALL, SearchType.EXPENSES) && recentExpenses.isNotEmpty()) {
                         item {
                             SectionHeader(title = "Recent Expenses")
                         }
-                        items(expenses.take(3)) { exp ->
+                        items(recentExpenses.take(3)) { exp ->
                             val group = groups.find { it.id == exp.groupId }
                             val groupName = group?.name ?: "Group"
                             val amtStr = CurrencyFormatter.format(exp.amount, exp.currency)
@@ -307,8 +310,33 @@ fun GlobalSearchSheet(
                         }
                     }
 
+                    val recentPayments = (if (onlyMine) settlements.filter { it.fromUid == currentUid } else settlements)
+                        .sortedByDescending { it.date.seconds }
+                    if (typeFilter in listOf(SearchType.ALL, SearchType.PAYMENTS) && recentPayments.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = "Recent Payments")
+                        }
+                        items(recentPayments.take(5)) { st ->
+                            GlobalSearchPaymentItem(
+                                st = st,
+                                currentUid = currentUid,
+                                friendNames = friendNames,
+                                groups = groups,
+                                settlementGroupIds = settlementGroupIds,
+                                onClick = {
+                                    onDismiss()
+                                    if (onNavigateToSettlement != null) {
+                                        onNavigateToSettlement(st.id)
+                                    } else {
+                                        settlementGroupIds[st.id]?.let(onNavigateToGroup)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
                     // 5. FRIENDS
-                    if (friends.isNotEmpty()) {
+                    if (typeFilter in listOf(SearchType.ALL, SearchType.PEOPLE) && friends.isNotEmpty()) {
                         item {
                             SectionHeader(title = "Recent Friends")
                         }
@@ -332,6 +360,30 @@ fun GlobalSearchSheet(
                                 },
                                 trailingContent = { SymbolIcon(OpenSplitIcons.ChevronRight, contentDescription = null) }
                             )
+                        }
+                    }
+
+                    val blankHasAny = when (typeFilter) {
+                        SearchType.ALL -> true
+                        SearchType.GROUPS -> recentGroups.isNotEmpty()
+                        SearchType.EXPENSES -> true
+                        SearchType.PAYMENTS -> recentPayments.isNotEmpty()
+                        SearchType.PEOPLE -> friends.isNotEmpty()
+                    }
+                    if (!blankHasAny) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = OpenSplitTokens.SpaceXL),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No recent ${typeFilter.label.lowercase()} yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -427,24 +479,20 @@ fun GlobalSearchSheet(
                             SectionHeader(title = "Payments (${filteredSettlements.size})")
                         }
                         items(filteredSettlements) { st ->
-                            val from = if (st.fromUid == currentUid) "You" else friendNames[st.fromUid] ?: "Someone"
-                            val to = if (st.toUid == currentUid) "you" else friendNames[st.toUid] ?: "someone"
-                            val gId = settlementGroupIds[st.id]
-                            val gName = groups.find { it.id == gId }?.let { if (it.isDirect) "Direct" else it.name } ?: ""
-                            ListItem(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable {
-                                        if (gId != null) {
-                                            onDismiss()
-                                            onNavigateToGroup(gId)
-                                        }
-                                    },
-                                headlineContent = { Text("$from paid $to", fontWeight = FontWeight.SemiBold) },
-                                supportingContent = { Text("$gName • ${st.method.toDisplayName()}" + (st.note?.let { " • $it" } ?: ""), style = MaterialTheme.typography.bodySmall) },
-                                leadingContent = { SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                trailingContent = { Text(CurrencyFormatter.format(st.amount, st.currency), fontWeight = FontWeight.Bold, fontFamily = com.opensplit.ui.theme.MoneyFontFamily) }
+                            GlobalSearchPaymentItem(
+                                st = st,
+                                currentUid = currentUid,
+                                friendNames = friendNames,
+                                groups = groups,
+                                settlementGroupIds = settlementGroupIds,
+                                onClick = {
+                                    onDismiss()
+                                    if (onNavigateToSettlement != null) {
+                                        onNavigateToSettlement(st.id)
+                                    } else {
+                                        settlementGroupIds[st.id]?.let(onNavigateToGroup)
+                                    }
+                                }
                             )
                         }
                     }
@@ -540,6 +588,36 @@ private fun QuickActionRow(
             )
         }
     }
+}
+
+@Composable
+private fun GlobalSearchPaymentItem(
+    st: com.opensplit.domain.model.Settlement,
+    currentUid: String,
+    friendNames: Map<String, String>,
+    groups: List<Group>,
+    settlementGroupIds: Map<String, String>,
+    onClick: () -> Unit
+) {
+    val from = if (st.fromUid == currentUid) "You" else friendNames[st.fromUid] ?: "Someone"
+    val to = if (st.toUid == currentUid) "you" else friendNames[st.toUid] ?: "someone"
+    val gId = settlementGroupIds[st.id]
+    val gName = groups.find { it.id == gId }?.let { if (it.isDirect) "Direct" else it.name }?.takeIf { it.isNotBlank() }
+    val methodName = st.method.toDisplayName()
+    val distinctNote = st.note?.trim()?.takeIf {
+        it.isNotBlank() && !it.equals(methodName, ignoreCase = true) && !it.equals(st.method.name, ignoreCase = true)
+    }
+    val subLine = listOfNotNull(gName, methodName, distinctNote).joinToString(" • ")
+    ListItem(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        headlineContent = { Text("$from paid $to", fontWeight = FontWeight.SemiBold) },
+        supportingContent = { Text(subLine, style = MaterialTheme.typography.bodySmall) },
+        leadingContent = { SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Text(CurrencyFormatter.format(st.amount, st.currency), fontWeight = FontWeight.Bold, fontFamily = com.opensplit.ui.theme.MoneyFontFamily) }
+    )
 }
 
 @Composable

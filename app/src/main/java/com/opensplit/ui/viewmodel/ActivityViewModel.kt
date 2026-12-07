@@ -97,6 +97,19 @@ class ActivityViewModel(private val appContainer: AppContainer) : ViewModel() {
     fun setActorFilter(filter: ActivityActorFilter) { _actorFilter.value = filter }
     fun setUnreadOnly(on: Boolean) { _unreadOnly.value = on }
 
+    val currentUserId: String
+        get() = appContainer.authRepository.currentUserId ?: ""
+
+    fun markAllRead() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis() / 1000L
+            visitLastSeen = Timestamp(now, 0)
+            visitLastSeenCaptured = true
+            appContainer.userPreferencesRepository.setLastSeenActivity(now)
+            retry()
+        }
+    }
+
     fun clearFilters() {
         _selectedGroupId.value = null; _selectedTypeFilter.value = ActivityCategoryFilter.ALL; _searchQuery.value = ""
         _sortOrder.value = ActivitySortOrder.NEWEST_FIRST; _dateRange.value = null to null
@@ -252,10 +265,10 @@ class ActivityViewModel(private val appContainer: AppContainer) : ViewModel() {
                             ActivityActorFilter.ME -> filtered.filter { it.actorUid == uid }
                             ActivityActorFilter.OTHERS -> filtered.filter { it.actorUid != uid }
                         }
-                        // Unread only: newer than the marker captured when this visit began
+                        // Unread only: items after last visit initiated by others
                         if (unreadOnly) {
                             val seen = previousLastSeen?.seconds ?: 0L
-                            filtered = filtered.filter { it.timestamp.seconds > seen }
+                            filtered = filtered.filter { it.timestamp.seconds > seen && it.actorUid != uid }
                         }
 
                         // Filter by date range
