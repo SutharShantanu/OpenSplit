@@ -68,10 +68,11 @@ adb install -r OpenSplit-v1.0.70.apk
 |---|---|---|
 | **Release** `v1.0.N` | Signed release **APK** + **AAB** + SHA-256 `checksums.txt` | Automatically after every green `main` build |
 | **Nightly** (`nightly`) | Latest debug **APK** from `main` | Every push to `main` |
-| **Payment Detection** (`v1.0.N-pd`) | Pre-release with UPI/bank notification listener enabled | Automatically after every green `payment-detection` build |
+| **Payment Detection** (`v1.0.N-pd`) | Pre-release channel; includes the same UPI/bank notification listener as normal releases | Automatically after every green `payment-detection` build |
 
-> **Why is Payment Detection a separate `-pd` build?**  
-> Google Play Protect often blocks sideloaded APKs that declare `NotificationListenerService`. Default `main` releases omit that service declaration from `AndroidManifest.xml`, while the `payment-detection` branch ships `-pd` pre-releases with automatic payment parsing enabled (`PaymentDetector.isIncluded()` checks at runtime).
+> **Payment detection on both channels**
+>
+> Normal releases and `-pd` pre-releases both declare `NotificationListenerService`, so automatic UPI/bank payment parsing is available in either build (`PaymentDetector.isIncluded()` checks at runtime). Google Play Protect often blocks sideloaded APKs that declare this service; on Android 13+ you may need to allow restricted settings for the app before granting notification access. The `-pd` channel remains the pre-release track.
 
 ---
 
@@ -94,7 +95,7 @@ adb install -r OpenSplit-v1.0.70.apk
 - **Minimal transfers:** `DebtSimplifier` minimizes the number of payments needed across a group (`simplifyDebts` toggle per group).
 - **UPI & payment methods:** Record settlements as **UPI**, **Cash**, **Bank transfer**, or **Other**. Add your UPI ID (`name@bank`) in Account & Security so friends can launch one-tap UPI payments from Settle Up.
 - **Settlement history & reminders:** Cross-group settlement ledger plus periodic `WorkManager` debt reminder notifications (`DebtReminderWorker`).
-- **Payment detection (`-pd` builds):** Parses local notifications from GPay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, major Indian banks, and bank sender SMS IDs on-device to pre-fill expenses or settlements — notification text is never saved, synced, or logged.
+- **Payment detection (normal and `-pd` builds):** Parses local notifications from GPay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, major Indian banks, and bank sender SMS IDs on-device to pre-fill expenses or settlements — notification text is never saved, synced, or logged.
 
 ### Insights & Data Management
 - **Interactive analytics:** Filter by `All Groups` or individual groups across `Month`, `Year`, and `All Time` periods with Month Summary cards, Month-over-Month change badges, Weekly & Monthly Cash Flow bar charts, interactive Category Donut breakdowns, and rule-based local takeaways.
@@ -262,7 +263,7 @@ Planned improvements — open an issue to vote or contribute:
 - [ ] **Localization:** Translations beyond English.
 - [ ] **F-Droid & Play Store:** Packaging and store metadata compliance.
 
-**Recently shipped:** Material 3 Expressive UI overhaul with Sage baseline theme and Google Sans Flex / JetBrains Mono typography, keyless pre-hosted open-source AI default (`gpt-oss-20b`, `Llama 3.3`, `Qwen VL`) with on-device fallback and optional BYOK, voice expense entry with live audio visualizer, itemized tax & tip proportional calculator, per-expense comments & edit history, UPI VPA settlement deep links, Payment Detection (`-pd`) build, settings JSON backup/restore, Glance home-screen widgets & Quick Settings tile, Baseline Profiles, crash report recovery dialog, and SHA-256 verified in-app updates.
+**Recently shipped:** Material 3 Expressive UI overhaul with Sage baseline theme and Google Sans Flex / JetBrains Mono typography, keyless pre-hosted open-source AI default (`gpt-oss-20b`, `Llama 3.3`, `Qwen VL`) with on-device fallback and optional BYOK, voice expense entry with live audio visualizer, itemized tax & tip proportional calculator, per-expense comments & edit history, UPI VPA settlement deep links, Payment Detection in both release channels, settings JSON backup/restore, Glance home-screen widgets & Quick Settings tile, Baseline Profiles, crash report recovery dialog, and SHA-256 verified in-app updates.
 
 ---
 
