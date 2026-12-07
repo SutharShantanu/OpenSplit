@@ -75,6 +75,8 @@ fun SettleUpScreen(
     // A method chosen before opening (e.g. the split button's menu) counts as picked.
     var methodPickedByHand by rememberSaveable { mutableStateOf(suggestedMethod != null) }
     val usualMethod by viewModel.usualMethod.collectAsStateWithLifecycle()
+    val expenses by viewModel.expenses.collectAsStateWithLifecycle()
+    val settlements by viewModel.settlements.collectAsStateWithLifecycle()
     // Start on the method this person usually pays with, unless they already picked one.
     LaunchedEffect(usualMethod) { usualMethod?.let { if (!methodPickedByHand) method = it } }
 
@@ -110,6 +112,36 @@ fun SettleUpScreen(
     val rawAmount = amountText.replace(",", "").toDoubleOrNull() ?: 0.0
     var isRecording by remember { mutableStateOf(false) }
     val canSubmit = fromUid.isNotBlank() && toUid.isNotBlank() && fromUid != toUid && rawAmount > 0 && !isRecording
+
+    val balanceBefore = remember(expenses, settlements, fromUid, toUid) {
+        if (fromUid.isBlank() || toUid.isBlank() || fromUid == toUid) {
+            null
+        } else {
+            com.opensplit.domain.logic.BalanceCalculator.pairwiseNet(
+                expenses = expenses,
+                settlements = settlements,
+                fromUid = fromUid,
+                toUid = toUid
+            )
+        }
+    }
+    val paymentEffect = remember(balanceBefore, rawAmount, fromUid, toUid, currentUserId, fromUser, toUser, currency) {
+        if (balanceBefore == null || rawAmount <= 0) {
+            null
+        } else {
+            com.opensplit.util.SettlementEffectFormatter.describe(
+                balanceBefore = balanceBefore,
+                amount = rawAmount,
+                currency = currency,
+                fromUid = fromUid,
+                toUid = toUid,
+                viewerUid = currentUserId,
+                fromName = fromUser?.displayName ?: "Someone",
+                toName = toUser?.displayName ?: "someone",
+                paymentVerb = "Paying"
+            )
+        }
+    }
 
     // Dynamic Indian Rupee formatting with proper commas
     val formattedDisplayAmount = remember(amountText) {
@@ -374,6 +406,32 @@ fun SettleUpScreen(
                                     labelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             )
+                        }
+
+                        paymentEffect?.let { effect ->
+                            Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "BEFORE THIS PAYMENT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = effect,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(OpenSplitTokens.SpaceMD))

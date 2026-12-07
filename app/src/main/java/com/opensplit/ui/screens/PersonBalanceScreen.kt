@@ -4,6 +4,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opensplit.ui.components.SymbolIcon
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,7 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.firebase.Timestamp
+import com.opensplit.domain.logic.PersonBalanceActions
 import com.opensplit.domain.model.Expense
+import com.opensplit.domain.model.Group
 import com.opensplit.domain.model.Settlement
 import com.opensplit.domain.model.toDisplayName
 import com.opensplit.ui.components.AppNavigationBarClearance
@@ -53,6 +57,7 @@ fun PersonBalanceScreen(
     var selectedActivityFilter by rememberSaveable { mutableStateOf(PersonActivityFilter.ALL) }
     var selectedActivitySort by rememberSaveable { mutableStateOf(PersonActivitySort.NEWEST) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showSettleGroups by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -193,41 +198,25 @@ fun PersonBalanceScreen(
 
                                 Button(
                                     onClick = {
-                                        val balance = nonZeroBalances.firstOrNull()
-                                        val matchingGroup = balance?.let { (currency, _) ->
-                                            uiState.sharedGroups.firstOrNull { group ->
-                                                group.currency.ifEmpty { "INR" }.equals(currency, ignoreCase = true) &&
-                                                    group.memberIds.any { it in uiState.friendAliasIds }
-                                            }
-                                        }
-                                        val target = matchingGroup
-                                            ?: uiState.sharedGroups.firstOrNull { it.isDirect }
-                                            ?: uiState.sharedGroups.firstOrNull { group ->
-                                                group.memberIds.any { it in uiState.friendAliasIds }
-                                            }
-                                            ?: uiState.sharedGroups.firstOrNull()
-                                        if (target != null) {
-                                            val matchingBalance = balance?.takeIf {
-                                                it.key.equals(target.currency.ifEmpty { "INR" }, ignoreCase = true)
-                                            }
-                                            val friendUid = target.memberIds.firstOrNull {
-                                                it in uiState.friendAliasIds
-                                            } ?: friend?.uid.orEmpty()
-                                            val friendPays = (matchingBalance?.value ?: 0.0) > 0.0
-                                            onNavigateToSettleUp?.invoke(
-                                                target.id,
-                                                matchingBalance?.let {
-                                                    if (friendPays) friendUid else uiState.currentUserId
-                                                },
-                                                matchingBalance?.let {
-                                                    if (friendPays) uiState.currentUserId else friendUid
-                                                },
-                                                matchingBalance?.value?.let(::abs)
-                                            )
+                                        if (uiState.sharedGroups.size > 1) {
+                                            showSettleGroups = true
                                         } else {
-                                            viewModel.openDirectGroup { gId ->
-                                                if (gId != null) {
-                                                    onNavigateToSettleUp?.invoke(gId, null, null, null)
+                                            val group = uiState.sharedGroups.firstOrNull()
+                                            if (group != null) {
+                                                val action = uiState.groupActions.firstOrNull {
+                                                    it.group.id == group.id
+                                                }
+                                                onNavigateToSettleUp?.invoke(
+                                                    group.id,
+                                                    action?.fromUid,
+                                                    action?.toUid,
+                                                    action?.amount
+                                                )
+                                            } else {
+                                                viewModel.openDirectGroup { gId ->
+                                                    if (gId != null) {
+                                                        onNavigateToSettleUp?.invoke(gId, null, null, null)
+                                                    }
                                                 }
                                             }
                                         }
@@ -534,6 +523,31 @@ fun PersonBalanceScreen(
             }
         }
     }
+
+    val success = state as? com.opensplit.ui.viewmodel.ScreenState.Success
+    if (showSettleGroups && success != null) {
+        val data = success.data
+        val actionsByGroup = data.groupActions.associateBy { it.group.id }
+        SettleUpGroupSheet(
+            friendName = data.friend?.displayName ?: "Friend",
+            groups = data.sharedGroups.sortedWith(
+                compareByDescending<Group> { actionsByGroup[it.id] != null }
+                    .thenBy { it.name.lowercase() }
+            ),
+            actions = actionsByGroup,
+            currentUserId = data.currentUserId,
+            onDismiss = { showSettleGroups = false },
+            onSelect = { group, action ->
+                showSettleGroups = false
+                onNavigateToSettleUp?.invoke(
+                    group.id,
+                    action?.fromUid,
+                    action?.toUid,
+                    action?.amount
+                )
+            }
+        )
+    }
 }
 
 private enum class PersonActivityFilter(val label: String) {
@@ -699,6 +713,20 @@ private fun SettlementActivityCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                com.opensplit.util.SettlementEffectFormatter.describe(
+                    settlement = settlement,
+                    viewerUid = currentUserId,
+                    fromName = friendName,
+                    toName = friendName
+                )?.let { effect ->
+                    Text(
+                        text = effect,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -711,6 +739,122 @@ private fun SettlementActivityCard(
                 fontFamily = MoneyFontFamily,
                 color = amountColor
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettleUpGroupSheet(
+    friendName: String,
+    groups: List<Group>,
+    actions: Map<String, PersonBalanceActions.Action>,
+    currentUserId: String,
+    onDismiss: () -> Unit,
+    onSelect: (Group, PersonBalanceActions.Action?) -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Settle up with $friendName",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Choose the group this payment belongs to. The amount comes from that group's balance, not the combined total.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            groups.forEach { group ->
+                SettleUpGroupRow(
+                    group = group,
+                    action = actions[group.id],
+                    currentUserId = currentUserId,
+                    onClick = { onSelect(group, actions[group.id]) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettleUpGroupRow(
+    group: Group,
+    action: PersonBalanceActions.Action?,
+    currentUserId: String,
+    onClick: () -> Unit
+) {
+    val detail = when {
+        action == null -> "Nothing outstanding here"
+        action.fromUid == currentUserId -> "You pay ${action.counterpartyName ?: "a group member"}"
+        else -> "${action.counterpartyName ?: "A group member"} pays you"
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = group.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (group.isDirect) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Direct",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (action?.isSimplified == true && !action.isDirectWithFriend) {
+                        "$detail · routed by Simplify debts"
+                    } else {
+                        detail
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            if (action != null) {
+                Text(
+                    text = CurrencyFormatter.format(action.amount, action.currency),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MoneyFontFamily
+                )
+            } else {
+                Text(
+                    text = "Record",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.opensplit.di.AppContainer
 import com.opensplit.domain.logic.FriendMerger
+import com.opensplit.domain.logic.PersonBalanceActions
 import com.opensplit.domain.model.Expense
+import com.opensplit.domain.model.Group
 import com.opensplit.domain.model.Settlement
 import com.opensplit.domain.model.User
 import com.opensplit.util.CurrencyFormatter
@@ -24,7 +26,9 @@ data class PersonBalanceUiState(
     val balancesByCurrency: Map<String, Double> = emptyMap(),
     val sharedExpenses: List<Expense> = emptyList(),
     val sharedSettlements: List<Settlement> = emptyList(),
-    val sharedGroups: List<com.opensplit.domain.model.Group> = emptyList(),
+    val sharedGroups: List<Group> = emptyList(),
+    /** One row per shared group whose own balance requires a payment involving the user. */
+    val groupActions: List<PersonBalanceActions.Action> = emptyList(),
     val primaryCurrency: String = "INR"
 )
 
@@ -56,8 +60,11 @@ class PersonBalanceViewModel(
                 val identity = FriendMerger.resolveIdentity(friendId, candidateUsers)
                 val resolvedFriend = identity?.canonicalUser ?: appContainer.userRepository.getUser(friendId)
                 val aliasIds = identity?.aliasUids ?: setOf(friendId)
-                emit(resolvedFriend to aliasIds)
-            }.flatMapLatest { (friendUser, aliasIds) ->
+                val names = candidateUsers.associate { user ->
+                    user.uid to user.displayName.ifBlank { user.email.ifBlank { user.uid } }
+                }
+                emit(Triple(resolvedFriend, aliasIds, names))
+            }.flatMapLatest { (friendUser, aliasIds, names) ->
                 val sharedGroups = groups.filter { g -> g.memberIds.any { it in aliasIds } }
                 val sharedGroupIds = sharedGroups.map { it.id }
 
@@ -77,12 +84,12 @@ class PersonBalanceViewModel(
                         )
                     )
                 } else {
-                    // Per shared group: (currency, expenses, settlements).
+                    // Per shared group: (group, expenses, settlements).
                     val groupFlows = sharedGroups.map { group ->
                         combine(
                             appContainer.expenseRepository.getExpensesForGroup(group.id),
                             appContainer.settlementRepository.getSettlementsForGroup(group.id)
-                        ) { expenses, settlements -> Triple(group.currency.ifEmpty { "INR" }, expenses, settlements) }
+                        ) { expenses, settlements -> Triple(group, expenses, settlements) }
                     }
                     combine(groupFlows) { groupData ->
                         val sharedExp = groupData.flatMap { it.second }
@@ -103,11 +110,23 @@ class PersonBalanceViewModel(
 
                         // Pairwise net balance with this friend across all merged aliases, per currency.
                         val balancesByCurrency = mutableMapOf<String, Double>()
-                        groupData.forEach { (currency, expenses, settlements) ->
+                        groupData.forEach { (group, expenses, settlements) ->
+                            val currency = group.currency.ifEmpty { "INR" }
                             val peerBalances = FriendMerger.calculatePeerBalances(currentUid, expenses, settlements)
                             val delta = aliasIds.sumOf { peerBalances[it] ?: 0.0 }
                             if (delta != 0.0) balancesByCurrency[currency] = (balancesByCurrency[currency] ?: 0.0) + delta
                         }
+
+                        val groupActions = PersonBalanceActions.compute(
+                            currentUid = currentUid,
+                            friendUid = friendUser?.uid ?: friendId,
+                            friendAliasIds = aliasIds,
+                            groups = sharedGroups,
+                            ledgers = groupData.associate { (group, expenses, settlements) ->
+                                group.id to PersonBalanceActions.Ledger(expenses, settlements)
+                            },
+                            names = names
+                        )
 
                         ScreenState.Success(
                             PersonBalanceUiState(
@@ -118,6 +137,7 @@ class PersonBalanceViewModel(
                                 sharedExpenses = sharedExp.sortedByDescending { it.date },
                                 sharedSettlements = sharedSettlements,
                                 sharedGroups = sharedGroups,
+                                groupActions = groupActions,
                                 primaryCurrency = sharedGroups.firstOrNull()?.currency ?: "INR"
                             )
                         )

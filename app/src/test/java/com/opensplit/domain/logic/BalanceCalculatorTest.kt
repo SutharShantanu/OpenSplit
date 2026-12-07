@@ -71,6 +71,23 @@ class BalanceCalculatorTest {
     }
 
     @Test
+    fun pairwiseNet_isSignedFromPayerToPayee() {
+        val expenses = listOf(expense("a", 100.0, listOf("a" to 50.0, "b" to 50.0)))
+
+        assertEquals(-50.0, BalanceCalculator.pairwiseNet(expenses, emptyList(), "a", "b"), 0.001)
+        assertEquals(50.0, BalanceCalculator.pairwiseNet(expenses, emptyList(), "b", "a"), 0.001)
+    }
+
+    @Test
+    fun pairwiseNet_appliesSettlement() {
+        val expenses = listOf(expense("a", 100.0, listOf("a" to 50.0, "b" to 50.0)))
+        val settlements = listOf(Settlement(fromUid = "b", toUid = "a", amount = 50.0))
+
+        assertEquals(0.0, BalanceCalculator.pairwiseNet(expenses, settlements, "b", "a"), 0.001)
+        assertEquals(0.0, BalanceCalculator.pairwiseNet(expenses, settlements, "a", "b"), 0.001)
+    }
+
+    @Test
     fun settlementSuggestions_settledGroupHasNone() {
         val expenses = listOf(expense("a", 100.0, listOf("a" to 50.0, "b" to 50.0)))
         val settlements = listOf(Settlement(fromUid = "b", toUid = "a", amount = 50.0))

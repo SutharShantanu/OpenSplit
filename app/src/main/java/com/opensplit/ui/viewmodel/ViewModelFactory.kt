@@ -51,6 +51,7 @@ class SettleUpViewModelFactory(
                 groupRepository = container.groupRepository,
                 userRepository = container.userRepository,
                 settlementRepository = container.settlementRepository,
+                expenseRepository = container.expenseRepository,
                 activityRepository = container.activityRepository
             ) as T
         }

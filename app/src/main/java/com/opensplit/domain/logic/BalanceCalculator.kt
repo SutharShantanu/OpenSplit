@@ -64,6 +64,23 @@ object BalanceCalculator {
         }
     }
 
+    /**
+     * Signed net amount [fromUid] owes [toUid] in one currency after settlements.
+     * Positive means [fromUid] owes; negative means [toUid] owes [fromUid].
+     */
+    fun pairwiseNet(
+        expenses: List<Expense>,
+        settlements: List<Settlement>,
+        fromUid: String,
+        toUid: String
+    ): Double {
+        if (fromUid == toUid) return 0.0
+        val suggestions = pairwiseSuggestions(expenses, settlements)
+        val forward = suggestions.firstOrNull { it.fromUid == fromUid && it.toUid == toUid }?.amount ?: 0.0
+        val backward = suggestions.firstOrNull { it.fromUid == toUid && it.toUid == fromUid }?.amount ?: 0.0
+        return roundToTwoDecimals(forward - backward)
+    }
+
     /** Payer -> amount paid for an expense (single or multi-payer). */
     private fun payersOf(expense: Expense): Map<String, Double> {
         val mp = expense.multiPayer

@@ -22,6 +22,8 @@ data class Settlement(
     val note: String? = null,
     val method: SettlementMethod = SettlementMethod.CASH,
     val createdBy: String = "",
+    /** Signed net [fromUid] owed [toUid] just before this payment; null for older records. */
+    val balanceBefore: Double? = null,
     /** When the settlement was recorded; [date] is the user-chosen payment date. */
     val createdAt: Timestamp = Timestamp.now()
 )

@@ -46,6 +46,7 @@ import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.ui.theme.financialPositive
 import com.opensplit.ui.theme.financialPositiveContainer
 import com.opensplit.util.CurrencyFormatter
+import com.opensplit.util.SettlementEffectFormatter
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -472,6 +473,8 @@ fun SettlementHistoryScreen(
                         }
 
                         val title = if (isPaidByMe) "Paid $otherUserName" else "Received from $otherUserName"
+                        val fromName = resolvedUserMap[settlement.fromUid]?.displayName ?: settlement.fromUid
+                        val toName = resolvedUserMap[settlement.toUid]?.displayName ?: settlement.toUid
                         val methodLabel = settlement.method.toDisplayName()
                         val dateStr = SimpleDateFormat("MMM d, yyyy", LocalConfiguration.current.locales[0]).format(settlement.date.toDate())
 
@@ -567,6 +570,21 @@ fun SettlementHistoryScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+
+                                        SettlementEffectFormatter.describe(
+                                            settlement = settlement,
+                                            viewerUid = currentUid,
+                                            fromName = fromName,
+                                            toName = toName
+                                        )?.let { effect ->
+                                            Text(
+                                                text = effect,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
 
@@ -633,6 +651,36 @@ fun SettlementHistoryScreen(
                         fontWeight = FontWeight.Bold,
                         color = if (isPaidByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.financialPositive
                     )
+
+                    SettlementEffectFormatter.describe(
+                        settlement = item,
+                        viewerUid = currentUid,
+                        fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid,
+                        toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
+                    )?.let { effect ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "BALANCE EFFECT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = effect,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 

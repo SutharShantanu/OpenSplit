@@ -2,13 +2,16 @@ package com.opensplit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.opensplit.domain.logic.BalanceCalculator
 import com.opensplit.domain.model.Activity
 import com.opensplit.domain.model.ActivityType
+import com.opensplit.domain.model.Expense
 import com.opensplit.domain.model.Settlement
 import com.opensplit.domain.model.SettlementMethod
 import com.opensplit.domain.model.User
 import com.opensplit.domain.repository.ActivityRepository
 import com.opensplit.domain.repository.AuthRepository
+import com.opensplit.domain.repository.ExpenseRepository
 import com.opensplit.domain.repository.GroupRepository
 import com.opensplit.domain.repository.SettlementRepository
 import com.opensplit.domain.repository.UserRepository
@@ -29,6 +32,7 @@ class SettleUpViewModel(
     private val groupRepository: GroupRepository,
     private val userRepository: UserRepository,
     private val settlementRepository: SettlementRepository,
+    private val expenseRepository: ExpenseRepository,
     private val activityRepository: ActivityRepository
 ) : ViewModel() {
 
@@ -54,11 +58,17 @@ class SettleUpViewModel(
     private val _usualMethod = MutableStateFlow<SettlementMethod?>(null)
     val usualMethod: StateFlow<SettlementMethod?> = _usualMethod.asStateFlow()
 
+    private val _expenses = MutableStateFlow<List<Expense>>(emptyList())
+    val expenses: StateFlow<List<Expense>> = _expenses.asStateFlow()
+
+    private val _settlements = MutableStateFlow<List<Settlement>>(emptyList())
+    val settlements: StateFlow<List<Settlement>> = _settlements.asStateFlow()
+
     init {
         viewModelScope.launch {
             val uid = authRepository.getCurrentUserId()
             _currentUserId.value = uid
-            
+
             val group = groupRepository.getGroup(groupId)
             if (group != null) {
                 _currency.value = group.currency
@@ -69,8 +79,12 @@ class SettleUpViewModel(
                 }
                 _members.value = loadedMembers
             }
+
+            _expenses.value = expenseRepository.getExpensesForGroup(groupId).first()
+            val loadedSettlements = settlementRepository.getSettlementsForGroup(groupId).first()
+            _settlements.value = loadedSettlements
             if (uid != null) {
-                _usualMethod.value = usualMethod(settlementRepository.getSettlementsForGroup(groupId).first(), uid)
+                _usualMethod.value = usualMethod(loadedSettlements, uid)
             }
         }
     }
@@ -87,6 +101,12 @@ class SettleUpViewModel(
         if (fromUid == toUid || amount <= 0) return
 
         viewModelScope.launch {
+            val balanceBefore = BalanceCalculator.pairwiseNet(
+                expenses = expenseRepository.getExpensesForGroup(groupId).first(),
+                settlements = settlementRepository.getSettlementsForGroup(groupId).first(),
+                fromUid = fromUid,
+                toUid = toUid
+            )
             val settlement = Settlement(
                 id = java.util.UUID.randomUUID().toString(),
                 groupId = groupId,
@@ -96,7 +116,8 @@ class SettleUpViewModel(
                 currency = _currency.value,
                 method = method,
                 note = note,
-                createdBy = _currentUserId.value.orEmpty()
+                createdBy = _currentUserId.value.orEmpty(),
+                balanceBefore = balanceBefore
             )
             val fromName = _members.value.find { it.uid == fromUid }?.displayName ?: "A member"
             val toName = _members.value.find { it.uid == toUid }?.displayName ?: "B member"
