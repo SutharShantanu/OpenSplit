@@ -68,7 +68,10 @@ class AnalyticsChartTest {
         compose.waitForIdle()
 
         assertEquals(1, selected.intValue)
-        compose.onNodeWithText("Week 2 · ₹2.5k").assertIsDisplayed()
+        compose.onNodeWithText("Week 2").assertIsDisplayed()
+        compose.onNodeWithText("2,500", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Up 2400 percent versus previous period").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Average ₹1.1k per period").assertExists()
     }
 
     @Test

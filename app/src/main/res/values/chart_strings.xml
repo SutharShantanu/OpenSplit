@@ -21,4 +21,7 @@
     <string name="chart_prior">%1$s %2$s vs prior</string>
     <string name="chart_value">%1$s, %2$s</string>
     <string name="chart_scroll_bars">Swipe to scroll, tap a bar for details</string>
+    <string name="chart_avg">Average %1$s per period</string>
+    <string name="chart_delta_up">Up %1$d percent versus previous period</string>
+    <string name="chart_delta_down">Down %1$d percent versus previous period</string>
 </resources>

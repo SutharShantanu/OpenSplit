@@ -23,7 +23,6 @@
     <string name="use_clock">Use clock dial</string>
     <string name="change_expense_time">Change expense time</string>
     <string name="insights_filters">Filters</string>
-    <string name="insights_period">Period</string>
     <string name="insights_spend_basis">Spending basis</string>
     <string name="insights_done">Done</string>
 </resources>
