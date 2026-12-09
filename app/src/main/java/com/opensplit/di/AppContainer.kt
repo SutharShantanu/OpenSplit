@@ -103,6 +103,22 @@ class AppContainer(
     val friendInviteRepository: com.opensplit.domain.repository.FriendInviteRepository by lazy {
         friendInviteRepositoryOverride ?: com.opensplit.data.repository.FriendInviteRepositoryImpl(firestore, groupRepository)
     }
+    val splitupHttp: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+    val splitupAuth: com.opensplit.data.splitup.SplitupAuth by lazy {
+        com.opensplit.data.splitup.SplitupAuth(
+            com.opensplit.data.repository.openEncryptedPrefs(applicationContext, "splitup_tokens"),
+            splitupHttp
+        ) { authRepository.currentUserId }
+    }
+    val splitupClient: com.opensplit.data.splitup.SplitupClient by lazy {
+        com.opensplit.data.splitup.SplitupClient(splitupHttp, { splitupAuth.accessToken() }, { splitupAuth.refresh() })
+    }
+
     val userPreferencesRepository: UserPreferencesRepository by lazy {
         userPreferencesRepositoryOverride ?: UserPreferencesRepositoryImpl(applicationContext)
     }
