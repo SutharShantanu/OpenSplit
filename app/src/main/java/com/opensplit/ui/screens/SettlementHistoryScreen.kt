@@ -92,7 +92,8 @@ fun SettlementHistoryScreen(
     currentUid: String = "",
     defaultCurrency: String = "INR",
     onNavigateBack: () -> Unit,
-    onExportHistory: () -> Unit = {}
+    onExportHistory: () -> Unit = {},
+    onUndoSettlement: ((Settlement) -> Unit)? = null
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedDateRange by rememberSaveable { mutableStateOf("All") } // "All", "Last 30 days", "Last 90 days"
@@ -100,6 +101,7 @@ fun SettlementHistoryScreen(
     var selectedMethodFilter by rememberSaveable { mutableStateOf<SettlementMethod?>(null) }
     var showExportBottomSheet by rememberSaveable { mutableStateOf(false) }
     var inspectSettlement by remember { mutableStateOf<Settlement?>(null) }
+    var confirmUndo by remember { mutableStateOf<Settlement?>(null) }
     LaunchedEffect(initialInspectId, settlements) {
         if (!initialInspectId.isNullOrBlank() && inspectSettlement == null) {
             inspectSettlement = settlements.firstOrNull { it.id == initialInspectId }
@@ -791,6 +793,27 @@ fun SettlementHistoryScreen(
                 FilledTonalButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { inspectSettlement = null }) {
                     Text("Close")
                 }
+            },
+            dismissButton = if (onUndoSettlement != null) {
+                {
+                    TextButton(onClick = { confirmUndo = item; inspectSettlement = null }) {
+                        Text("Undo settlement")
+                    }
+                }
+            } else null
+        )
+    }
+
+    confirmUndo?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmUndo = null },
+            title = { Text("Undo this settlement?") },
+            text = { Text("Balances go back to before it.") },
+            confirmButton = {
+                TextButton(onClick = { onUndoSettlement?.invoke(item); confirmUndo = null }) { Text("Undo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUndo = null }) { Text("Cancel") }
             }
         )
     }

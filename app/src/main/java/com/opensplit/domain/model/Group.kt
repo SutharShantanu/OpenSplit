@@ -23,5 +23,7 @@ data class Group(
     /** Hidden two-person group that backs one-to-one expenses between friends. */
     // Without the annotations Firestore stores this as "direct", but lookups query "isDirect".
     @get:PropertyName("isDirect") @field:PropertyName("isDirect")
-    val isDirect: Boolean = false
+    val isDirect: Boolean = false,
+    /** Set when this group is linked to a Splitup group. */
+    val splitup: SplitupLink? = null
 )

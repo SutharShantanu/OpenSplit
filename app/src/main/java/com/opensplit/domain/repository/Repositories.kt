@@ -84,6 +84,8 @@ interface ExpenseRepository {
 interface SettlementRepository {
     fun getSettlementsForGroup(groupId: String): Flow<List<com.opensplit.domain.model.Settlement>>
     suspend fun addSettlement(groupId: String, settlement: com.opensplit.domain.model.Settlement): Result<String>
+    /** Marks a settlement undone; it stays stored but drops out of [getSettlementsForGroup]. */
+    suspend fun undoSettlement(groupId: String, settlementId: String): Result<Unit>
 }
 
 interface PendingInviteRepository {

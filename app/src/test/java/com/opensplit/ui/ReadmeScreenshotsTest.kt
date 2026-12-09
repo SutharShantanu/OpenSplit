@@ -739,6 +739,7 @@ private fun createSampleContainer(context: Context): AppContainer {
     val settlementRepo = object : SettlementRepository {
         override fun getSettlementsForGroup(groupId: String) = flowOf(allSettlements.filter { it.groupId == groupId })
         override suspend fun addSettlement(groupId: String, settlement: Settlement) = Result.success("s_new")
+        override suspend fun undoSettlement(groupId: String, settlementId: String) = Result.success(Unit)
     }
 
     val activityRepo = object : ActivityRepository {

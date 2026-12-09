@@ -1,6 +1,7 @@
 package com.opensplit.domain.model
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.PropertyName
 
 enum class SettlementMethod { CASH, UPI, BANK_TRANSFER, OTHER }
 
@@ -25,5 +26,10 @@ data class Settlement(
     /** Signed net [fromUid] owed [toUid] just before this payment; null for older records. */
     val balanceBefore: Double? = null,
     /** When the settlement was recorded; [date] is the user-chosen payment date. */
-    val createdAt: Timestamp = Timestamp.now()
+    val createdAt: Timestamp = Timestamp.now(),
+    /** Undone settlements stay stored but no longer count toward balances. */
+    @get:PropertyName("isDeleted") @field:PropertyName("isDeleted")
+    val isDeleted: Boolean = false,
+    /** Set when this settlement is synced with Splitup. */
+    val splitup: SplitupRef? = null
 )

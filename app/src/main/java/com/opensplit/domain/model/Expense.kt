@@ -71,5 +71,7 @@ data class Expense(
     val receiptName: String? = null,
     val receiptMimeType: String? = null,
     val handlingFee: Double? = null,
-    val deliveryCharge: Double? = null
+    val deliveryCharge: Double? = null,
+    /** Set when this expense is synced with Splitup. */
+    val splitup: SplitupRef? = null
 )

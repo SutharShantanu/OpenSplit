@@ -26,15 +26,23 @@ class SettlementRepositoryImpl(
                         trySend(emptyList())
                         return@addSnapshotListener
                     }
-                    val settlements = snapshot?.documents?.mapNotNull { 
-                        it.toObject(Settlement::class.java)?.copy(id = it.id, groupId = groupId) 
-                    } ?: emptyList()
+                    val settlements = snapshot?.documents?.mapNotNull {
+                        it.toObject(Settlement::class.java)?.copy(id = it.id, groupId = groupId)
+                    }?.filterNot { it.isDeleted } ?: emptyList()
                     trySend(settlements)
                 }
             awaitClose { listener.remove() }
         }.onStart { emit(emptyList<Settlement>()) }
 
         return firestoreFlow.map { it.sortedByDescending { s -> s.date } }
+    }
+
+    override suspend fun undoSettlement(groupId: String, settlementId: String): Result<Unit> = try {
+        firestore.collection("groups").document(groupId).collection("settlements").document(settlementId)
+            .update("isDeleted", true).enqueue()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     override suspend fun addSettlement(groupId: String, settlement: Settlement): Result<String> {

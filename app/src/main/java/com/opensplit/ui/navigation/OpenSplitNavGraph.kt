@@ -469,6 +469,7 @@ private fun SignedInDestinations(
             val defaultCurrency by androidx.compose.runtime.produceState("INR", currentUid) {
                 value = appContainer.userRepository.getUser(currentUid)?.defaultCurrency ?: "INR"
             }
+            val undoScope = androidx.compose.runtime.rememberCoroutineScope()
             com.opensplit.ui.screens.SettlementHistoryScreen(
                 settlements = settlements,
                 userMap = userMap,
@@ -476,7 +477,24 @@ private fun SignedInDestinations(
                 initialInspectId = inspectId,
                 currentUid = currentUid,
                 defaultCurrency = userMap[currentUid]?.defaultCurrency ?: defaultCurrency,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onUndoSettlement = { s ->
+                    undoScope.launch {
+                        appContainer.settlementRepository.undoSettlement(s.groupId, s.id)
+                            .onSuccess {
+                                val name = { uid: String -> userMap[uid]?.displayName ?: "Someone" }
+                                appContainer.activityRepository.logActivity(
+                                    s.groupId,
+                                    com.opensplit.domain.model.Activity(
+                                        type = com.opensplit.domain.model.ActivityType.SETTLEMENT_ADDED,
+                                        actorUid = currentUid,
+                                        message = "${name(currentUid)} undid the ${com.opensplit.util.CurrencyFormatter.format(s.amount, s.currency)} payment from ${name(s.fromUid)} to ${name(s.toUid)}",
+                                        relatedExpenseId = s.id
+                                    )
+                                )
+                            }
+                    }
+                }
             )
         }
 
