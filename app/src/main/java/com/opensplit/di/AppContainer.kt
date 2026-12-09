@@ -92,10 +92,39 @@ class AppContainer(
     }
 
     val expenseRepository: ExpenseRepository by lazy {
-        expenseRepositoryOverride ?: ExpenseRepositoryImpl(firestore, activityRepository)
+        expenseRepositoryOverride ?: com.opensplit.data.splitup.SyncingExpenseRepository(
+            ExpenseRepositoryImpl(firestore, activityRepository), splitupSync
+        )
     }
     val settlementRepository: com.opensplit.domain.repository.SettlementRepository by lazy {
-        settlementRepositoryOverride ?: com.opensplit.data.repository.SettlementRepositoryImpl(firestore, activityRepository)
+        settlementRepositoryOverride ?: com.opensplit.data.splitup.SyncingSettlementRepository(
+            com.opensplit.data.repository.SettlementRepositoryImpl(firestore, activityRepository), splitupSync
+        )
+    }
+
+    val splitupStore: com.opensplit.data.splitup.SplitupStore by lazy {
+        com.opensplit.data.splitup.FirestoreSplitupStore(firestore)
+    }
+    private suspend fun splitupLinkOf(groupId: String) = groupRepository.getGroup(groupId)?.splitup
+    val splitupPuller: com.opensplit.data.splitup.SplitupPuller by lazy {
+        com.opensplit.data.splitup.SplitupPuller({ tool, args -> splitupClient.call(tool, args) }, splitupStore)
+    }
+    val splitupPusher: com.opensplit.data.splitup.SplitupPusher by lazy {
+        com.opensplit.data.splitup.SplitupPusher(
+            { tool, args -> splitupClient.call(tool, args) },
+            splitupStore,
+            com.opensplit.data.splitup.SplitupOutbox(java.io.File(applicationContext.filesDir, "splitup_outbox.json")),
+            ::splitupLinkOf
+        ) { uid ->
+            userRepository.getUser(uid)?.displayName?.takeIf { it.isNotBlank() }
+                ?: com.opensplit.data.importing.ImportedMember.user(uid)?.displayName
+                ?: "Someone"
+        }
+    }
+    val splitupSync: com.opensplit.data.splitup.SplitupSync by lazy {
+        com.opensplit.data.splitup.SplitupSync(splitupPusher, ::splitupLinkOf, { authRepository.currentUserId }) {
+            com.opensplit.data.work.SplitupSyncWorker.now(applicationContext)
+        }
     }
     val pendingInviteRepository: com.opensplit.domain.repository.PendingInviteRepository by lazy {
         pendingInviteRepositoryOverride ?: com.opensplit.data.repository.PendingInviteRepositoryImpl(firestore)

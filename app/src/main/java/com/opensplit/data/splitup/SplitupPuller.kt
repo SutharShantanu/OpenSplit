@@ -147,28 +147,22 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
                 }
                 json.optString("type") == "payment" -> {
                     val existing = localSettlements.firstOrNull { it.splitup?.id == id }
+                    if (existing?.splitup?.pending != null) continue
                     val mapped = SplitupMapper.toSettlement(json, groupId, link.people)
                     settlementsOut += if (existing != null) mapped.copy(id = existing.id, createdBy = existing.createdBy) else mapped
                 }
                 else -> {
                     val mapped = SplitupMapper.toExpense(json, groupId, link.people)
                     val existing = byDocId[mapped.id]
-                    expensesOut += mapped.copy(
-                        category = SplitupMapper.toOpenSplitCategory(mapped.splitup!!.category ?: "general", existing?.category),
-                        createdBy = existing?.createdBy ?: mapped.createdBy,
-                        createdAt = existing?.createdAt ?: mapped.createdAt,
-                        receiptImageUrl = existing?.receiptImageUrl,
-                        receiptName = existing?.receiptName,
-                        receiptMimeType = existing?.receiptMimeType,
-                        history = existing?.history ?: emptyList(),
-                        splitup = mapped.splitup.copy(conflict = existing?.splitup?.conflict == true)
-                    )
+                    // A local change waiting to be pushed wins until the push settles it.
+                    if (existing?.splitup?.pending != null) continue
+                    expensesOut += mergeLocal(mapped, existing)
                 }
             }
         }
         for (id in vanished) {
-            localExpenses.firstOrNull { it.splitup?.id == id && !it.isDeleted }?.let { expensesOut += it.copy(isDeleted = true, deletedAt = Timestamp.now()) }
-            localSettlements.firstOrNull { it.splitup?.id == id && !it.isDeleted }?.let { settlementsOut += it.copy(isDeleted = true) }
+            localExpenses.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.splitup.pending == null }?.let { expensesOut += it.copy(isDeleted = true, deletedAt = Timestamp.now()) }
+            localSettlements.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.splitup.pending == null }?.let { settlementsOut += it.copy(isDeleted = true) }
         }
 
         val guests = (expensesOut.flatMap { e -> e.splits.map { it.uid } + listOf(e.paidBy) + e.multiPayer.orEmpty().keys } +
@@ -183,6 +177,19 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
     }
 
     companion object {
+        /** Splitup's version of an expense, keeping what only OpenSplit holds (category detail, receipt, history). */
+        fun mergeLocal(mapped: Expense, existing: Expense?): Expense = mapped.copy(
+            id = existing?.id ?: mapped.id,
+            category = SplitupMapper.toOpenSplitCategory(mapped.splitup?.category ?: "general", existing?.category),
+            createdBy = existing?.createdBy ?: mapped.createdBy,
+            createdAt = existing?.createdAt ?: mapped.createdAt,
+            receiptImageUrl = existing?.receiptImageUrl,
+            receiptName = existing?.receiptName,
+            receiptMimeType = existing?.receiptMimeType,
+            history = existing?.history ?: emptyList(),
+            splitup = mapped.splitup?.copy(conflict = existing?.splitup?.conflict == true)
+        )
+
         const val STAND_IN = "standin"
         /** list_activity has no paging; if the cursor is older than this many entries, do a full sync. */
         const val ACTIVITY_LIMIT = 200

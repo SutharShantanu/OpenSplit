@@ -63,6 +63,8 @@ class OpenSplitApp : Application() {
                 ExistingPeriodicWorkPolicy.KEEP,
                 debtReminderRequest
             )
+
+            com.opensplit.data.work.SplitupSyncWorker.periodic(this)
         } catch (e: Exception) {
             // WorkManager initialization may fail in test environments without full background services
         }

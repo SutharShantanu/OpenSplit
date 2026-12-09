@@ -16,7 +16,9 @@ data class SplitupRef(
     /** Idempotency key while a push is not yet acknowledged; also kept when a push was rejected. */
     val pending: String? = null,
     /** Edit refused because Splitup changed meanwhile; waits in the review list. */
-    val conflict: Boolean = false
+    val conflict: Boolean = false,
+    /** Why Splitup rejected the last push ("Not synced"); null when fine. */
+    val error: String? = null
 )
 
 /** Link from an OpenSplit group to a Splitup group. Only [linkedBy] syncs it. */
