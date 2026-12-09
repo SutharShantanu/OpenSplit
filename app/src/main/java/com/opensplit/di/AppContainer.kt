@@ -106,14 +106,19 @@ class AppContainer(
         com.opensplit.data.splitup.FirestoreSplitupStore(firestore)
     }
     private suspend fun splitupLinkOf(groupId: String) = groupRepository.getGroup(groupId)?.splitup
+    val splitupOutbox: com.opensplit.data.splitup.SplitupOutbox by lazy {
+        com.opensplit.data.splitup.SplitupOutbox(java.io.File(applicationContext.filesDir, "splitup_outbox.json"))
+    }
     val splitupPuller: com.opensplit.data.splitup.SplitupPuller by lazy {
-        com.opensplit.data.splitup.SplitupPuller({ tool, args -> splitupClient.call(tool, args) }, splitupStore)
+        com.opensplit.data.splitup.SplitupPuller({ tool, args -> splitupClient.call(tool, args) }, splitupStore) { groupId ->
+            splitupOutbox.all().filter { it.groupId == groupId }.map { it.docId }.toSet()
+        }
     }
     val splitupPusher: com.opensplit.data.splitup.SplitupPusher by lazy {
         com.opensplit.data.splitup.SplitupPusher(
             { tool, args -> splitupClient.call(tool, args) },
             splitupStore,
-            com.opensplit.data.splitup.SplitupOutbox(java.io.File(applicationContext.filesDir, "splitup_outbox.json")),
+            splitupOutbox,
             ::splitupLinkOf
         ) { uid ->
             userRepository.getUser(uid)?.displayName?.takeIf { it.isNotBlank() }

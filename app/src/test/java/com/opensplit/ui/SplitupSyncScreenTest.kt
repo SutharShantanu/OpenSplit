@@ -62,4 +62,22 @@ class SplitupSyncScreenTest {
         assertFalse(canEditExpense(synced, currentUid = "zeeshan", groupCreatorId = "creator"))
         assertTrue(canEditExpense(Expense(), currentUid = "zeeshan", groupCreatorId = "creator"))
     }
+
+    @Test
+    fun syncedSettlementsCanOnlyBeUndoneByCreator() {
+        val synced = com.opensplit.domain.model.Settlement(splitup = SplitupRef(id = 9))
+        assertTrue(com.opensplit.ui.screens.canUndoSettlement(synced, "creator", "creator"))
+        assertFalse(com.opensplit.ui.screens.canUndoSettlement(synced, "zeeshan", "creator"))
+        assertTrue(com.opensplit.ui.screens.canUndoSettlement(com.opensplit.domain.model.Settlement(), "zeeshan", "creator"))
+    }
+
+    @Test
+    fun creatorSeesSyncStatusOnExpense() {
+        val label: (Expense, Boolean) -> String? = { e, c -> com.opensplit.ui.screens.splitupStatus(e, c) }
+        org.junit.Assert.assertEquals("Changed in Splitup — review", label(Expense(splitup = SplitupRef(id = 1, conflict = true)), true))
+        org.junit.Assert.assertEquals("Not synced", label(Expense(splitup = SplitupRef(error = "bad")), true))
+        org.junit.Assert.assertEquals("Syncing…", label(Expense(splitup = SplitupRef(pending = "k")), true))
+        org.junit.Assert.assertNull(label(Expense(splitup = SplitupRef(id = 1, updatedAt = "u")), true))
+        org.junit.Assert.assertNull(label(Expense(splitup = SplitupRef(pending = "k")), false))
+    }
 }

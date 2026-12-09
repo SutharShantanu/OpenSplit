@@ -62,6 +62,22 @@ import java.text.DateFormat
 fun canEditExpense(expense: Expense, currentUid: String?, groupCreatorId: String): Boolean =
     (expense.splitup?.id ?: 0L) <= 0L || currentUid == groupCreatorId
 
+/** Same rule for settlements: other members undo synced payments in Splitup. */
+fun canUndoSettlement(settlement: com.opensplit.domain.model.Settlement, currentUid: String?, groupCreatorId: String): Boolean =
+    (settlement.splitup?.id ?: 0L) <= 0L || currentUid == groupCreatorId
+
+/** Sync state the group creator sees on an expense; null when synced and quiet, and always null for others. */
+fun splitupStatus(expense: Expense, isCreator: Boolean): String? {
+    val ref = expense.splitup ?: return null
+    if (!isCreator || ref.localOnly) return null
+    return when {
+        ref.conflict -> "Changed in Splitup — review"
+        ref.error != null -> "Not synced"
+        ref.pending != null -> "Syncing…"
+        else -> null
+    }
+}
+
 @Composable
 fun SplitupSyncScreen(viewModel: SplitupSyncViewModel, onNavigateBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()

@@ -138,17 +138,6 @@ class SplitupMapperTest {
     }
 
     @Test
-    fun editArgsCarryOnlyChangedFields() {
-        val old = Expense(description = "A", amount = 10.0, paidBy = "me", splits = listOf(ExpenseSplit("me", 10.0)))
-        val a = SplitupMapper.editExpenseArgs(old, old.copy(description = "B"), 373, "u1", toPerson)
-        assertEquals("373", a.getString("expense_id"))
-        assertEquals("u1", a.getString("expected_updated_at"))
-        assertEquals("B", a.getString("description"))
-        assertFalse(a.has("amount"))
-        assertFalse(a.has("split"))
-    }
-
-    @Test
     fun paymentInvolvingMeUsesRecordPayment() {
         val s = Settlement(fromUid = "me", toUid = "zeeshan", amount = 500.0, method = SettlementMethod.BANK_TRANSFER)
         val (tool, a) = SplitupMapper.paymentArgs(s, "me", 20, toPerson, names::getValue, "key-12345678")

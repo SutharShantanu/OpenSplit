@@ -93,7 +93,8 @@ fun SettlementHistoryScreen(
     defaultCurrency: String = "INR",
     onNavigateBack: () -> Unit,
     onExportHistory: () -> Unit = {},
-    onUndoSettlement: ((Settlement) -> Unit)? = null
+    onUndoSettlement: ((Settlement) -> Unit)? = null,
+    canUndoSettlement: (Settlement) -> Boolean = { true }
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedDateRange by rememberSaveable { mutableStateOf("All") } // "All", "Last 30 days", "Last 90 days"
@@ -794,7 +795,7 @@ fun SettlementHistoryScreen(
                     Text("Close")
                 }
             },
-            dismissButton = if (onUndoSettlement != null) {
+            dismissButton = if (onUndoSettlement != null && canUndoSettlement(item)) {
                 {
                     TextButton(onClick = { confirmUndo = item; inspectSettlement = null }) {
                         Text("Undo settlement")

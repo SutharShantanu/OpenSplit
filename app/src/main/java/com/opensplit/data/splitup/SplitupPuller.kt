@@ -68,12 +68,19 @@ class FirestoreSplitupStore(private val db: FirebaseFirestore) : SplitupStore {
 }
 
 /** Brings Splitup's state of one linked group into OpenSplit. */
-class SplitupPuller(private val call: SplitupCall, private val store: SplitupStore) {
+class SplitupPuller(
+    private val call: SplitupCall,
+    private val store: SplitupStore,
+    /** Docs of a group with a queued push; the pull leaves them alone until the push settles them. */
+    private val pendingDocIds: (groupId: String) -> Set<String> = { emptySet() }
+) {
+    /** Search summaries of every live expense and payment, newest first, and whether the list is known to be complete. */
+    data class Index(val items: List<JSONObject>, val complete: Boolean)
 
-    /** Every live expense and payment of [splitupGroup] as search summaries (id, updatedAt, …), newest first. */
-    suspend fun index(splitupGroup: Long): List<JSONObject> {
+    suspend fun index(splitupGroup: Long): Index {
         val seen = linkedMapOf<Long, JSONObject>()
         var to: String? = null
+        var complete = true
         while (true) {
             val args = JSONObject().put("group", splitupGroup.toString()).put("type", "all").put("limit", 100)
             to?.let { args.put("to", it) }
@@ -83,11 +90,13 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
                 val item = page.getJSONObject(i)
                 if (seen.putIfAbsent(item.getLong("id"), item) == null) added++
             }
-            // ponytail: pages by date; more than 100 items on one day would stop paging early.
-            if (added == 0 || page.length() < 100) break
+            if (page.length() < 100) break
+            // ponytail: pages by date; a full page with nothing new means 100+ items share one day,
+            // so older items can't be reached. Report it so nothing is treated as deleted.
+            if (added == 0) { complete = false; break }
             to = page.getJSONObject(page.length() - 1).getString("date")
         }
-        return seen.values.toList()
+        return Index(seen.values.toList(), complete)
     }
 
     /** Full details (shares, settlement) for [ids], a few requests at a time. */
@@ -119,15 +128,18 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
         } else {
             // First sync, or more activity than one page holds: compare against the full list.
             val remote = index(link.groupId)
-            toFetch = remote.filter { known[it.getLong("id")] != it.optString("updatedAt") }.map { it.getLong("id") }.toSet()
-            val remoteIds = remote.map { it.getLong("id") }.toSet()
-            vanished = known.keys - remoteIds
+            toFetch = remote.items.filter { known[it.getLong("id")] != it.optString("updatedAt") }.map { it.getLong("id") }.toSet()
+            if (remote.complete) vanished = known.keys - remote.items.map { it.getLong("id") }.toSet()
         }
+        val pending = pendingDocIds(groupId)
 
         val expensesOut = mutableListOf<Expense>()
         val settlementsOut = mutableListOf<Settlement>()
         val standIns = localSettlements.filter { it.splitup?.kind == STAND_IN }.associateBy { it.splitup!!.id }
         val byDocId = localExpenses.associateBy { it.id }
+        val bySplitupId = localExpenses.filter { (it.splitup?.id ?: 0) > 0 }.associateBy { it.splitup!!.id }
+        // Payments we recorded but could not link yet; the first matching Splitup payment adopts them.
+        val recorded = localSettlements.filter { it.splitup?.kind == RECORDED && !it.isDeleted }.toMutableList()
 
         for (json in details(toFetch)) {
             val id = json.getLong("id")
@@ -146,23 +158,27 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
                     )
                 }
                 json.optString("type") == "payment" -> {
-                    val existing = localSettlements.firstOrNull { it.splitup?.id == id }
-                    if (existing?.splitup?.pending != null) continue
                     val mapped = SplitupMapper.toSettlement(json, groupId, link.people)
-                    settlementsOut += if (existing != null) mapped.copy(id = existing.id, createdBy = existing.createdBy) else mapped
+                    val existing = localSettlements.firstOrNull { it.splitup?.id == id }
+                        ?: recorded.firstOrNull {
+                            it.fromUid == mapped.fromUid && it.toUid == mapped.toUid &&
+                                SplitupMapper.decimal(it.amount, it.currency) == SplitupMapper.decimal(mapped.amount, mapped.currency)
+                        }?.also { recorded.remove(it) }
+                    if (existing != null && existing.id in pending) continue
+                    settlementsOut += if (existing != null) mapped.copy(id = existing.id, createdBy = existing.createdBy, createdAt = existing.createdAt) else mapped
                 }
                 else -> {
                     val mapped = SplitupMapper.toExpense(json, groupId, link.people)
-                    val existing = byDocId[mapped.id]
+                    val existing = bySplitupId[id] ?: byDocId[mapped.id]
                     // A local change waiting to be pushed wins until the push settles it.
-                    if (existing?.splitup?.pending != null) continue
+                    if (existing != null && existing.id in pending) continue
                     expensesOut += mergeLocal(mapped, existing)
                 }
             }
         }
         for (id in vanished) {
-            localExpenses.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.splitup.pending == null }?.let { expensesOut += it.copy(isDeleted = true, deletedAt = Timestamp.now()) }
-            localSettlements.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.splitup.pending == null }?.let { settlementsOut += it.copy(isDeleted = true) }
+            localExpenses.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.id !in pending }?.let { expensesOut += it.copy(isDeleted = true, deletedAt = Timestamp.now()) }
+            localSettlements.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.id !in pending }?.let { settlementsOut += it.copy(isDeleted = true) }
         }
 
         val guests = (expensesOut.flatMap { e -> e.splits.map { it.uid } + listOf(e.paidBy) + e.multiPayer.orEmpty().keys } +
@@ -177,9 +193,18 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
     }
 
     companion object {
-        /** Splitup's version of an expense, keeping what only OpenSplit holds (category detail, receipt, history). */
+        /**
+         * Splitup's version of an expense, keeping what only OpenSplit holds: the doc id (so comments and
+         * open screens stay valid), category detail, receipt, history, recurrence and bill items.
+         */
         fun mergeLocal(mapped: Expense, existing: Expense?): Expense = mapped.copy(
             id = existing?.id ?: mapped.id,
+            recurrence = existing?.recurrence,
+            items = existing?.items,
+            taxAmount = existing?.taxAmount,
+            tipAmount = existing?.tipAmount,
+            handlingFee = existing?.handlingFee,
+            deliveryCharge = existing?.deliveryCharge,
             category = SplitupMapper.toOpenSplitCategory(mapped.splitup?.category ?: "general", existing?.category),
             createdBy = existing?.createdBy ?: mapped.createdBy,
             createdAt = existing?.createdAt ?: mapped.createdAt,
@@ -191,6 +216,8 @@ class SplitupPuller(private val call: SplitupCall, private val store: SplitupSto
         )
 
         const val STAND_IN = "standin"
+        /** A payment Splitup recorded that we could not identify yet; the next pull links it. */
+        const val RECORDED = "recorded"
         /** list_activity has no paging; if the cursor is older than this many entries, do a full sync. */
         const val ACTIVITY_LIMIT = 200
     }

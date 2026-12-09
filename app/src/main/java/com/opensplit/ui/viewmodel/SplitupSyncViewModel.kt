@@ -10,6 +10,7 @@ import com.opensplit.data.splitup.SplitupError
 import com.opensplit.data.splitup.SplitupMapper
 import com.opensplit.data.splitup.SplitupPuller
 import com.opensplit.data.splitup.SplitupReconciler
+import com.opensplit.data.splitup.SplitupSyncRunner
 import com.opensplit.data.work.SplitupSyncWorker
 import com.opensplit.di.AppContainer
 import com.opensplit.domain.logic.BalanceCalculator
@@ -164,7 +165,9 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
             p.id to (step.choices[p.id] ?: ImportedMember.id("splitup${step.group.id}", p.name))
         }
         val puller = SplitupPuller(call, container.splitupStore)
-        val details = puller.details(puller.index(step.group.id).map { it.getLong("id") })
+        val index = puller.index(step.group.id)
+        require(index.complete) { "This Splitup group has more than 100 items on one day; it can't be listed completely." }
+        val details = puller.details(index.items.map { it.getLong("id") })
         val remoteExpenses = details.filter { it.optString("type") != "payment" }.map { SplitupMapper.toExpense(it, groupId, people) }
         val remoteSettlements = details.filter { it.optString("type") == "payment" }.map { SplitupMapper.toSettlement(it, groupId, people) }
         val localExpenses = container.splitupStore.expenses(groupId)
@@ -189,8 +192,10 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
     fun cancelPreview() = work { group?.let { _state.value = _state.value.copy(step = pickGroup(it)) } }
 
     /** Applies the preview: Splitup wins for matched items, the creator's choices for OpenSplit-only ones. */
-    fun link() = work {
-        val step = _state.value.step as? SplitupSyncStep.Preview ?: return@work
+    fun link() = work { SplitupSyncRunner.locked { linkLocked() } }
+
+    private suspend fun linkLocked() {
+        val step = _state.value.step as? SplitupSyncStep.Preview ?: return
         val store = container.splitupStore
         val r = step.reconciliation
         val cursor = call("list_activity", JSONObject().put("group", step.group.id.toString()).put("limit", 1))
@@ -198,11 +203,8 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
 
         val expenses = mutableListOf<Expense>()
         val settlements = mutableListOf<Settlement>()
-        val removed = mutableListOf<String>()
-        r.matched.forEach { (local, remote) ->
-            expenses += SplitupPuller.mergeLocal(remote, local).copy(id = remote.id)
-            if (local.id != remote.id) removed += local.id
-        }
+        // Matched docs keep their ids (comments, activity links); they just gain Splitup's values and id.
+        r.matched.forEach { (local, remote) -> expenses += SplitupPuller.mergeLocal(remote, local) }
         r.matchedSettlements.forEach { (local, remote) -> settlements += local.copy(splitup = remote.splitup) }
         expenses += r.splitupOnly
         settlements += r.splitupOnlySettlements
@@ -223,12 +225,12 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
         }
         store.ensureMembers(groupId, step.people.values.filter { it.startsWith("csv-guest:splitup") }.toSet())
         store.write(groupId, expenses, settlements)
-        store.removeExpenses(groupId, removed)
         val link = SplitupLink(groupId = step.group.id, linkedBy = me, activityCursor = cursor, people = step.people)
         store.saveLink(groupId, link)
         toSend.forEach { (op, id) -> container.splitupSync.queue(groupId, op, id) }
         SplitupSyncWorker.now(container.applicationContext)
-        load()
+        group = container.groupRepository.getGroup(groupId)
+        _state.value = _state.value.copy(step = SplitupSyncStep.Linked(link, review(store.expenses(groupId), store.settlements(groupId))))
     }
 
     fun syncNow() {
@@ -236,33 +238,9 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
         _state.value = _state.value.copy(message = "Syncing with Splitup…")
     }
 
-    fun send(item: ReviewItem) = work {
-        val store = container.splitupStore
-        if (item.isSettlement) {
-            store.settlements(groupId).firstOrNull { it.id == item.id }?.let {
-                store.write(groupId, emptyList(), listOf(it.copy(splitup = SplitupRef(pending = "review"))))
-            }
-            container.splitupSync.queue(groupId, "pay", item.id)
-        } else {
-            store.expenses(groupId).firstOrNull { it.id == item.id }?.let {
-                store.write(groupId, listOf(it.copy(splitup = SplitupRef(pending = "review"))), emptyList())
-            }
-            container.splitupSync.queue(groupId, "add", item.id)
-        }
-    }
+    fun send(item: ReviewItem) = work { container.splitupSync.sendToSplitup(groupId, item.id, item.isSettlement) }
 
-    fun keepLocal(item: ReviewItem) = work {
-        val store = container.splitupStore
-        if (item.isSettlement) {
-            store.settlements(groupId).firstOrNull { it.id == item.id }?.let {
-                store.write(groupId, emptyList(), listOf(it.copy(splitup = SplitupRef(localOnly = true))))
-            }
-        } else {
-            store.expenses(groupId).firstOrNull { it.id == item.id }?.let {
-                store.write(groupId, listOf(it.copy(splitup = SplitupRef(localOnly = true))), emptyList())
-            }
-        }
-    }
+    fun keepLocal(item: ReviewItem) = work { container.splitupSync.keepLocal(groupId, item.id, item.isSettlement) }
 
     fun delete(item: ReviewItem) = work {
         if (item.isSettlement) container.settlementRepository.undoSettlement(groupId, item.id)
@@ -270,12 +248,13 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
     }
 
     fun resolve(item: ReviewItem, keepMine: Boolean) = work {
-        container.splitupPusher.resolveConflict(groupId, item.id, keepMine)
+        SplitupSyncRunner.locked { container.splitupPusher.resolveConflict(groupId, item.id, keepMine) }
         if (keepMine) SplitupSyncWorker.now(container.applicationContext)
     }
 
     fun unlink() = work {
         container.firestore.collection("groups").document(groupId).update("splitup", FieldValue.delete()).await()
+        container.splitupOutbox.all().filter { it.groupId == groupId }.forEach { container.splitupOutbox.remove(it.key) }
         load()
     }
 
@@ -294,7 +273,7 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
                     "${SplitupMapper.formatDate(it.date)} · ${com.opensplit.util.CurrencyFormatter.format(it.amount, currency)}",
                     isSettlement = false, conflict = it.splitup?.conflict == true, error = it.splitup?.error)
             }
-        val s = settlements.filter { !it.isDeleted && (it.splitup == null || it.splitup.error != null) }
+        val s = settlements.filter { !it.isDeleted && it.splitup?.kind != SplitupPuller.RECORDED && (it.splitup == null || it.splitup.error != null) }
             .map {
                 ReviewItem(it.id, "Payment", "${SplitupMapper.formatDate(it.date)} · ${com.opensplit.util.CurrencyFormatter.format(it.amount, currency)}",
                     isSettlement = true, error = it.splitup?.error)

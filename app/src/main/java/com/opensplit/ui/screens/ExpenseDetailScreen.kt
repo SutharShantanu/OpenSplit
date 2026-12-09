@@ -106,6 +106,14 @@ fun ExpenseDetailScreen(
                             )
                         }
                     }
+                    val status = expense?.let { splitupStatus(it, viewModel.currentUserId == loaded.groupCreatorId) }
+                    if (status != null) {
+                        Text(
+                            status,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (expense.splitup?.pending != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        )
+                    }
                     if (!editable) {
                         Text(
                             "Edit in Splitup",

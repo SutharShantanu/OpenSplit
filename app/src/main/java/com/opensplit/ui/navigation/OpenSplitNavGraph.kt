@@ -486,6 +486,9 @@ private fun SignedInDestinations(
                 currentUid = currentUid,
                 defaultCurrency = userMap[currentUid]?.defaultCurrency ?: defaultCurrency,
                 onNavigateBack = { navController.popBackStack() },
+                canUndoSettlement = { s ->
+                    com.opensplit.ui.screens.canUndoSettlement(s, currentUid, groups.firstOrNull { it.id == s.groupId }?.createdBy.orEmpty())
+                },
                 onUndoSettlement = { s ->
                     undoScope.launch {
                         appContainer.settlementRepository.undoSettlement(s.groupId, s.id)

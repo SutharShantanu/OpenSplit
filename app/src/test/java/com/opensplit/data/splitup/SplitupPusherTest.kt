@@ -11,6 +11,7 @@ import com.opensplit.domain.model.SplitupRef
 import com.opensplit.domain.repository.ExpenseRepository
 import com.opensplit.domain.repository.SettlementRepository
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -120,8 +121,8 @@ class SplitupPusherTest {
         val localId = expenses.addExpense(dinner).getOrThrow()
         assertEquals(1, outbox().all().size)
         assertEquals(0, pusher().drain())
-        assertFalse(store.expenses.containsKey(localId))
-        val synced = store.expenses.getValue("splitup-500")
+        assertEquals(setOf(localId), store.expenses.keys) // never re-keyed: comments and open screens keep working
+        val synced = store.expenses.getValue(localId)
         assertNull(synced.splitup?.pending)
         assertEquals(500L, synced.splitup?.id)
         assertEquals("u-500", synced.splitup?.updatedAt)
@@ -237,7 +238,83 @@ class SplitupPusherTest {
         splitup.expense(42, "u2"); splitup.act(100, 42)
         store.expenses["splitup-42"] = dinner.copy(id = "splitup-42", description = "Mine",
             splitup = SplitupRef(id = 42, updatedAt = "u1", pending = "k1"))
-        SplitupPuller(splitup.call, store).pull("g", link)
+        outbox().add(OutboxEntry("k1", "g", "edit", "splitup-42"))
+        SplitupPuller(splitup.call, store) { g -> outbox().all().filter { it.groupId == g }.map { it.docId }.toSet() }.pull("g", link)
         assertEquals("Mine", store.expenses.getValue("splitup-42").description)
+    }
+
+    @Test
+    fun editSendsEveryField() = runBlocking {
+        acceptAdds()
+        splitup.expense(42, "u1")
+        store.expenses["splitup-42"] = dinner.copy(id = "splitup-42", category = "Food", notes = "x", splitup = SplitupRef(id = 42, updatedAt = "u1"))
+        expenses.updateExpense(store.expenses.getValue("splitup-42").copy(category = "Other", notes = null))
+        pusher().drain()
+        val args = splitup.args.last { it.has("expected_updated_at") }
+        assertEquals("general", args.getString("category"))
+        assertEquals("", args.getString("notes"))
+        assertTrue(args.has("date") && args.has("amount") && args.has("split") && args.has("description"))
+    }
+
+    @Test
+    fun missingLinkKeepsEntries() = runBlocking {
+        acceptAdds()
+        expenses.addExpense(dinner)
+        groupLink = null
+        assertEquals(1, pusher().drain())
+    }
+
+    @Test
+    fun unexpectedErrorDoesNotBlockLaterEntriesAndParksAfterThreeTries() = runBlocking {
+        acceptAdds()
+        val bad = settlements.addSettlement("g", Settlement(groupId = "g", fromUid = "zeeshan", toUid = "me", amount = 5.0)).getOrThrow()
+        val good = expenses.addExpense(dinner).getOrThrow()
+        val accept = splitup.write!!
+        splitup.write = { tool, args -> if (tool == "record_payment") throw IllegalStateException("odd response") else accept(tool, args) }
+        pusher().drain()
+        assertEquals(500L, store.expenses.getValue(good).splitup?.id)
+        pusher().drain(); pusher().drain()
+        assertTrue(outbox().all().none { it.docId == bad && !it.parked })
+        assertEquals("odd response", store.settlements.getValue(bad).splitup?.error)
+    }
+
+    @Test
+    fun unmatchedPaymentIsMarkedRecordedNotResent() = runBlocking {
+        splitup.write = { tool, _ -> if (tool == "record_payment") JSONObject() else null } // recorded, but never shows up in search
+        val id = settlements.addSettlement("g", Settlement(groupId = "g", fromUid = "zeeshan", toUid = "me", amount = 5.0)).getOrThrow()
+        pusher().drain()
+        assertEquals(SplitupPuller.RECORDED, store.settlements.getValue(id).splitup?.kind)
+        sync().sendToSplitup("g", id, isSettlement = true)
+        assertTrue(outbox().all().isEmpty())
+        assertEquals(1, splitup.calls.count { it == "record_payment" })
+    }
+
+    @Test
+    fun sendOnSyncedExpenseQueuesEditNotAdd() = runBlocking {
+        splitup.expense(42, "u1")
+        store.expenses["splitup-42"] = dinner.copy(id = "splitup-42", splitup = SplitupRef(id = 42, updatedAt = "u1", error = "bad"))
+        sync().sendToSplitup("g", "splitup-42", isSettlement = false)
+        assertEquals("edit", outbox().all().single().op)
+        assertEquals(42L, store.expenses.getValue("splitup-42").splitup?.id)
+        sync().keepLocal("g", "splitup-42", isSettlement = false)
+        assertEquals(42L, store.expenses.getValue("splitup-42").splitup?.id)
+        assertTrue(store.expenses.getValue("splitup-42").splitup!!.localOnly)
+    }
+
+    @Test
+    fun syncRunsNeverOverlap() = runBlocking {
+        val order = mutableListOf<String>()
+        splitup.write = { tool, _ ->
+            if (tool == "add_expense") { order += "push-start"; kotlinx.coroutines.delay(200); order += "push-end"; JSONObject().put("id", 7L).also { splitup.expense(7, "u7") } } else null
+        }
+        expenses.addExpense(dinner)
+        val runner = SplitupSyncRunner(pusher(), SplitupPuller({ t, a -> if (t == "list_activity") order += "pull"; splitup.call(t, a) }, store)) {
+            listOf("g" to link)
+        }
+        kotlinx.coroutines.coroutineScope {
+            launch { runner.run() }
+            launch { kotlinx.coroutines.delay(50); runner.run() }
+        }
+        assertEquals(listOf("push-start", "push-end", "pull", "pull"), order)
     }
 }

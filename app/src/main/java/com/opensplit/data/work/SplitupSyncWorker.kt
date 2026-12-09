@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.opensplit.OpenSplitApp
 import com.opensplit.data.splitup.SplitupError
+import com.opensplit.data.splitup.SplitupSyncRunner
 import com.opensplit.domain.model.Group
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
@@ -24,14 +25,12 @@ class SplitupSyncWorker(context: Context, params: WorkerParameters) : CoroutineW
         val uid = container.authRepository.currentUserId ?: return Result.success()
         if (!container.splitupAuth.isConnected()) return Result.success()
         return try {
-            container.splitupPusher.drain()
-            val groups = container.firestore.collection("groups")
-                .whereEqualTo("splitup.linkedBy", uid).get().await()
-                .documents.mapNotNull { it.toObject(Group::class.java)?.copy(id = it.id) }
-            for (group in groups) {
-                val link = group.splitup ?: continue
-                container.splitupPuller.pull(group.id, link)
-            }
+            SplitupSyncRunner(container.splitupPusher, container.splitupPuller) {
+                // Rules only allow reading groups you are a member of, so query by membership.
+                container.firestore.collection("groups").whereArrayContains("memberIds", uid).get().await()
+                    .documents.mapNotNull { it.toObject(Group::class.java)?.copy(id = it.id) }
+                    .mapNotNull { g -> g.splitup?.takeIf { it.linkedBy == uid }?.let { g.id to it } }
+            }.run()
             Result.success()
         } catch (e: SplitupError.Network) {
             Result.retry()

@@ -138,16 +138,18 @@ object SplitupMapper {
         return a
     }
 
-    fun editExpenseArgs(old: Expense, new: Expense, splitupId: Long, expectedUpdatedAt: String, toPerson: (String) -> String): JSONObject {
-        val a = JSONObject().put("expense_id", splitupId.toString()).put("expected_updated_at", expectedUpdatedAt)
-        if (new.description != old.description) a.put("description", new.description)
-        if (formatDate(new.date) != formatDate(old.date)) a.put("date", formatDate(new.date))
-        if (toSplitupCategory(new.category) != toSplitupCategory(old.category)) a.put("category", toSplitupCategory(new.category))
-        if (new.notes != old.notes) a.put("notes", new.notes.orEmpty())
-        if (new.amount != old.amount || new.splits != old.splits || new.paidBy != old.paidBy || new.multiPayer != old.multiPayer) {
-            a.put("amount", decimal(new.amount, new.currency)).put("split", splitArgs(new, toPerson))
-            payerArgs(new, toPerson, a)
-        }
+    /** Every editable field, so a change back to a default value (category Other, no notes, today) still reaches Splitup. */
+    fun fullEditArgs(e: Expense, splitupId: Long, expectedUpdatedAt: String, toPerson: (String) -> String): JSONObject {
+        val a = JSONObject()
+            .put("expense_id", splitupId.toString())
+            .put("expected_updated_at", expectedUpdatedAt)
+            .put("description", e.description)
+            .put("date", formatDate(e.date))
+            .put("category", toSplitupCategory(e.category))
+            .put("notes", e.notes.orEmpty())
+            .put("amount", decimal(e.amount, e.currency))
+            .put("split", splitArgs(e, toPerson))
+        payerArgs(e, toPerson, a)
         return a
     }
 

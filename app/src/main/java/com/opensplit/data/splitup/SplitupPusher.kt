@@ -9,7 +9,7 @@ import org.json.JSONObject
 /** Sends queued local changes to Splitup, oldest first, and writes Splitup's result back. */
 class SplitupPusher(
     private val call: SplitupCall,
-    private val store: SplitupStore,
+    val store: SplitupStore,
     val outbox: SplitupOutbox,
     private val linkOf: suspend (groupId: String) -> SplitupLink?,
     private val nameOf: suspend (uid: String) -> String
@@ -19,12 +19,24 @@ class SplitupPusher(
         for (entry in outbox.all().filterNot { it.parked }) {
             try {
                 if (process(entry)) outbox.remove(entry.key)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: SplitupError.Network) {
                 outbox.bump(entry.key)
                 break // offline or server down: keep order, try again later
-            } catch (e: SplitupError.Validation) {
+            } catch (e: SplitupError.Unauthorized) {
+                throw e
+            } catch (e: SplitupError) {
                 markError(entry, e.message ?: "Splitup rejected this change")
                 outbox.remove(entry.key)
+            } catch (e: Exception) {
+                // Unexpected response or storage error: retry a few times, then stop blocking the queue.
+                if (entry.attempts + 1 >= MAX_ATTEMPTS) {
+                    markError(entry, e.message ?: "Couldn't sync this change")
+                    outbox.remove(entry.key)
+                } else {
+                    outbox.bump(entry.key)
+                }
             }
         }
         return outbox.all().count { !it.parked }
@@ -32,16 +44,17 @@ class SplitupPusher(
 
     /** Conflict resolution from the review list: send the user's version, or take Splitup's. */
     suspend fun resolveConflict(groupId: String, docId: String, keepMine: Boolean) {
-        val entry = outbox.all().firstOrNull { it.groupId == groupId && it.docId == docId && it.parked }
         val doc = store.expenses(groupId).firstOrNull { it.id == docId } ?: return
         val ref = doc.splitup ?: return
         val link = linkOf(groupId) ?: return
         val json = call("get_expense", JSONObject().put("expense_id", ref.id.toString()))
+        // Every queued edit of this doc is replaced by one decision (a second edit may have parked too).
+        outbox.all().filter { it.groupId == groupId && it.docId == docId && it.op == "edit" }.forEach { outbox.remove(it.key) }
         if (keepMine) {
-            store.write(groupId, listOf(doc.copy(splitup = ref.copy(updatedAt = json.optString("updatedAt"), conflict = false))), emptyList())
-            entry?.let { outbox.park(it.key, parked = false) }
+            val key = java.util.UUID.randomUUID().toString().replace("-", "")
+            store.write(groupId, listOf(doc.copy(splitup = ref.copy(updatedAt = json.optString("updatedAt"), conflict = false, pending = key))), emptyList())
+            outbox.add(OutboxEntry(key, groupId, "edit", docId))
         } else {
-            entry?.let { outbox.remove(it.key) }
             val mapped = SplitupPuller.mergeLocal(SplitupMapper.toExpense(json, groupId, link.people), doc)
             store.write(groupId, listOf(mapped.copy(splitup = mapped.splitup?.copy(pending = null, conflict = false))), emptyList())
         }
@@ -49,7 +62,8 @@ class SplitupPusher(
 
     /** True when the entry is finished (sent, or nothing left to send). */
     private suspend fun process(entry: OutboxEntry): Boolean {
-        val link = linkOf(entry.groupId) ?: return true
+        // Link missing (unlinked, or wiped by an older app version): keep the change for later.
+        val link = linkOf(entry.groupId) ?: return false
         val toPerson = { uid: String ->
             link.people.entries.firstOrNull { it.value == uid }?.key
                 ?: throw SplitupError.Validation("Someone in this item isn't matched to a Splitup member. Match them in Splitup sync.")
@@ -60,15 +74,14 @@ class SplitupPusher(
                 val doc = expense(g, entry.docId) ?: return true
                 if (doc.isDeleted || doc.splitup?.localOnly == true || (doc.splitup?.id ?: 0) > 0) return true
                 val id = idOf(call("add_expense", SplitupMapper.addExpenseArgs(doc, link.groupId, toPerson, entry.key)))
-                val mapped = refresh(g, link, id, doc).copy(id = SplitupMapper.docId(id))
-                store.write(g, listOf(mapped), emptyList())
-                if (doc.id != mapped.id) store.removeExpenses(g, listOf(doc.id))
+                // Keeps the local doc id, so comments and open screens stay attached.
+                store.write(g, listOf(refresh(g, link, id, doc)), emptyList())
             }
             "edit" -> {
                 val doc = expense(g, entry.docId) ?: return true
                 val ref = doc.splitup?.takeIf { it.id > 0 } ?: return true
                 try {
-                    call("edit_expense", SplitupMapper.editExpenseArgs(Expense(), doc, ref.id, ref.updatedAt, toPerson))
+                    call("edit_expense", SplitupMapper.fullEditArgs(doc, ref.id, ref.updatedAt, toPerson))
                 } catch (e: SplitupError.Conflict) {
                     store.write(g, listOf(doc.copy(splitup = ref.copy(conflict = true))), emptyList())
                     outbox.park(entry.key)
@@ -130,7 +143,9 @@ class SplitupPusher(
         val taken = store.settlements(g).mapNotNull { it.splitup?.id?.takeIf { id -> id > 0 } }.toSet()
         val from = toPerson(s.fromUid)
         val to = toPerson(s.toUid)
-        val page = call("search_expenses", JSONObject().put("group", link.groupId.toString()).put("type", "payments").put("limit", 20))
+        val date = SplitupMapper.formatDate(s.date)
+        val page = call("search_expenses", JSONObject().put("group", link.groupId.toString()).put("type", "payments")
+            .put("from", date).put("to", date).put("limit", 100))
             .optJSONArray("expenses")
         for (i in 0 until (page?.length() ?: 0)) {
             val item = page!!.getJSONObject(i)
@@ -143,7 +158,8 @@ class SplitupPusher(
                 return SplitupRef(id = json.getLong("id"), updatedAt = json.optString("updatedAt"))
             }
         }
-        throw SplitupError.Validation("Recorded in Splitup, but the payment could not be matched. Sync again to check.")
+        // Recorded in Splitup but not identifiable yet: the next pull adopts it instead of importing a copy.
+        return SplitupRef(kind = SplitupPuller.RECORDED)
     }
 
     private suspend fun markError(entry: OutboxEntry, message: String) {
@@ -155,6 +171,8 @@ class SplitupPusher(
             store.write(g, emptyList(), listOf(s.copy(splitup = (s.splitup ?: SplitupRef()).copy(error = message))))
         }
     }
+
+    private companion object { const val MAX_ATTEMPTS = 3 }
 
     private fun idOf(result: JSONObject): Long =
         result.optLong("id").takeIf { it > 0 }

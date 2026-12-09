@@ -112,4 +112,50 @@ class SplitupPullerTest {
         SplitupPuller(s.call, store).pull("g", link.copy(people = mapOf("3" to "me")))
         assertTrue(store.members.any { it.startsWith("csv-guest:splitup20:") })
     }
+
+    @Test
+    fun outboxEntryBlocksOverwriteButStaleFlagDoesNot() = runBlocking {
+        val s = FakeSplitup().apply { expense(1, "u2"); expense(2, "u2"); act(100, 1); act(101, 2) }
+        val store = FakeStore()
+        store.expenses["a"] = Expense(id = "a", description = "Mine", splitup = SplitupRef(id = 1, updatedAt = "u1", pending = "k1"))
+        store.expenses["b"] = Expense(id = "b", description = "Stale", splitup = SplitupRef(id = 2, updatedAt = "u1", pending = "old"))
+        SplitupPuller(s.call, store) { setOf("a") }.pull("g", link)
+        assertEquals("Mine", store.expenses.getValue("a").description)
+        assertEquals("E2", store.expenses.getValue("b").description)
+    }
+
+    @Test
+    fun existingDocKeepsItsIdAndLocalOnlyFields() = runBlocking {
+        val s = FakeSplitup().apply { expense(1, "u2"); act(100, 1) }
+        val store = FakeStore()
+        val recurrence = com.opensplit.domain.model.RecurrenceRule(com.opensplit.domain.model.RecurrenceFrequency.MONTHLY)
+        store.expenses["local-1"] = Expense(id = "local-1", recurrence = recurrence, tipAmount = 2.0,
+            items = listOf(com.opensplit.domain.model.ExpenseItem("i", "Veg", 5.0)), splitup = SplitupRef(id = 1, updatedAt = "u1"))
+        SplitupPuller(s.call, store).pull("g", link)
+        assertEquals(setOf("local-1"), store.expenses.keys)
+        val e = store.expenses.getValue("local-1")
+        assertEquals(recurrence, e.recurrence)
+        assertEquals(2.0, e.tipAmount!!, 0.0)
+        assertEquals(1, e.items!!.size)
+    }
+
+    @Test
+    fun incompleteIndexDoesNotDeleteUnseenItems() = runBlocking {
+        val s = FakeSplitup().apply { repeat(105) { expense(1L + it, "u1") } }
+        val store = FakeStore()
+        store.expenses["splitup-105"] = Expense(id = "splitup-105", splitup = SplitupRef(id = 105, updatedAt = "u1"))
+        SplitupPuller(s.call, store).pull("g", link)
+        assertTrue(!store.expenses.getValue("splitup-105").isDeleted)
+    }
+
+    @Test
+    fun unmatchedRecordedPaymentIsAdoptedNotDuplicated() = runBlocking {
+        val s = FakeSplitup().apply { payment(9, "u1", minor = 50000); act(100, 9) }
+        val store = FakeStore()
+        store.settlements["ls"] = Settlement(id = "ls", fromUid = "zeeshan", toUid = "me", amount = 500.0,
+            splitup = SplitupRef(kind = SplitupPuller.RECORDED))
+        SplitupPuller(s.call, store).pull("g", link)
+        assertEquals(setOf("ls"), store.settlements.keys)
+        assertEquals(9L, store.settlements.getValue("ls").splitup?.id)
+    }
 }

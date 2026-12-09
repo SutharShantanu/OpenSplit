@@ -522,15 +522,16 @@ fun GroupDetailScreen(
                                                         } catch (e: Exception) { "" }
                                                     }
 
+                                                    val editable = canEditExpense(exp, viewModel.currentUserId, data.group.createdBy)
                                                     com.opensplit.ui.components.SwipeActionRow(
                                                         modifier = Modifier.animateItem(),
                                                         shape = rowShape,
-                                                        startAction = com.opensplit.ui.components.SwipeAction(
+                                                        startAction = if (!editable) null else com.opensplit.ui.components.SwipeAction(
                                                             icon = OpenSplitIcons.Edit, label = "Edit",
                                                             container = MaterialTheme.colorScheme.primaryContainer,
                                                             onContainer = MaterialTheme.colorScheme.onPrimaryContainer
                                                         ) { onNavigateToEditExpense(data.group.id, exp.id) },
-                                                        endAction = com.opensplit.ui.components.SwipeAction(
+                                                        endAction = if (!editable) null else com.opensplit.ui.components.SwipeAction(
                                                             icon = OpenSplitIcons.Delete, label = "Delete",
                                                             container = MaterialTheme.colorScheme.errorContainer,
                                                             onContainer = MaterialTheme.colorScheme.onErrorContainer,
