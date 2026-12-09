@@ -69,7 +69,8 @@ fun GroupDetailScreen(
     onNavigateToExpenseDetail: (String, String) -> Unit,
     onNavigateToSettleUp: (fromUid: String?, toUid: String?, amount: Double?, method: String?) -> Unit = { _, _, _, _ -> },
     onNavigateToEditExpense: (String, String) -> Unit = { _, _ -> },
-    onOpenLink: ((kind: String, token: String) -> Unit)? = null
+    onOpenLink: ((kind: String, token: String) -> Unit)? = null,
+    onOpenSplitupSync: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isGroupMuted by viewModel.isGroupMuted.collectAsStateWithLifecycle()
@@ -106,7 +107,8 @@ fun GroupDetailScreen(
 
     val groupName = if (uiState is ScreenState.Success) (uiState as ScreenState.Success).data.group.name else "Group Details"
     val groupSubtitle = (uiState as? ScreenState.Success)?.data?.let { d ->
-        "${d.members.size} ${if (d.members.size == 1) "member" else "members"} · ${d.group.currency}"
+        "${d.members.size} ${if (d.members.size == 1) "member" else "members"} · ${d.group.currency}" +
+            if (d.group.splitup != null) " · Synced with Splitup" else ""
     }
     // Title + subtitle beside the back button and actions on one row; tints once the list scrolls.
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
@@ -1168,6 +1170,25 @@ fun GroupDetailScreen(
                                 label = { Text(st.name.lowercase().replaceFirstChar { it.uppercase() }) }
                             )
                         }
+                    }
+
+                    // Splitup sync: only the group's creator manages it.
+                    if (currentUid == group.createdBy && onOpenSplitupSync != null) {
+                        section("Splitup")
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text("Splitup sync") },
+                            supportingContent = {
+                                Text(if (group.splitup != null) "Linked. Sync, review and unlink" else "Keep this group in sync with a Splitup group")
+                            },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable {
+                                    showSettings = false
+                                    onOpenSplitupSync()
+                                }
+                        )
                     }
 
                     // Simplify debts toggle

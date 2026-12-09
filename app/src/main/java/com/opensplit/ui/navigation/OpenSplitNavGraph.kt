@@ -233,8 +233,16 @@ private fun SignedInDestinations(
                 onNavigateToEditExpense = { gId, eId -> navController.navigate("edit_expense/$gId/$eId") },
                 onOpenLink = { kind, token ->
                     if (kind == "join") navController.navigate("join/$token")
-                }
+                },
+                onOpenSplitupSync = { navController.navigate("splitup_sync/$groupId") }
             )
+        }
+        composable("splitup_sync/{groupId}") { backStackEntry ->
+            val groupId = backStackEntry.arguments?.getString("groupId") ?: return@composable
+            val vm: com.opensplit.ui.viewmodel.SplitupSyncViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                factory = com.opensplit.ui.viewmodel.SplitupSyncViewModelFactory(groupId, appContainer)
+            )
+            com.opensplit.ui.screens.SplitupSyncScreen(vm, onNavigateBack = { navController.popBackStack() })
         }
         composable("expense_detail/{groupId}/{expenseId}") { backStackEntry ->
             val groupId = backStackEntry.arguments?.getString("groupId") ?: return@composable
