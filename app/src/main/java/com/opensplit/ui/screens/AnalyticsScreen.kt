@@ -96,7 +96,8 @@ fun AnalyticsScreen(
     var selectedSubTab by rememberSaveable { mutableStateOf(InsightsSubTab.OVERVIEW) }
     var chartMode by rememberSaveable { mutableStateOf("Weekly") } // "Weekly" or "Monthly" in Month mode
     var chartStyle by rememberSaveable { mutableStateOf(ChartStyle.BARS) }
-    var selectedChartIndex by remember { mutableIntStateOf(0) }
+    // -1 = auto: latest period that has spending (Google Health-style "current" default).
+    var selectedChartIndex by remember { mutableIntStateOf(-1) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var showPeriodPickerDialog by rememberSaveable { mutableStateOf(false) }
     var showGroupPickerSheet by rememberSaveable { mutableStateOf(false) }
@@ -153,16 +154,41 @@ fun AnalyticsScreen(
                     }
                 } else {
                         val scopeSummary = listOfNotNull(
-                            analyticsState.periodLabel,
                             analyticsState.spendBasis.label,
                             analyticsState.selectedGroupId?.let { id ->
                                 analyticsState.groupDisplayNames[id] ?: analyticsState.groups.find { it.id == id }?.name
                             } ?: "All groups",
                             analyticsState.selectedCategory
                         ).joinToString(" · ")
+                        // Google Health-style period switcher, always visible above each tab's content.
                         val filterSummary: @Composable () -> Unit = {
-                            Text(scopeSummary, style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.opensplit.ui.components.ConnectedChoiceGroup(
+                                    options = AnalyticsPeriodType.entries.map { it.label },
+                                    selectedIndex = analyticsState.periodType.ordinal,
+                                    onSelect = {
+                                        viewModel.setPeriodType(AnalyticsPeriodType.entries[it])
+                                        selectedChartIndex = -1
+                                    }
+                                )
+                                if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME) {
+                                    PeriodSelectorBar(
+                                        label = analyticsState.periodLabel,
+                                        canGoForward = analyticsState.canGoForward,
+                                        onPrevious = {
+                                            viewModel.previousPeriod()
+                                            selectedChartIndex = -1
+                                        },
+                                        onNext = {
+                                            viewModel.nextPeriod()
+                                            selectedChartIndex = -1
+                                        },
+                                        onOpenPicker = { showPeriodPickerDialog = true }
+                                    )
+                                }
+                                Text(scopeSummary, style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
 
                         val tabContent: @Composable (InsightsSubTab) -> Unit = { tab ->
@@ -266,32 +292,6 @@ fun AnalyticsScreen(
                                     onOpenPicker = { showGroupPickerSheet = true },
                                     onClearGroup = { viewModel.selectGroupScope(null) }
                                 )
-
-                                Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_period), style = MaterialTheme.typography.titleSmall)
-                                com.opensplit.ui.components.ConnectedChoiceGroup(
-                                    options = AnalyticsPeriodType.entries.map { it.label },
-                                    selectedIndex = analyticsState.periodType.ordinal,
-                                    onSelect = {
-                                        viewModel.setPeriodType(AnalyticsPeriodType.entries[it])
-                                        selectedChartIndex = 0
-                                    }
-                                )
-
-                                if (analyticsState.periodType != AnalyticsPeriodType.ALL_TIME) {
-                                    PeriodSelectorBar(
-                                        label = analyticsState.periodLabel,
-                                        canGoForward = analyticsState.canGoForward,
-                                        onPrevious = {
-                                            viewModel.previousPeriod()
-                                            selectedChartIndex = 0
-                                        },
-                                        onNext = {
-                                            viewModel.nextPeriod()
-                                            selectedChartIndex = 0
-                                        },
-                                        onOpenPicker = { showPeriodPickerDialog = true }
-                                    )
-                                }
 
                                 Text(androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_spend_basis), style = MaterialTheme.typography.titleSmall)
                                 Row(
@@ -727,7 +727,7 @@ private fun InsightsOverviewTab(
                         selectedIndex = if (chartMode == "Weekly") 0 else 1,
                         onSelect = {
                             onChartModeChange(if (it == 0) "Weekly" else "Monthly")
-                            onSelectChartIndex(0)
+                            onSelectChartIndex(-1)
                         }
                     )
                 }
@@ -742,12 +742,17 @@ private fun InsightsOverviewTab(
                     }
                 }
 
+                val chartIndex = if (selectedChartIndex < 0) {
+                    chartData.indexOfLast { it > 0.0 }.coerceAtLeast(0)
+                } else {
+                    selectedChartIndex.coerceIn(chartData.indices)
+                }
                 if (chartStyle == ChartStyle.BARS) {
                     AnalyticsBarChart(
                         values = chartData,
                         labels = chartLabels,
                         currency = analyticsState.currency,
-                        selectedIndex = selectedChartIndex.coerceIn(chartData.indices),
+                        selectedIndex = chartIndex,
                         onSelect = onSelectChartIndex
                     )
                 } else {
@@ -755,7 +760,7 @@ private fun InsightsOverviewTab(
                         values = chartData,
                         labels = chartLabels,
                         currency = analyticsState.currency,
-                        selectedIndex = selectedChartIndex.coerceIn(chartData.indices),
+                        selectedIndex = chartIndex,
                         onSelect = onSelectChartIndex
                     )
                 }

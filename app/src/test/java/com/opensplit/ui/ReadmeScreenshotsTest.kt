@@ -723,8 +723,9 @@ private fun createSampleContainer(context: Context): AppContainer {
     }
 
     val expenseRepo = object : ExpenseRepository {
-        override fun getExpensesForGroup(groupId: String) = flowOf(allExpenses.filter { it.groupId == groupId })
-        override fun getExpensesForUser(userId: String) = flowOf(allExpenses)
+        // Mirror ExpenseRepositoryImpl: an empty onStart placeholder, then the real list (AnalyticsViewModel drops the first).
+        override fun getExpensesForGroup(groupId: String) = flowOf(emptyList(), allExpenses.filter { it.groupId == groupId })
+        override fun getExpensesForUser(userId: String) = flowOf(emptyList(), allExpenses)
         override fun getCommentsForExpense(groupId: String, expenseId: String) = flowOf(emptyList<Comment>())
         override suspend fun addComment(groupId: String, expenseId: String, comment: Comment) = Result.success("c1")
         override suspend fun addExpense(expense: Expense) = Result.success("e_new")

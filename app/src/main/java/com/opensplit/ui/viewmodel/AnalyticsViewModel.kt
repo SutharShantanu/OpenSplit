@@ -252,10 +252,37 @@ class AnalyticsViewModel(private val appContainer: AppContainer) : ViewModel() {
             }
         }
 
+        // Subscribe to expenses only when the group scope changes. Re-subscribing on every filter
+        // change (category, period, basis) replays the repositories' initial empty emission, which
+        // flashed the "No category expenses" empty state on each tap.
+        // drop(1) skips each repository flow's onStart placeholder; its snapshot listener always
+        // sends a real list (or empty on error) right after, so the UI never shows a fake empty state.
+        val scopedExpensesFlow: Flow<Pair<String?, List<Expense>>> = _filters
+            .map { it.groupId }
+            .distinctUntilChanged()
+            .flatMapLatest { selectedGroup ->
+                val expensesFlow: Flow<List<Expense>> = if (selectedGroup != null) {
+                    appContainer.expenseRepository.getExpensesForGroup(selectedGroup).drop(1)
+                } else {
+                    // Only a change in the set of group ids needs new listeners, not renames/edits.
+                    groupsFlow.map { groups -> groups.map { it.id } }
+                        .distinctUntilChanged()
+                        .flatMapLatest { groupIds ->
+                            val flows = groupIds.map { appContainer.expenseRepository.getExpensesForGroup(it).drop(1) } +
+                                appContainer.expenseRepository.getExpensesForUser(uid).drop(1)
+                            combine(flows) { arrays -> arrays.flatMap { it }.distinctBy { it.groupId to it.id } }
+                        }
+                }
+                expensesFlow.map { selectedGroup to it }
+            }
+
         combine(
             combine(groupsFlow, directPeerNamesFlow, currencyFlow, ::Triple),
-            _filters
-        ) { (groups, peerNames, currencyCode), filters ->
+            _filters,
+            scopedExpensesFlow
+        ) { (groups, peerNames, currencyCode), filters, (expensesGroupId, expenses) ->
+            // Group scope just changed; wait for that group's expenses instead of showing stale ones.
+            if (expensesGroupId != filters.groupId) return@combine null
             val selectedGroup = filters.groupId
             val periodType = filters.periodType
             val selYear = filters.year
@@ -295,17 +322,7 @@ class AnalyticsViewModel(private val appContainer: AppContainer) : ViewModel() {
                 AnalyticsSpendBasis.GROUP_TOTAL -> inDefault(exp)
             }
 
-            val expensesFlow: Flow<List<Expense>> = if (selectedGroup != null) {
-                appContainer.expenseRepository.getExpensesForGroup(selectedGroup)
-            } else {
-                val groupIds = groups.map { it.id }
-                val flows = groupIds.map { appContainer.expenseRepository.getExpensesForGroup(it) } +
-                    appContainer.expenseRepository.getExpensesForUser(uid)
-                if (flows.isEmpty()) flowOf(emptyList())
-                else combine(flows) { arrays -> arrays.flatMap { it }.distinctBy { it.groupId to it.id } }
-            }
-
-            expensesFlow.map { expenses ->
+            run {
                 val now = Calendar.getInstance()
                 val curYear = now.get(Calendar.YEAR)
                 val curMonth = now.get(Calendar.MONTH)
@@ -551,7 +568,7 @@ class AnalyticsViewModel(private val appContainer: AppContainer) : ViewModel() {
                     )
                 )
             }
-        }.flatMapLatest { it }
+        }.filterNotNull()
             .collect { emit(it) }
     }
         .catch { e ->

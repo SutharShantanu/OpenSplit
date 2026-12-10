@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import com.opensplit.R
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +58,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -163,8 +167,9 @@ private fun AnalyticsChartTooltip(
 }
 
 /**
- * OpenFinance-inspired Canvas bar chart with horizontal gridlines, compact axis labels, floating
- * inverseSurface tooltip, horizontal drag scrubbing, and animated spatial bar reveal.
+ * Google Health-style (M3 Expressive) bar chart: full-pill bars, a headline readout of the selected
+ * period, an average reference line with its value in a right-hand axis gutter, and the selected
+ * x-axis label inside a tonal chip. Tap or drag to select a bar.
  */
 @Composable
 fun AnalyticsBarChart(
@@ -212,22 +217,46 @@ fun AnalyticsBarChart(
         fontFamily = MoneyFontFamily,
         color = c.onSurfaceVariant
     )
-    val peakIndex = values.indices.maxByOrNull { values[it] }
+    // onSurface keeps the reference line visible where it crosses the (primary) selected bar.
+    val avgStyle = axisStyle.copy(color = c.onSurface, fontWeight = FontWeight.Bold)
+    val nonZero = values.filter { it > 0.0 }
+    // A single non-zero bar makes the average identical to it, so the line adds nothing.
+    val average = if (nonZero.size > 1) nonZero.average() else 0.0
+    val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
+    val maxLabel = "$currency${formatCompactChartAmount(maxVal)}"
+    val avgLabel = "$currency${formatCompactChartAmount(average)}"
+    // Gutter grows with the widest axis label so large font scales and long currencies don't clip.
+    val gutter = with(LocalDensity.current) {
+        maxOf(44.dp, listOf(maxLabel, avgLabel).maxOf { textMeasurer.measure(it, avgStyle).size.width }.toDp() + 12.dp)
+    }
+    val avgDescription = if (average > 0.0) stringResource(R.string.chart_avg, avgLabel) else null
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val plotWidth = maxOf(maxWidth, 48.dp * values.size)
-        val scrollable = plotWidth > maxWidth
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val visiblePlot = maxWidth - gutter
+        // Bars keep 48dp touch slots; when that overflows, the plot scrolls but the axis stays put.
+        val plotWidth = maxOf(visiblePlot, 48.dp * values.size)
+        val scrollable = plotWidth > visiblePlot
+        val scroll = rememberScrollState()
+        val slotPx = with(LocalDensity.current) { (plotWidth / values.size).toPx() }
+        val visiblePx = with(LocalDensity.current) { visiblePlot.toPx() }
+        val initialScrollDone = remember { booleanArrayOf(false) }
+        androidx.compose.runtime.LaunchedEffect(currentIndex, scrollable, slotPx, visiblePx) {
+            if (!scrollable) return@LaunchedEffect
+            val target = (slotPx * (currentIndex + 0.5f) - visiblePx / 2f).roundToInt().coerceAtLeast(0)
+            // Jump on first show (no slide on every open), animate on later selection changes.
+            if (initialScrollDone[0] && !reduced) scroll.animateScrollTo(target) else scroll.scrollTo(target)
+            initialScrollDone[0] = true
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$selectedLabel · $currency${formatCompactChartAmount(selectedValue)}",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = MoneyFontFamily),
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.onSurface
+                    text = selectedLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.onSurfaceVariant
                 )
                 Text(
                     text = stringResource(if (scrollable) R.string.chart_scroll_bars else R.string.chart_bars),
@@ -235,91 +264,76 @@ fun AnalyticsBarChart(
                     color = c.onSurfaceVariant
                 )
             }
-
-            Column(Modifier.horizontalScroll(rememberScrollState()).width(plotWidth)) {
-                var widthPx by remember { mutableFloatStateOf(0f) }
-                if (widthPx > 0f) {
-                    val slotW = widthPx / values.size
-                    val prevVal = currentIndex.takeIf { it > 0 }?.let { values[it - 1] }
-                    val lines = buildList {
-                        add(stringResource(R.string.chart_spent, CurrencyFormatter.format(selectedValue, currency)) to c.primary)
-                        if (prevVal != null && prevVal > 0.01) {
-                            val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
-                            val arrow = if (deltaPct >= 0) "▲" else "▼"
-                            val col = if (deltaPct >= 0) c.financialNegative else c.financialPositive
-                            add(stringResource(R.string.chart_prior_pct, arrow, abs(deltaPct)) to col)
-                        }
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        AnalyticsChartTooltip(
-                            anchorX = currentIndex * slotW + slotW / 2f,
-                            title = selectedLabel,
-                            lines = lines
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Announce the new amount when the selection changes by tap or drag.
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            ) {
+                Text(
+                    text = CurrencyFormatter.format(selectedValue, currency),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MoneyFontFamily),
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface
+                )
+                if (prevVal != null && prevVal > 0.01) {
+                    val deltaPct = ((selectedValue - prevVal) / prevVal * 100).roundToInt()
+                    val spokenDelta = stringResource(if (deltaPct >= 0) R.string.chart_delta_up else R.string.chart_delta_down, abs(deltaPct))
+                    Surface(
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = spokenDelta },
+                        shape = CircleShape,
+                        color = c.surfaceContainerHighest,
+                        contentColor = if (deltaPct >= 0) c.financialNegative else c.financialPositive
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chart_prior_pct, if (deltaPct >= 0) "▲" else "▼", abs(deltaPct)),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
+            }
+
+            // Bars are chronological left-to-right; keep scroll offsets and the gutter side fixed in RTL.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+            ) {
+            Row {
+            Column(Modifier.weight(1f).horizontalScroll(scroll)) {
+            Column(Modifier.width(plotWidth)) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .height(148.dp)
-                            .onSizeChanged { widthPx = it.width.toFloat() }
-
+                            .padding(top = 12.dp)
+                            .height(160.dp)
                     ) {
-                        val w = size.width
                         val h = size.height
-                        val top = 14.dp.toPx()
+                        val top = 8.dp.toPx()
+                        val pw = size.width
+                        val avgY = if (average > 0.0) h - (average / maxVal).toFloat() * (h - top) else null
 
-                        // Gridlines at 0, 50% and 100% with compact axis labels cleanly clear of bars.
-                        listOf(0f, 0.5f, 1f).forEach { f ->
-                            val y = h - (h - top) * f
-                            drawLine(
-                                color = c.outlineVariant.copy(alpha = if (f == 0f) 1f else 0.4f),
-                                start = Offset(0f, y),
-                                end = Offset(w, y),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            if (f > 0f) {
-                                drawText(
-                                    textMeasurer = textMeasurer,
-                                    text = "$currency${formatCompactChartAmount(maxVal * f)}",
-                                    topLeft = Offset(0f, y - 14.dp.toPx()),
-                                    style = axisStyle
-                                )
-                            }
-                        }
+                        drawLine(c.outlineVariant.copy(alpha = 0.45f), Offset(0f, top), Offset(pw, top), 1.dp.toPx())
+                        drawLine(c.outlineVariant, Offset(0f, h), Offset(pw, h), 1.dp.toPx())
 
-                        val slotW = w / values.size.coerceAtLeast(1)
-                        val barW = (slotW * 0.44f).coerceIn(8.dp.toPx(), 34.dp.toPx())
+                        val slotW = pw / values.size
+                        val barW = (slotW * 0.76f).coerceIn(8.dp.toPx(), 64.dp.toPx())
                         val radius = CornerRadius(barW / 2f, barW / 2f)
                         values.forEachIndexed { i, v ->
-                            val centerX = i * slotW + slotW / 2f
-                            val isSel = i == currentIndex
-                            val isPeak = i == peakIndex
-                            if (isSel) {
-                                drawRoundRect(
-                                    color = c.outlineVariant.copy(alpha = 0.28f),
-                                    topLeft = Offset(i * slotW + 2.dp.toPx(), 0f),
-                                    size = Size((slotW - 4.dp.toPx()).coerceAtLeast(1f), h),
-                                    cornerRadius = CornerRadius(12.dp.toPx())
-                                )
-                            }
-                            val bh = ((v.toFloat() / maxVal.toFloat()) * (h - top) * k)
-                                .coerceAtLeast(if (v > 0.0) 4.dp.toPx() else 0f)
-                            val baseColor = when {
-                                isSel -> c.primary
-                                isPeak -> c.tertiary
-                                else -> c.primary.copy(alpha = 0.42f)
-                            }
-                            if (bh > 0f) {
-                                drawRoundRect(
-                                    color = baseColor,
-                                    topLeft = Offset(centerX - barW / 2f, h - bh),
-                                    size = Size(barW, bh),
-                                    cornerRadius = radius
-                                )
-                            }
+                            if (v <= 0.0) return@forEachIndexed
+                            val bh = ((v / maxVal).toFloat() * (h - top) * k).coerceAtLeast(6.dp.toPx())
+                            drawRoundRect(
+                                color = if (i == currentIndex) c.primary else c.primary.copy(alpha = 0.6f),
+                                topLeft = Offset(i * slotW + (slotW - barW) / 2f, h - bh),
+                                size = Size(barW, bh),
+                                cornerRadius = radius
+                            )
+                        }
+
+                        // Reference line sits on top of the bars, like a goal line.
+                        if (avgY != null) {
+                            drawLine(c.onSurface, Offset(0f, avgY), Offset(pw, avgY), 1.5.dp.toPx(), cap = StrokeCap.Round)
                         }
                     }
 
@@ -328,25 +342,20 @@ fun AnalyticsBarChart(
                         horizontalArrangement = Arrangement.Absolute.Left,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .height(148.dp)
+                            .padding(top = 12.dp)
+                            .height(160.dp)
                             .pointerInput(values.size, scrollable) {
                                 if (scrollable) return@pointerInput
-                                detectHorizontalDragGestures(
-                                    onDragStart = { pos ->
-                                        val idx = (pos.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
-                                        if (idx != activeIndex) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            selectIndex(idx)
-                                        }
-                                    },
-                                    onHorizontalDrag = { change, _ ->
-                                        val idx = (change.position.x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
-                                        if (idx != activeIndex) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            selectIndex(idx)
-                                        }
+                                fun pick(x: Float) {
+                                    val idx = (x / size.width.toFloat() * values.size).toInt().coerceIn(values.indices)
+                                    if (idx != activeIndex) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectIndex(idx)
                                     }
+                                }
+                                detectHorizontalDragGestures(
+                                    onDragStart = { pos -> pick(pos.x) },
+                                    onHorizontalDrag = { change, _ -> pick(change.position.x) }
                                 )
                             }
                     ) {
@@ -375,25 +384,67 @@ fun AnalyticsBarChart(
                 }
 
                 // Keep labels aligned with the chronological Canvas axis in RTL.
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Absolute.Left) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.Absolute.Left
+                ) {
                     val dense = values.size > 8
                     values.forEachIndexed { i, _ ->
                         val label = labels.getOrElse(i) { "" }
-                        val showText = !dense || i % 2 == 0 || i == values.lastIndex || i == currentIndex
-                        Text(
-                            text = if (showText) label else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (i == currentIndex) c.primary else c.onSurfaceVariant,
-                            fontWeight = if (i == currentIndex) FontWeight.Bold else null,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clearAndSetSemantics {}
-                        )
+                        val isSel = i == currentIndex
+                        val showText = !dense || i % 2 == 0 || i == values.lastIndex || isSel
+                        Box(
+                            modifier = Modifier.weight(1f).clearAndSetSemantics {},
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (showText) label else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSel) c.onSecondaryContainer else c.onSurfaceVariant,
+                                fontWeight = if (isSel) FontWeight.Bold else null,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip,
+                                modifier = if (isSel) {
+                                    Modifier
+                                        .background(c.secondaryContainer, CircleShape)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                } else {
+                                    Modifier.padding(vertical = 3.dp)
+                                }
+                            )
+                        }
                     }
                 }
+            }
+            }
+            // Fixed right-hand axis: max, average (primary) and zero, de-overlapped.
+            Canvas(
+                modifier = Modifier
+                    .width(gutter)
+                    .padding(top = 12.dp)
+                    .height(160.dp)
+                    .clearAndSetSemantics { avgDescription?.let { contentDescription = it } }
+            ) {
+                val h = size.height
+                val top = 8.dp.toPx()
+                val labelGap = 14.dp.toPx()
+                val avgY = if (average > 0.0) h - (average / maxVal).toFloat() * (h - top) else null
+                fun axisLabel(text: String, y: Float, style: androidx.compose.ui.text.TextStyle) {
+                    val m = textMeasurer.measure(text, style)
+                    drawText(
+                        textLayoutResult = m,
+                        topLeft = Offset(
+                            8.dp.toPx(),
+                            (y - m.size.height / 2f).coerceIn(0f, (h - m.size.height).coerceAtLeast(0f))
+                        )
+                    )
+                }
+                if (avgY == null || abs(avgY - top) > labelGap) axisLabel(maxLabel, top, axisStyle)
+                if (avgY == null || abs(h - avgY) > labelGap) axisLabel("0", h, axisStyle)
+                if (avgY != null) axisLabel(avgLabel, avgY, avgStyle)
+            }
+            }
             }
         }
     }
@@ -657,9 +708,19 @@ fun DailySpendPulseChart(
         Spacer(Modifier.height(8.dp))
 
         var widthPx by remember { mutableFloatStateOf(0f) }
+        val textMeasurer = rememberTextMeasurer()
+        val avgStyle = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = MoneyFontFamily,
+            color = c.onSurface,
+            fontWeight = FontWeight.Bold
+        )
+        val avgLabel = "$currency${formatCompactChartAmount(average)}"
+        val density = LocalDensity.current
+        val gutter = with(density) { maxOf(40.dp, textMeasurer.measure(avgLabel, avgStyle).size.width.toDp() + 10.dp) }
+        val gutterPx = with(density) { gutter.toPx() }
         val sel = selected?.let { series.getOrNull(it) }
-        if (sel != null && widthPx > 0f) {
-            val slotW = widthPx / series.size
+        if (sel != null && widthPx > gutterPx) {
+            val slotW = (widthPx - gutterPx) / series.size
             val lines = buildList {
                 add((if (sel.amount <= 0.01) stringResource(R.string.chart_none) else stringResource(R.string.chart_spent, CurrencyFormatter.format(sel.amount, currency))) to c.primary)
                 if (average > 0.01 && sel.amount > 0.01) {
@@ -684,33 +745,22 @@ fun DailySpendPulseChart(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
-                    .height(106.dp)
+                    .height(120.dp)
                     .onSizeChanged { widthPx = it.width.toFloat() }
-                    .scrubSelection(series.size, selected, onSelect) { x, w -> (x / w * series.size).toInt() }
+                    .scrubSelection(series.size, selected, onSelect) { x, w -> (x.coerceAtMost(w - gutterPx - 1f) / (w - gutterPx) * series.size).toInt() }
             ) {
-                val w = size.width
+                val w = size.width - gutterPx
                 val h = size.height
                 val top = 10.dp.toPx()
                 drawLine(c.outlineVariant, Offset(0f, h - 1.dp.toPx()), Offset(w, h - 1.dp.toPx()), strokeWidth = 1.dp.toPx())
 
-                if (average > 0.01) {
-                    val y = h - (average.toFloat() / maxDay.toFloat()) * (h - top)
-                    drawLine(
-                        color = c.onSurfaceVariant.copy(alpha = 0.6f),
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-                    )
-                }
-
                 val slotW = w / series.size.coerceAtLeast(1)
-                val barW = (slotW * 0.62f).coerceIn(3.dp.toPx(), 24.dp.toPx())
+                val barW = (slotW * 0.72f).coerceIn(3.dp.toPx(), 28.dp.toPx())
                 val radius = CornerRadius(barW / 2f, barW / 2f)
                 series.forEachIndexed { idx, pt ->
                     val bh = ((pt.amount.toFloat() / maxDay.toFloat()) * (h - top))
                         .coerceAtLeast(if (pt.amount > 0.01) 3.dp.toPx() else 0f)
-                    val dim = if (selected != null && selected != idx) 0.35f else 1f
+                    val dim = if (selected != null && selected != idx) 0.55f else 1f
                     val color = if (peak != null && peak.dayNumber == pt.dayNumber && pt.amount > 0.01) {
                         c.tertiary
                     } else {
@@ -725,11 +775,20 @@ fun DailySpendPulseChart(
                         )
                     }
                 }
+
+                // Average reference line over the bars, value shown in the right-hand gutter.
+                if (average > 0.01) {
+                    val y = h - (average.toFloat() / maxDay.toFloat()) * (h - top)
+                    drawLine(c.onSurface, Offset(0f, y), Offset(w, y), 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    val m = textMeasurer.measure(avgLabel, avgStyle)
+                    drawText(m, topLeft = Offset(w + 6.dp.toPx(), (y - m.size.height / 2f).coerceIn(0f, (h - m.size.height).coerceAtLeast(0f))))
+                }
             }
         }
 
         Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Absolute: day labels follow the left-to-right Canvas axis in RTL too.
+        Row(modifier = Modifier.fillMaxWidth().absolutePadding(right = gutter), horizontalArrangement = Arrangement.Absolute.SpaceBetween) {
             if (series.size <= 7) {
                 series.forEachIndexed { idx, pt ->
                     Text(
