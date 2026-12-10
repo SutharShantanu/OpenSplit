@@ -317,6 +317,7 @@ fun HeroBalanceCard(
                     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                     LinearWavyProgressIndicator(
                         progress = { owedRatio },
+                        amplitude = { 1f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics {

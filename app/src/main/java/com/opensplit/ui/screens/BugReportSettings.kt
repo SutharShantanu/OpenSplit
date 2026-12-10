@@ -160,13 +160,24 @@ fun BugReportSubScreen(onBack: () -> Unit) {
                 }
                 item {
                     SettingsGroupCard(title = "Screenshots or Videos (${attachments.size}/$MAX_ATTACHMENTS)", icon = OpenSplitIcons.PhotoLibrary) {
-                        // contentPadding (not padding) so thumbnails scroll to the surface edge.
-                        LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(attachments, key = { it.toString() }) { uri ->
-                                Box(modifier = Modifier.size(96.dp)) {
+                        // Uncontained carousel: thumbnails keep their size and clip at the edge as they scroll.
+                        val canAdd = attachments.size < MAX_ATTACHMENTS
+                        val carouselState = androidx.compose.material3.carousel.rememberCarouselState {
+                            attachments.size + if (canAdd) 1 else 0
+                        }
+                        androidx.compose.material3.carousel.HorizontalUncontainedCarousel(
+                            state = carouselState,
+                            itemWidth = 120.dp,
+                            itemSpacing = 8.dp,
+                            contentPadding = PaddingValues(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(152.dp)
+                        ) { index ->
+                            val uri = attachments.getOrNull(index)
+                            if (uri != null) {
+                                Box(modifier = Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.large)) {
                                     AsyncImage(
-                                        model = uri, contentDescription = "Attachment", contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+                                        model = uri, contentDescription = "Attachment ${index + 1}", contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -187,15 +198,14 @@ fun BugReportSubScreen(onBack: () -> Unit) {
                                         }
                                     }
                                 }
-                            }
-                            if (attachments.size < MAX_ATTACHMENTS) item {
+                            } else {
                                 Surface(
                                     onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                                    shape = MaterialTheme.shapes.medium,
+                                    shape = MaterialTheme.shapes.large,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.size(96.dp)
+                                    modifier = Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.large)
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         SymbolIcon(OpenSplitIcons.PhotoLibrary, contentDescription = null)
                                         Spacer(Modifier.height(4.dp))
                                         Text("Add", style = MaterialTheme.typography.labelMedium)

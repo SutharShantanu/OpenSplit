@@ -125,14 +125,22 @@ fun MainNavHost(
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
     val railVisible = window.width >= 600.dp && entry != null && entry?.destination?.route != "permission_primer"
     val shortWindow = window.height < 500.dp
+    // Create actions the dashboard hands to the rail's FAB; empty while another screen is on top.
+    var railActions by remember { mutableStateOf<List<com.opensplit.ui.components.FabAction>>(emptyList()) }
     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
         if (railVisible) {
-            DashboardRail(tab.value, unread, shortWindow) { destination ->
+            DashboardRail(
+                selected = tab.value,
+                unread = unread,
+                shortWindow = shortWindow,
+                expandByDefault = window.width >= 1200.dp,
+                createActions = if (entry?.destination?.route == "home") railActions else emptyList()
+            ) { destination ->
                 tab.value = destination
                 if (entry?.destination?.route != "home") navController.popBackStack("home", false)
             }
         }
-        SignedInDestinations(navController, appContainer, tab, { unread = it }, pendingWidgetAction, onWidgetActionConsumed)
+        SignedInDestinations(navController, appContainer, tab, { unread = it }, { railActions = it }, pendingWidgetAction, onWidgetActionConsumed)
     }
 }
 
@@ -142,6 +150,7 @@ private fun SignedInDestinations(
     appContainer: AppContainer,
     tab: androidx.compose.runtime.MutableState<com.opensplit.ui.screens.DashboardTab>,
     onUnreadCountChanged: (Int) -> Unit,
+    onRailActions: (List<com.opensplit.ui.components.FabAction>) -> Unit,
     pendingWidgetAction: String?,
     onWidgetActionConsumed: () -> Unit
 ) {
@@ -184,6 +193,7 @@ private fun SignedInDestinations(
                 rootNavController = navController,
                 tabState = tab,
                 onUnreadCountChanged = onUnreadCountChanged,
+                onRailActions = onRailActions,
                 pendingWidgetAction = pendingWidgetAction ?: inAppAction,
                 onWidgetActionConsumed = { onWidgetActionConsumed(); inAppAction = null }
             )

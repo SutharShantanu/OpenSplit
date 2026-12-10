@@ -75,7 +75,7 @@ fun PersonBalanceScreen(
                     val available = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.let {
                         it.sharedExpenses.isNotEmpty() || it.sharedSettlements.isNotEmpty()
                     } == true
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = { showStatement = true },
                         enabled = available,
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -201,7 +201,7 @@ fun PersonBalanceScreen(
                                     Text("Add expense", fontWeight = FontWeight.SemiBold)
                                 }
 
-                                Button(
+                                FilledTonalButton(
                                     onClick = {
                                         if (uiState.sharedGroups.size > 1) {
                                             showSettleGroups = true
@@ -234,11 +234,7 @@ fun PersonBalanceScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .heightIn(min = 48.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    )
+                                        .heightIn(min = 48.dp)
                                 ) {
                                     SymbolIcon(OpenSplitIcons.Settle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))

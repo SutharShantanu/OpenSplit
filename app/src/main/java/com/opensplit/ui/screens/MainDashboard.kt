@@ -101,7 +101,8 @@ fun MainDashboard(
     pendingWidgetAction: String? = null,
     onWidgetActionConsumed: () -> Unit = {},
     tabState: androidx.compose.runtime.MutableState<DashboardTab> = rememberSaveable { mutableStateOf(DashboardTab.GROUPS) },
-    onUnreadCountChanged: (Int) -> Unit = {}
+    onUnreadCountChanged: (Int) -> Unit = {},
+    onRailActions: (List<com.opensplit.ui.components.FabAction>) -> Unit = {}
 ) {
     var selectedTab by tabState
     var headerCollapsed by remember { mutableStateOf(false) }
@@ -165,6 +166,35 @@ fun MainDashboard(
     // On wide layouts Groups and People keep their detail open beside the list.
     var detailGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailFriendId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Group detail as a pane: Groups shows it beside the list, Activity beside the feed.
+    val groupPane: @Composable (String, () -> Unit) -> Unit = { gId, onClose ->
+        val vm: com.opensplit.ui.viewmodel.GroupDetailViewModel = viewModel(key = "group_$gId", factory = com.opensplit.ui.viewmodel.GroupDetailViewModelFactory(gId, appContainer))
+        GroupDetailScreen(
+            viewModel = vm,
+            onNavigateBack = onClose,
+            onNavigateToAddExpense = { rootNavController.navigate("add_expense/$gId") },
+            onNavigateToExpenseDetail = { g, e -> rootNavController.navigate("expense_detail/$g/$e") },
+            onNavigateToSettleUp = { fUid, tUid, amt, method ->
+                val uri = buildString {
+                    append("settle_up/$gId")
+                    val params = mutableListOf<String>()
+                    if (!fUid.isNullOrEmpty()) params.add("fromUid=$fUid")
+                    if (!tUid.isNullOrEmpty()) params.add("toUid=$tUid")
+                    if (amt != null && amt > 0) params.add("amount=$amt")
+                    if (method != null) params.add("method=$method")
+                    if (params.isNotEmpty()) append("?${params.joinToString("&")}")
+                }
+                rootNavController.navigate(uri)
+            },
+            onNavigateToEditExpense = { g, e -> rootNavController.navigate("edit_expense/$g/$e") },
+            onOpenLink = { kind, token ->
+                if (kind == "join") rootNavController.navigate("join/$token")
+            },
+            onOpenSplitupSync = { rootNavController.navigate("splitup_sync/$gId") }
+        )
+    }
+    // Activity pane target: "e:<groupId>/<expenseId>" or "g:<groupId>".
+    var detailActivity by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Query added to the add-expense route, e.g. a detected payment's amount; kept for the group picker.
     var addExpenseQuery by remember { mutableStateOf("") }
@@ -274,6 +304,12 @@ fun MainDashboard(
     // M3 Expressive FAB menu: the create actions for money and groups in one place. It floats
     // above the nav bar (not docked in it), so opening it never resizes the bar.
     var groupsFabExpanded by rememberSaveable { mutableStateOf(false) }
+    val createActions = listOf(
+        com.opensplit.ui.components.FabAction("Add expense", OpenSplitIcons.AddExpense) { addExpense() },
+        com.opensplit.ui.components.FabAction("Settle up", OpenSplitIcons.Settle) { settleUp() },
+        com.opensplit.ui.components.FabAction("New group", OpenSplitIcons.GroupAdd) { showCreateGroup = true },
+        com.opensplit.ui.components.FabAction("Add friend", OpenSplitIcons.PersonAdd) { mainViewModel.ensureFriendLink(); showQrSheet = true }
+    )
     val groupsFabMenu: @Composable (Modifier) -> Unit = { menuModifier ->
         com.opensplit.ui.components.ActionFabMenu(
             modifier = menuModifier,
@@ -281,13 +317,18 @@ fun MainDashboard(
             contentDescription = "Create",
             expandedState = groupsFabExpanded,
             onExpandedChange = { groupsFabExpanded = it },
-            actions = listOf(
-                com.opensplit.ui.components.FabAction("Add expense", OpenSplitIcons.AddExpense) { addExpense() },
-                com.opensplit.ui.components.FabAction("Settle up", OpenSplitIcons.Settle) { settleUp() },
-                com.opensplit.ui.components.FabAction("New group", OpenSplitIcons.GroupAdd) { showCreateGroup = true },
-                com.opensplit.ui.components.FabAction("Add friend", OpenSplitIcons.PersonAdd) { mainViewModel.ensureFriendLink(); showQrSheet = true }
-            )
+            actions = createActions
         )
+    }
+    // Wide windows: the rail carries the create FAB instead of a floating one.
+    // The effect outlives recompositions, so its actions read the latest list (groups load after first frame).
+    val latestCreateActions by androidx.compose.runtime.rememberUpdatedState(createActions)
+    androidx.compose.runtime.DisposableEffect(wide) {
+        onRailActions(
+            if (wide) createActions.mapIndexed { i, a -> a.copy(onClick = { latestCreateActions[i].onClick() }) }
+            else emptyList()
+        )
+        onDispose { onRailActions(emptyList()) }
     }
     val groupsFab: @Composable () -> Unit = {}
     val fab: (@Composable () -> Unit)? = when (selectedTab) {
@@ -556,7 +597,7 @@ fun MainDashboard(
                         )
                     ) {
                     when (tab) {
-                        DashboardTab.GROUPS -> ListDetail(wide = wideDetail, detailKey = detailGroupId,
+                        DashboardTab.GROUPS -> com.opensplit.ui.components.ListDetailPane(wide = wideDetail, detailKey = detailGroupId,
                             list = {
                                 GroupsScreen(
                                     viewModel = mainViewModel,
@@ -567,34 +608,10 @@ fun MainDashboard(
                                     onPersonClick = { rootNavController.navigate("person_balance/$it") }
                                 )
                             },
-                            detail = { gId ->
-                                val vm: com.opensplit.ui.viewmodel.GroupDetailViewModel = viewModel(key = "group_$gId", factory = com.opensplit.ui.viewmodel.GroupDetailViewModelFactory(gId, appContainer))
-                                GroupDetailScreen(
-                                    viewModel = vm,
-                                    onNavigateBack = { detailGroupId = null },
-                                    onNavigateToAddExpense = { rootNavController.navigate("add_expense/$gId") },
-                                    onNavigateToExpenseDetail = { g, e -> rootNavController.navigate("expense_detail/$g/$e") },
-                                    onNavigateToSettleUp = { fUid, tUid, amt, method ->
-                                        val uri = buildString {
-                                            append("settle_up/$gId")
-                                            val params = mutableListOf<String>()
-                                            if (!fUid.isNullOrEmpty()) params.add("fromUid=$fUid")
-                                            if (!tUid.isNullOrEmpty()) params.add("toUid=$tUid")
-                                            if (amt != null && amt > 0) params.add("amount=$amt")
-                                            if (method != null) params.add("method=$method")
-                                            if (params.isNotEmpty()) append("?${params.joinToString("&")}")
-                                        }
-                                        rootNavController.navigate(uri)
-                                    },
-                                    onNavigateToEditExpense = { g, e -> rootNavController.navigate("edit_expense/$g/$e") },
-                                    onOpenLink = { kind, token ->
-                                        if (kind == "join") rootNavController.navigate("join/$token")
-                                    }
-                                )
-                            },
+                            detail = { gId -> groupPane(gId) { detailGroupId = null } },
                             placeholder = "Pick a group to see its expenses, balances and members here."
                         )
-                        DashboardTab.PEOPLE -> ListDetail(wide = wideDetail, detailKey = detailFriendId,
+                        DashboardTab.PEOPLE -> com.opensplit.ui.components.ListDetailPane(wide = wideDetail, detailKey = detailFriendId,
                             list = {
                                 FriendsScreen(
                                     viewModel = mainViewModel,
@@ -628,13 +645,39 @@ fun MainDashboard(
                             },
                             placeholder = "Pick a person to see what you share and settle up."
                         )
-                        DashboardTab.ACTIVITY -> ActivityScreen(
-                            viewModel = activityViewModel,
-                            onNavigateBack = {},
-                            showTopBar = false,
-                            onOpenExpense = { gId, eId -> rootNavController.navigate("expense_detail/$gId/$eId") },
-                            onOpenGroup = { gId -> rootNavController.navigate("group_detail/$gId") },
-                            onOpenSettlementHistory = { rootNavController.navigate("settlement_history") }
+                        DashboardTab.ACTIVITY -> com.opensplit.ui.components.ListDetailPane(wide = wideDetail, detailKey = detailActivity,
+                            list = {
+                                ActivityScreen(
+                                    viewModel = activityViewModel,
+                                    onNavigateBack = {},
+                                    showTopBar = false,
+                                    onOpenExpense = { gId, eId ->
+                                        if (wideDetail) detailActivity = "e:$gId/$eId" else rootNavController.navigate("expense_detail/$gId/$eId")
+                                    },
+                                    onOpenGroup = { gId ->
+                                        if (wideDetail) detailActivity = "g:$gId" else rootNavController.navigate("group_detail/$gId")
+                                    },
+                                    onOpenSettlementHistory = { rootNavController.navigate("settlement_history") }
+                                )
+                            },
+                            detail = { key ->
+                                val target = key.substring(2)
+                                if (key.startsWith("g:")) groupPane(target) { detailActivity = null }
+                                else {
+                                    val (gId, eId) = target.split("/", limit = 2)
+                                    val vm: com.opensplit.ui.viewmodel.ExpenseDetailViewModel = viewModel(
+                                        key = "expense_$target",
+                                        factory = com.opensplit.ui.viewmodel.ExpenseDetailViewModelFactory(gId, eId, appContainer)
+                                    )
+                                    ExpenseDetailScreen(
+                                        viewModel = vm,
+                                        onNavigateBack = { detailActivity = null },
+                                        onNavigateToEdit = { rootNavController.navigate("edit_expense/$gId/$eId") },
+                                        onNavigateToRecurringBills = { rootNavController.navigate("recurring_expenses") }
+                                    )
+                                }
+                            },
+                            placeholder = "Pick an activity to see the expense or group here."
                         )
                         DashboardTab.INSIGHTS -> AnalyticsScreen(
                             viewModel = analyticsViewModel,
@@ -644,6 +687,7 @@ fun MainDashboard(
                             appContainer = appContainer,
                             rootNavController = rootNavController,
                             viewModel = accountViewModel,
+                            twoPane = wideDetail,
                             onSubScreenChanged = { isSettingsSubScreenOpen = it }
                         )
                     }
@@ -700,7 +744,7 @@ fun MainDashboard(
                 }
         )
     }
-    if ((wide || showBottomBar) && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)) {
+    if (showBottomBar && !(wideDetail && detailGroupId != null && selectedTab == DashboardTab.GROUPS)) {
         val actionModifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
             .navigationBarsPadding().padding(end = 16.dp, bottom = if (wide) 16.dp else 100.dp)
         if (fab === groupsFab) groupsFabMenu(actionModifier)
@@ -830,28 +874,5 @@ fun MainDashboard(
             },
             onDismiss = { showInviteHistorySheet = false }
         )
-    }
-}
-
-/** Side-by-side list and detail on medium/expanded widths; the list alone on phones. */
-@Composable
-private fun ListDetail(
-    wide: Boolean,
-    detailKey: String?,
-    list: @Composable () -> Unit,
-    detail: @Composable (String) -> Unit,
-    placeholder: String
-) {
-    if (!wide) { list(); return }
-    Row(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(0.42f).fillMaxSize()) { list() }
-        androidx.compose.material3.VerticalDivider()
-        Box(modifier = Modifier.weight(0.58f).fillMaxSize()) {
-            if (detailKey != null) detail(detailKey) else {
-                Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-            }
-        }
     }
 }

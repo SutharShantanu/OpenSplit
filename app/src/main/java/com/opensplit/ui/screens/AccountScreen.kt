@@ -42,8 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -130,6 +133,8 @@ fun AccountScreen(
     rootNavController: NavController,
     viewModel: AccountViewModel,
     showTopBar: Boolean = false,
+    /** Expanded windows: overview and the open category side by side. */
+    twoPane: Boolean = false,
     onSubScreenChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -166,7 +171,7 @@ fun AccountScreen(
     }
 
     LaunchedEffect(selectedCategory) {
-        onSubScreenChanged(selectedCategory != null)
+        onSubScreenChanged(!twoPane && selectedCategory != null)
     }
 
     LaunchedEffect(Unit) {
@@ -183,12 +188,7 @@ fun AccountScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         StateLayout(state = uiState) { data ->
-            AnimatedContent(
-                targetState = selectedCategory,
-                // Same shared-axis motion as full-screen routes (e.g. Notifications).
-                transitionSpec = { com.opensplit.ui.theme.OpenSplitMotion.sharedAxisX(forward = targetState != null) },
-                label = "accountCategoryNavigation"
-            ) { category ->
+            val pane: @Composable (AccountCategory?) -> Unit = { category ->
                 when (category) {
                     null -> overviewState.SaveableStateProvider("overview") {
                         AccountOverviewScreen(
@@ -350,6 +350,22 @@ fun AccountScreen(
                         }
                     }
                 }
+            if (twoPane) {
+                com.opensplit.ui.components.ListDetailPane(
+                    wide = true,
+                    detailKey = selectedCategory,
+                    list = { pane(null) },
+                    detail = { pane(it) },
+                    placeholder = "Pick a setting to change it here."
+                )
+            } else {
+                AnimatedContent(
+                    targetState = selectedCategory,
+                    // Same shared-axis motion as full-screen routes (e.g. Notifications).
+                    transitionSpec = { com.opensplit.ui.theme.OpenSplitMotion.sharedAxisX(forward = targetState != null) },
+                    label = "accountCategoryNavigation"
+                ) { pane(it) }
+            }
             }
         }
 
@@ -511,6 +527,12 @@ fun AccountOverviewScreen(
     }
 
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    val density = LocalDensity.current
+    val screenWidthDp = with(density) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
+    val fontScale = density.fontScale
+    val headerScroll = TopAppBarDefaults.pinnedScrollBehavior()
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -519,34 +541,48 @@ fun AccountOverviewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .responsiveContentWidth(maxWidth = 760.dp)
+                .nestedScroll(headerScroll.nestedScrollConnection)
         ) {
-            TopAppBar(
-                expandedHeight = 88.dp,
-                title = {
-                    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                    Text(
-                        text = "Settings",
-                        style = if (fontScale >= 1.3f) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLargeEmphasized,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                ),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                actions = {
-                    com.opensplit.ui.components.HeaderAction(
-                        OpenSplitIcons.History, "Settlement History",
-                        MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = onNavigateToHistory
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-            )
+            // Match the dashboard tab headers: same title scale, container tint and pinned scroll tint.
+            val headerColor = if (headerScroll.state.collapsedFraction > 0f) {
+                MaterialTheme.colorScheme.background
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            }
+            val titleStyle = when {
+                screenWidthDp < 360 && fontScale >= 1.4f -> MaterialTheme.typography.titleLarge
+                screenWidthDp < 360 || fontScale >= 1.4f -> MaterialTheme.typography.headlineSmall
+                else -> MaterialTheme.typography.headlineLarge
+            }
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.matchParentSize().background(headerColor))
+                TopAppBar(
+                    expandedHeight = 88.dp,
+                    scrollBehavior = headerScroll,
+                    title = {
+                        Text(
+                            text = "Settings",
+                            style = titleStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
+                    ),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    actions = {
+                        com.opensplit.ui.components.HeaderAction(
+                            OpenSplitIcons.History, "Settlement History",
+                            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onNavigateToHistory
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                )
+            }
 
             data class CategoryGroup(
                 val sectionTitle: String,
@@ -607,10 +643,16 @@ fun AccountOverviewScreen(
                 }
             }
 
-            LazyColumn(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .responsiveContentWidth(maxWidth = 760.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = com.opensplit.ui.components.AppNavigationBarClearance),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -1230,6 +1272,7 @@ fun AccountOverviewScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
             }
         }
 

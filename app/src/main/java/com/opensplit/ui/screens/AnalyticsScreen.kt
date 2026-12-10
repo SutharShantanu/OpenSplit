@@ -119,6 +119,9 @@ fun AnalyticsScreen(
         },
         containerColor = MaterialTheme.colorScheme.surface
     ) { paddingValues ->
+        val twoPane = useTwoPaneDetail(with(androidx.compose.ui.platform.LocalDensity.current) {
+            androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+        })
         Box(modifier = Modifier.padding(paddingValues)) {
             StateLayout(state = state) { analyticsState ->
                 if (analyticsState.groupCount == 0 && analyticsState.totalExpenseCount == 0) {
@@ -149,30 +152,6 @@ fun AnalyticsScreen(
                         }
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .wrapContentWidth(Alignment.CenterHorizontally)
-                            .widthIn(max = 860.dp)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .padding(horizontal = OpenSplitTokens.SpaceLG)
-                                .padding(top = OpenSplitTokens.SpaceMD),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.weight(1f)) {
-                                com.opensplit.ui.components.ConnectedChoiceGroup(
-                                    options = InsightsSubTab.entries.map { it.label },
-                                    selectedIndex = selectedSubTab.ordinal,
-                                    onSelect = { selectedSubTab = InsightsSubTab.entries[it] }
-                                )
-                            }
-                            IconButton(onClick = { showFilters = true }) {
-                                SymbolIcon(OpenSplitIcons.Tune, androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_filters))
-                            }
-                        }
-
                         val scopeSummary = listOfNotNull(
                             analyticsState.periodLabel,
                             analyticsState.spendBasis.label,
@@ -186,13 +165,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
-                        SlidingTabHost(
-                            selected = selectedSubTab,
-                            tabs = InsightsSubTab.entries,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        ) { tab ->
+                        val tabContent: @Composable (InsightsSubTab) -> Unit = { tab ->
                             when (tab) {
                                 InsightsSubTab.OVERVIEW -> InsightsOverviewTab(
                                     filterSummary = filterSummary,
@@ -229,6 +202,54 @@ fun AnalyticsScreen(
                                 )
                             }
                         }
+                        val tabRow: @Composable (List<InsightsSubTab>, InsightsSubTab) -> Unit = { tabs, selected ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = OpenSplitTokens.SpaceLG)
+                                .padding(top = OpenSplitTokens.SpaceMD),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                com.opensplit.ui.components.ConnectedChoiceGroup(
+                                    options = tabs.map { it.label },
+                                    selectedIndex = tabs.indexOf(selected).coerceAtLeast(0),
+                                    onSelect = { selectedSubTab = tabs[it] }
+                                )
+                            }
+                            IconButton(onClick = { showFilters = true }) {
+                                SymbolIcon(OpenSplitIcons.Tune, androidx.compose.ui.res.stringResource(com.opensplit.R.string.insights_filters))
+                            }
+                        }
+
+                        }
+                    if (twoPane) {
+                        // Expanded windows: overview stays on the left, categories or budgets on the right.
+                        val rightTab = if (selectedSubTab == InsightsSubTab.OVERVIEW) InsightsSubTab.CATEGORIES else selectedSubTab
+                        val rightTabs = InsightsSubTab.entries.drop(1)
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxHeight().padding(top = OpenSplitTokens.SpaceMD)) { tabContent(InsightsSubTab.OVERVIEW) }
+                            VerticalDivider()
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                tabRow(rightTabs, rightTab)
+                                SlidingTabHost(selected = rightTab, tabs = rightTabs, modifier = Modifier.fillMaxWidth().weight(1f)) { tabContent(it) }
+                            }
+                        }
+                    } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .wrapContentWidth(Alignment.CenterHorizontally)
+                            .widthIn(max = 860.dp)
+                    ) {
+                        tabRow(InsightsSubTab.entries, selectedSubTab)
+                        SlidingTabHost(
+                            selected = selectedSubTab,
+                            tabs = InsightsSubTab.entries,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) { tab -> tabContent(tab) }
+                    }
                     }
 
                     if (showFilters && !showGroupPickerSheet && !showPeriodPickerDialog) {

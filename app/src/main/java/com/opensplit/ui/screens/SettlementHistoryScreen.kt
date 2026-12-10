@@ -102,6 +102,9 @@ fun SettlementHistoryScreen(
     var selectedMethodFilter by rememberSaveable { mutableStateOf<SettlementMethod?>(null) }
     var showExportBottomSheet by rememberSaveable { mutableStateOf(false) }
     var inspectSettlement by remember { mutableStateOf<Settlement?>(null) }
+    val twoPane = useTwoPaneDetail(with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    })
     var confirmUndo by remember { mutableStateOf<Settlement?>(null) }
     LaunchedEffect(initialInspectId, settlements) {
         if (!initialInspectId.isNullOrBlank() && inspectSettlement == null) {
@@ -224,6 +227,11 @@ fun SettlementHistoryScreen(
             )
         }
     ) { innerPadding ->
+        com.opensplit.ui.components.ListDetailPane(
+            wide = twoPane,
+            detailKey = inspectSettlement,
+            placeholder = "Pick a settlement to see its details here.",
+            list = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -648,161 +656,20 @@ fun SettlementHistoryScreen(
             }
         }
     }
+        }, detail = { item ->
+            Box(Modifier.padding(innerPadding)) {
+                SettlementDetail(item, currentUid, resolvedUserMap, inPane = true,
+                    onClose = { inspectSettlement = null },
+                    onUndo = if (onUndoSettlement != null && canUndoSettlement(item)) { { confirmUndo = item; inspectSettlement = null } } else null)
+            }
+        })
 }
 
-    // Settlement Details Dialog
-    inspectSettlement?.let { item ->
-        val isPaidByMe = item.fromUid == currentUid || (currentUid.isEmpty() && item.fromUid == "me")
-        val isReceivedByMe = item.toUid == currentUid || (currentUid.isEmpty() && item.toUid == "me")
-        val fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid
-        val toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
-        val otherUserName = if (isPaidByMe) toName else fromName
-
-        AlertDialog(
-            onDismissRequest = { inspectSettlement = null },
-            icon = {
-                Surface(
-                    shape = CircleShape,
-                    color = when {
-                        isPaidByMe -> MaterialTheme.colorScheme.errorContainer
-                        isReceivedByMe -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.secondaryContainer
-                    },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        SymbolIcon(
-                            symbol = when {
-                                isPaidByMe -> OpenSplitIcons.ArrowUpward
-                                isReceivedByMe -> OpenSplitIcons.ArrowDownward
-                                else -> OpenSplitIcons.ArrowForward
-                            },
-                            contentDescription = null,
-                            tint = when {
-                                isPaidByMe -> MaterialTheme.colorScheme.error
-                                isReceivedByMe -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            },
-            title = {
-                Text(
-                    text = when {
-                        isPaidByMe -> "Payment to $otherUserName"
-                        isReceivedByMe -> "Payment from $otherUserName"
-                        else -> "$fromName paid $toName"
-                    },
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = when {
-                            isPaidByMe -> "- "
-                            isReceivedByMe -> "+ "
-                            else -> ""
-                        } + CurrencyFormatter.format(item.amount, item.currency, showSymbol = true),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MoneyFontFamily),
-                        fontWeight = FontWeight.Bold,
-                        color = when {
-                            isPaidByMe -> MaterialTheme.colorScheme.error
-                            isReceivedByMe -> MaterialTheme.colorScheme.financialPositive
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-
-                    SettlementEffectFormatter.describe(
-                        settlement = item,
-                        viewerUid = currentUid,
-                        fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid,
-                        toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
-                    )?.let { effect ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "BALANCE EFFECT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = effect,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Method", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(item.method.toDisplayName(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Date", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            SimpleDateFormat("MMM d, yyyy HH:mm", LocalConfiguration.current.locales[0]).format(item.date.toDate()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    if (!item.note.isNullOrBlank()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.note, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Transaction ID", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(item.id.ifEmpty { "Local TX" }, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                FilledTonalButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = { inspectSettlement = null }) {
-                    Text("Close")
-                }
-            },
-            dismissButton = if (onUndoSettlement != null && canUndoSettlement(item)) {
-                {
-                    TextButton(onClick = { confirmUndo = item; inspectSettlement = null }) {
-                        Text("Undo settlement")
-                    }
-                }
-            } else null
-        )
+    // Settlement details: a dialog on narrow windows, the right pane on expanded ones.
+    if (!twoPane) inspectSettlement?.let { item ->
+        SettlementDetail(item, currentUid, resolvedUserMap, inPane = false,
+            onClose = { inspectSettlement = null },
+            onUndo = if (onUndoSettlement != null && canUndoSettlement(item)) { { confirmUndo = item; inspectSettlement = null } } else null)
     }
 
     confirmUndo?.let { item ->
@@ -1011,4 +878,172 @@ fun SettlementReportBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SettlementDetail(
+    item: Settlement,
+    currentUid: String,
+    resolvedUserMap: Map<String, User>,
+    inPane: Boolean,
+    onClose: () -> Unit,
+    onUndo: (() -> Unit)?
+) {
+        val isPaidByMe = item.fromUid == currentUid || (currentUid.isEmpty() && item.fromUid == "me")
+        val isReceivedByMe = item.toUid == currentUid || (currentUid.isEmpty() && item.toUid == "me")
+        val fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid
+        val toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
+        val otherUserName = if (isPaidByMe) toName else fromName
+
+        val icon: @Composable () -> Unit = {
+                Surface(
+                    shape = CircleShape,
+                    color = when {
+                        isPaidByMe -> MaterialTheme.colorScheme.errorContainer
+                        isReceivedByMe -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        SymbolIcon(
+                            symbol = when {
+                                isPaidByMe -> OpenSplitIcons.ArrowUpward
+                                isReceivedByMe -> OpenSplitIcons.ArrowDownward
+                                else -> OpenSplitIcons.ArrowForward
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                isPaidByMe -> MaterialTheme.colorScheme.error
+                                isReceivedByMe -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+        val title: @Composable () -> Unit = {
+                Text(
+                    text = when {
+                        isPaidByMe -> "Payment to $otherUserName"
+                        isReceivedByMe -> "Payment from $otherUserName"
+                        else -> "$fromName paid $toName"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+        val text: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = when {
+                            isPaidByMe -> "- "
+                            isReceivedByMe -> "+ "
+                            else -> ""
+                        } + CurrencyFormatter.format(item.amount, item.currency, showSymbol = true),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MoneyFontFamily),
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            isPaidByMe -> MaterialTheme.colorScheme.error
+                            isReceivedByMe -> MaterialTheme.colorScheme.financialPositive
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+
+                    SettlementEffectFormatter.describe(
+                        settlement = item,
+                        viewerUid = currentUid,
+                        fromName = resolvedUserMap[item.fromUid]?.displayName ?: item.fromUid,
+                        toName = resolvedUserMap[item.toUid]?.displayName ?: item.toUid
+                    )?.let { effect ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "BALANCE EFFECT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = effect,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Method", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.method.toDisplayName(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Date", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            SimpleDateFormat("MMM d, yyyy HH:mm", LocalConfiguration.current.locales[0]).format(item.date.toDate()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    if (!item.note.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.note, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Transaction ID", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.id.ifEmpty { "Local TX" }, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        val confirm: @Composable () -> Unit = {
+            FilledTonalButton(shapes = com.opensplit.ui.theme.appButtonShapes(), onClick = onClose) { Text("Close") }
+        }
+        val dismiss: (@Composable () -> Unit)? = onUndo?.let { undo -> { TextButton(onClick = undo) { Text("Undo settlement") } } }
+        if (!inPane) {
+            AlertDialog(onDismissRequest = onClose, icon = icon, title = title, text = text, confirmButton = confirm, dismissButton = dismiss)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                icon()
+                title()
+                text()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    dismiss?.invoke()
+                    confirm()
+                }
+            }
+        }
 }
