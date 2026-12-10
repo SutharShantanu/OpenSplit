@@ -55,10 +55,13 @@ import com.opensplit.ui.theme.OpenSplitTokens
 import com.opensplit.domain.model.status
 import com.opensplit.ui.viewmodel.GroupDetailViewModel
 import com.opensplit.ui.viewmodel.ScreenState
+import com.opensplit.util.monthToDateSpending
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,6 +99,7 @@ fun GroupDetailScreen(
     val tabTitles = listOf("Expenses", "Balances", "Members")
 
     val context = LocalContext.current
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val snackbar = LocalSnackbarController.current
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
@@ -230,12 +234,18 @@ fun GroupDetailScreen(
                                         .fillMaxSize()
                                         .padding(horizontal = OpenSplitTokens.SpaceLG, vertical = OpenSplitTokens.SpaceMD)
                                 ) {
-                                    // Total Spending Hero Card (M3 Expressive primaryContainer + ambient glow + DigitRoll)
-                                    val totalSpending = remember(data.expenses) { data.expenses.sumOf { it.amount } }
+                                    // Spending Hero Card (M3 Expressive primaryContainer + ambient glow + DigitRoll).
+                                    // Leads with the current month because that is the number people act on;
+                                    // all-time stays as a quiet secondary line for context.
+                                    val monthSpending = remember(data.expenses) { monthToDateSpending(data.expenses) }
+                                    val allTimeSpending = remember(data.expenses) { data.expenses.sumOf { it.amount } }
+                                    val monthName = remember(locale) { SimpleDateFormat("MMMM", locale).format(Date()) }
                                     val currencySymbol = remember(data.group.currency) { com.opensplit.util.CurrencyFormatter.getCurrencySymbol(data.group.currency) }
 
                                     val heroGlowColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
-                                    Card(
+                                    // An empty group leads with its "No expenses yet" call to action instead of
+                                    // a zeroed hero and an irrelevant Settle up button.
+                                    if (data.expenses.isNotEmpty()) Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .animateContentSize()
@@ -283,26 +293,52 @@ fun GroupDetailScreen(
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Text(
-                                                        text = "Group total spending",
+                                                        text = "$monthName spending",
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                                         maxLines = 1,
                                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                     )
-                                                    val formattedTotal = "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(totalSpending, showSymbol = false)}"
+                                                    val formattedMonth = "$currencySymbol${com.opensplit.util.CurrencyFormatter.format(monthSpending.currentTotal, showSymbol = false)}"
                                                     DigitRoll(
-                                                        text = formattedTotal,
+                                                        text = formattedMonth,
                                                         style = if (fontScale >= 1.3f) heroAmountStyle.copy(fontSize = (heroAmountStyle.fontSize.value * 0.85f).sp) else heroAmountStyle,
                                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        contentDescription = "Group total spending $formattedTotal"
+                                                        contentDescription = "$monthName spending $formattedMonth"
                                                     )
                                                     if (data.expenses.isNotEmpty()) {
                                                         Spacer(modifier = Modifier.height(2.dp))
-                                                        StatusBadge(
-                                                            label = "${data.expenses.size} ${if (data.expenses.size == 1) "expense" else "expenses"} · ${data.group.currency}",
-                                                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                        )
+                                                        FlowRow(
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                            itemVerticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            monthSpending.percentChange?.takeIf { it != 0 }?.let { pct ->
+                                                                ExpressiveValuePill(
+                                                                    valueText = if (abs(pct) > 999) "999%+" else "${abs(pct)}%",
+                                                                    direction = if (pct > 0) ValueDirection.Up else ValueDirection.Down,
+                                                                    suffix = "vs last month",
+                                                                    accessibilityLabel = "${if (pct > 0) "Up" else "Down"} ${abs(pct)} percent versus the same days last month"
+                                                                )
+                                                            }
+                                                            if (monthSpending.currentCount > 0) {
+                                                                StatusBadge(
+                                                                    label = "${monthSpending.currentCount} this month · ${data.group.currency}",
+                                                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                                )
+                                                            }
+                                                        }
+                                                        if (allTimeSpending > 0) {
+                                                            Spacer(modifier = Modifier.height(2.dp))
+                                                            Text(
+                                                                text = "All time $currencySymbol${com.opensplit.util.CurrencyFormatter.format(allTimeSpending, showSymbol = false)}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -449,7 +485,6 @@ fun GroupDetailScreen(
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize()) {
-                                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                                         val expenseSections = remember(filteredExpenses, sortOrder, locale) {
                                             when (sortOrder) {
                                                 ExpenseSortOrder.DATE_NEWEST ->
