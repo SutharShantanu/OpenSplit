@@ -159,6 +159,14 @@ class SplitupPuller(
                 }
                 json.optString("type") == "payment" -> {
                     val mapped = SplitupMapper.toSettlement(json, groupId, link.people)
+                    if (mapped == null) {
+                        // Splitup kept the row but dropped payer/payee (undone payment): delete our copy by id.
+                        if (json.optBoolean("deleted")) {
+                            localSettlements.firstOrNull { it.splitup?.id == id && !it.isDeleted && it.id !in pending }
+                                ?.let { settlementsOut += it.copy(isDeleted = true) }
+                        }
+                        continue
+                    }
                     val existing = localSettlements.firstOrNull { it.splitup?.id == id }
                         ?: recorded.firstOrNull {
                             it.fromUid == mapped.fromUid && it.toUid == mapped.toUid &&

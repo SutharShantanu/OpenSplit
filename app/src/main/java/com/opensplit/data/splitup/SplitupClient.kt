@@ -1,6 +1,9 @@
 package com.opensplit.data.splitup
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -27,9 +30,14 @@ sealed class SplitupError(message: String, cause: Throwable? = null) : Exception
 class SplitupClient(
     private val http: OkHttpClient,
     private val token: suspend () -> String,
-    private val refresh: suspend () -> Boolean
+    private val refresh: suspend () -> Boolean,
+    /** Minimum gap between request starts; keeps bulk pulls under Splitup's rate limit. */
+    private val minGapMs: Long = 1_000,
+    private val sleep: suspend (Long) -> Unit = { delay(it) }
 ) {
     private val ids = AtomicInteger()
+    private val paceLock = Mutex()
+    private var lastRequestAt = 0L
 
     /** Runs [tool] and returns its result, which Splitup sends as JSON text in `content[0].text`. */
     suspend fun call(tool: String, args: JSONObject = JSONObject()): JSONObject {
@@ -55,21 +63,53 @@ class SplitupClient(
             if (content.contains("changed since", ignoreCase = true)) throw SplitupError.Conflict(content)
             throw SplitupError.Validation(content)
         }
-        return if (content.isBlank()) JSONObject() else JSONObject(content)
+        if (content.isBlank()) return JSONObject()
+        return try {
+            JSONObject(content)
+        } catch (e: org.json.JSONException) {
+            // Write tools prefix a human sentence and put the object in structuredContent,
+            // e.g. "Recorded expense #385.\n\n{...}".
+            result.optJSONObject("structuredContent")?.takeIf { it.length() > 0 }
+                ?: content.indexOf('{').takeIf { it >= 0 }
+                    ?.let { runCatching { JSONObject(content.substring(it)) }.getOrNull() }
+                ?: throw e
+        }
     }
 
     private suspend fun post(body: String, bearer: String): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(ENDPOINT)
-            .header("Authorization", "Bearer $bearer")
-            .header("Accept", "application/json, text/event-stream")
-            .header("MCP-Protocol-Version", PROTOCOL_VERSION)
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        try {
-            http.newCall(request).execute().use { it.code to (it.body?.string().orEmpty()) }
-        } catch (e: IOException) {
-            throw SplitupError.Network(e)
+        var attempt = 0
+        while (true) {
+            pace()
+            val (code, text, retryAfter) = try {
+                val request = Request.Builder()
+                    .url(ENDPOINT)
+                    .header("Authorization", "Bearer $bearer")
+                    .header("Accept", "application/json, text/event-stream")
+                    .header("MCP-Protocol-Version", PROTOCOL_VERSION)
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+                http.newCall(request).execute().use {
+                    Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After"))
+                }
+            } catch (e: IOException) {
+                throw SplitupError.Network(e)
+            }
+            if (code != 429 || attempt >= MAX_RATE_LIMIT_RETRIES) return@withContext code to text
+            val backoff = retryAfter?.trim()?.toLongOrNull()?.times(1_000)
+                ?: (INITIAL_BACKOFF_MS * (1L shl attempt))
+            sleep(backoff.coerceIn(1_000, MAX_BACKOFF_MS))
+            attempt++
+        }
+        @Suppress("UNREACHABLE_CODE") error("unreachable")
+    }
+
+    /** Spaces request starts so a bulk pull doesn't trip Splitup's rate limiter. */
+    private suspend fun pace() {
+        if (minGapMs <= 0) return
+        paceLock.withLock {
+            val wait = minGapMs - (System.currentTimeMillis() - lastRequestAt)
+            if (wait > 0) sleep(wait)
+            lastRequestAt = System.currentTimeMillis()
         }
     }
 
@@ -77,6 +117,9 @@ class SplitupClient(
         const val ORIGIN = "https://splitup.sunnydx.dev"
         const val ENDPOINT = "$ORIGIN/mcp"
         const val PROTOCOL_VERSION = "2025-06-18"
+        private const val INITIAL_BACKOFF_MS = 5_000L
+        private const val MAX_BACKOFF_MS = 60_000L
+        private const val MAX_RATE_LIMIT_RETRIES = 5
 
         /** The JSON-RPC message from an SSE body (last `data:` line), or a plain JSON body. */
         fun parseSse(body: String): JSONObject {

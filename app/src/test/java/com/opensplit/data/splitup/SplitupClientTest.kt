@@ -27,8 +27,22 @@ class SplitupClientTest {
                 .put("isError", isError))
             .toString() + "\n\n"
 
+    private fun toolResultWithStructured(text: String, structured: JSONObject) =
+        "event: message\ndata: " + JSONObject()
+            .put("jsonrpc", "2.0").put("id", 1)
+            .put("result", JSONObject()
+                .put("content", org.json.JSONArray().put(JSONObject().put("type", "text").put("text", text)))
+                .put("structuredContent", structured)
+                .put("isError", false))
+            .toString() + "\n\n"
+
     /** Serves [responses] in order as (code, body) and records each request's Authorization header. */
-    private fun client(vararg responses: Pair<Int, String>, refresh: suspend () -> Boolean = { false }): Pair<SplitupClient, MutableList<String?>> {
+    private fun client(
+        vararg responses: Pair<Int, String>,
+        refresh: suspend () -> Boolean = { false },
+        minGapMs: Long = 0,
+        sleep: suspend (Long) -> Unit = {}
+    ): Pair<SplitupClient, MutableList<String?>> {
         val auth = mutableListOf<String?>()
         var i = 0
         var token = "t1"
@@ -38,7 +52,7 @@ class SplitupClientTest {
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("x")
                 .body(body.toResponseBody("text/event-stream".toMediaType())).build()
         }).build()
-        return SplitupClient(http, { token }, { token = "t2"; refresh() }) to auth
+        return SplitupClient(http, { token }, { token = "t2"; refresh() }, minGapMs, sleep) to auth
     }
 
     @Test
@@ -52,6 +66,20 @@ class SplitupClientTest {
         val (c, auth) = client(200 to toolResult("{\"name\":\"Shantanu\"}"))
         assertEquals("Shantanu", c.call("whoami").getString("name"))
         assertEquals("Bearer t1", auth.single())
+    }
+
+    @Test
+    fun proseWriteResultParsesStructuredContent() = runTest {
+        val expense = JSONObject().put("id", 385)
+        val (c, _) = client(200 to toolResultWithStructured(
+            "Recorded expense #385.\n\n{\"expense\":{\"id\":385}}", JSONObject().put("expense", expense)))
+        assertEquals(385, c.call("add_expense").getJSONObject("expense").getInt("id"))
+    }
+
+    @Test
+    fun proseWriteResultFallsBackToTrailingJson() = runTest {
+        val (c, _) = client(200 to toolResult("Recorded expense #385.\n\n{\"expense\":{\"id\":385}}"))
+        assertEquals(385, c.call("add_expense").getJSONObject("expense").getInt("id"))
     }
 
     @Test
@@ -81,6 +109,16 @@ class SplitupClientTest {
         try { c.call("add_expense"); fail() } catch (e: SplitupError.Validation) {
             assertTrue(e.message!!.contains("positive"))
         }
+    }
+
+    @Test
+    fun rateLimitedWaitsThenRetries() = runTest {
+        val waits = mutableListOf<Long>()
+        val (c, auth) = client(429 to "", 200 to toolResult("{}"), sleep = { waits += it })
+        c.call("whoami")
+        assertEquals(2, auth.size)
+        assertEquals(1, waits.size)
+        assertTrue(waits.single() >= 1_000)
     }
 
     @Test

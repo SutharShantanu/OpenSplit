@@ -152,8 +152,9 @@ class SplitupPusher(
             if (item.optString("type", "payment") != "payment" || item.getLong("id") in taken) continue
             val json = if (item.has("settlement")) item else call("get_expense", JSONObject().put("expense_id", item.getLong("id").toString()))
             val st = json.optJSONObject("settlement") ?: continue
+            val mapped = SplitupMapper.toSettlement(json, g, link.people) ?: continue
             val amountMatches = SplitupMapper.decimal(s.amount, s.currency) ==
-                SplitupMapper.decimal(SplitupMapper.toSettlement(json, g, link.people).amount, s.currency)
+                SplitupMapper.decimal(mapped.amount, s.currency)
             if (amountMatches && st.getJSONObject("payer").get("id").toString() == from && st.getJSONObject("payee").get("id").toString() == to) {
                 return SplitupRef(id = json.getLong("id"), updatedAt = json.optString("updatedAt"))
             }

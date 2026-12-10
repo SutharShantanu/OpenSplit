@@ -100,7 +100,7 @@ class SplitupMapperTest {
             .put("settlement", JSONObject()
                 .put("payer", JSONObject().put("id", 16)).put("payee", JSONObject().put("id", 3))
                 .put("method", "upi").put("note", "rent"))
-        val s = SplitupMapper.toSettlement(json, "g1", people)
+        val s = SplitupMapper.toSettlement(json, "g1", people)!!
         assertEquals("splitup-338", s.id)
         assertEquals("flame", s.fromUid)
         assertEquals("me", s.toUid)
@@ -108,6 +108,14 @@ class SplitupMapperTest {
         assertEquals(SettlementMethod.UPI, s.method)
         assertEquals("rent", s.note)
         assertEquals(338L, s.splitup?.id)
+    }
+
+    @Test
+    fun paymentWithoutSettlementIsSkipped() {
+        val json = JSONObject().put("id", 339).put("date", "2026-12-04").put("type", "payment")
+            .put("amount", money(100000)).put("group", JSONObject().put("id", 6))
+            .put("updatedAt", "u1").put("deleted", true).put("settlement", JSONObject.NULL)
+        assertNull(SplitupMapper.toSettlement(json, "g1", people))
     }
 
     @Test

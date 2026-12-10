@@ -169,7 +169,7 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
         require(index.complete) { "This Splitup group has more than 100 items on one day; it can't be listed completely." }
         val details = puller.details(index.items.map { it.getLong("id") })
         val remoteExpenses = details.filter { it.optString("type") != "payment" }.map { SplitupMapper.toExpense(it, groupId, people) }
-        val remoteSettlements = details.filter { it.optString("type") == "payment" }.map { SplitupMapper.toSettlement(it, groupId, people) }
+        val remoteSettlements = details.filter { it.optString("type") == "payment" }.mapNotNull { SplitupMapper.toSettlement(it, groupId, people) }
         val localExpenses = container.splitupStore.expenses(groupId)
         val localSettlements = container.splitupStore.settlements(groupId)
         val r = SplitupReconciler.reconcile(localExpenses, localSettlements, remoteExpenses, remoteSettlements)
@@ -295,6 +295,7 @@ class SplitupSyncViewModel(private val groupId: String, private val container: A
             } catch (e: SplitupError.Unauthorized) {
                 _state.value = _state.value.copy(step = SplitupSyncStep.NotConnected, message = e.message)
             } catch (e: Exception) {
+                android.util.Log.e("SplitupSync", "work failed: ${e.javaClass.simpleName}: ${e.message}", e)
                 _state.value = _state.value.copy(message = e.message ?: "Something went wrong")
             } finally {
                 _state.value = _state.value.copy(busy = false)

@@ -149,6 +149,21 @@ class SplitupPullerTest {
     }
 
     @Test
+    fun undonePaymentWithoutSettlementDeletesLocalCopy() = runBlocking {
+        val s = FakeSplitup().apply {
+            expense(1, "u1")
+            payment(2, "u2", deleted = true)
+            items.getValue(2).put("settlement", JSONObject.NULL)
+            act(100, 1); act(101, 2)
+        }
+        val store = FakeStore()
+        store.settlements["local-2"] = Settlement(id = "local-2", fromUid = "zeeshan", toUid = "me", amount = 5.0,
+            splitup = SplitupRef(id = 2, updatedAt = "u1"))
+        SplitupPuller(s.call, store).pull("g", link.copy(activityCursor = "100"))
+        assertTrue(store.settlements.getValue("local-2").isDeleted)
+    }
+
+    @Test
     fun unmatchedRecordedPaymentIsAdoptedNotDuplicated() = runBlocking {
         val s = FakeSplitup().apply { payment(9, "u1", minor = 50000); act(100, 9) }
         val store = FakeStore()

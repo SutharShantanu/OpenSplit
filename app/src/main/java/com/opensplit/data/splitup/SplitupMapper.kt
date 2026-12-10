@@ -82,10 +82,11 @@ object SplitupMapper {
         )
     }
 
-    fun toSettlement(json: JSONObject, groupId: String, people: Map<String, String>): Settlement {
+    fun toSettlement(json: JSONObject, groupId: String, people: Map<String, String>): Settlement? {
         val currency = json.getJSONObject("amount").getString("currency")
         val splitupGroup = json.getJSONObject("group").getLong("id")
-        val settlement = json.getJSONObject("settlement")
+        // A payment Splitup keeps but no longer describes (seen on undone payments): nothing to map.
+        val settlement = json.optJSONObject("settlement") ?: return null
         return Settlement(
             id = docId(json.getLong("id")),
             groupId = groupId,
