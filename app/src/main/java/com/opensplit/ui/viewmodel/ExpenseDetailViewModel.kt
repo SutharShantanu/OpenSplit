@@ -14,8 +14,7 @@ data class ExpenseDetailUiState(
     val expense: Expense? = null,
     val comments: List<Comment> = emptyList(),
     val memberNames: Map<String, String> = emptyMap(),
-    val currency: String = "$",
-    val groupCreatorId: String = ""
+    val currency: String = "$"
 )
 
 class ExpenseDetailViewModel(
@@ -41,11 +40,8 @@ class ExpenseDetailViewModel(
             if (currentAuth != null) {
                 memberNames[currentAuth.uid] = currentAuth.displayName?.ifBlank { "You" } ?: "You"
             }
-            var groupCreatorId = ""
             if (groupId.isNotBlank()) {
-                val group = appContainer.groupRepository.getGroup(groupId)
-                groupCreatorId = group?.createdBy.orEmpty()
-                group?.memberIds?.forEach { uid ->
+                appContainer.groupRepository.getGroup(groupId)?.memberIds?.forEach { uid ->
                     if (!memberNames.containsKey(uid)) {
                         appContainer.userRepository.getUser(uid)?.let { memberNames[uid] = it.displayName }
                     }
@@ -59,8 +55,7 @@ class ExpenseDetailViewModel(
                             ExpenseDetailUiState(
                                 expense = expense,
                                 comments = comments,
-                                memberNames = memberNames,
-                                groupCreatorId = groupCreatorId
+                                memberNames = memberNames
                             )
                         )
                     } else if (expenses.isEmpty()) {

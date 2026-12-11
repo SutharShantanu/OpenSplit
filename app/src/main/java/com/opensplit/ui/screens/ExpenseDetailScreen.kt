@@ -72,9 +72,7 @@ fun ExpenseDetailScreen(
                     com.opensplit.ui.components.RoundBackButton(onClick = onNavigateBack)
                 },
                 actions = {
-                    val loaded = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data
-                    val expense = loaded?.expense
-                    val editable = expense == null || canEditExpense(expense, viewModel.currentUserId, loaded.groupCreatorId)
+                    val expense = (state as? com.opensplit.ui.viewmodel.ScreenState.Success)?.data?.expense
                     val deleteBg = MaterialTheme.colorScheme.errorContainer
                     val deleteFg = MaterialTheme.colorScheme.onErrorContainer
                     val actionsList = buildList {
@@ -87,41 +85,24 @@ fun ExpenseDetailScreen(
                                 )
                             )
                         }
-                        if (editable) {
-                            add(
-                                com.opensplit.ui.components.MenuAction(
-                                    icon = OpenSplitIcons.Edit,
-                                    label = "Edit expense",
-                                    onClick = onNavigateToEdit
-                                )
+                        add(
+                            com.opensplit.ui.components.MenuAction(
+                                icon = OpenSplitIcons.Edit,
+                                label = "Edit expense",
+                                onClick = onNavigateToEdit
                             )
-                            add(
-                                com.opensplit.ui.components.MenuAction(
-                                    icon = OpenSplitIcons.Delete,
-                                    label = "Delete expense",
-                                    containerColor = deleteBg,
-                                    contentColor = deleteFg,
-                                    onClick = { showDeleteConfirmDialog = true }
-                                )
+                        )
+                        add(
+                            com.opensplit.ui.components.MenuAction(
+                                icon = OpenSplitIcons.Delete,
+                                label = "Delete expense",
+                                containerColor = deleteBg,
+                                contentColor = deleteFg,
+                                onClick = { showDeleteConfirmDialog = true }
                             )
-                        }
-                    }
-                    val status = expense?.let { splitupStatus(it, viewModel.currentUserId == loaded.groupCreatorId) }
-                    if (status != null) {
-                        Text(
-                            status,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (expense.splitup?.pending != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                         )
                     }
-                    if (!editable) {
-                        Text(
-                            "Edit in Splitup",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (actionsList.isNotEmpty()) com.opensplit.ui.components.HeaderButtonGroup(actionsList)
+                    com.opensplit.ui.components.HeaderButtonGroup(actionsList)
                     Spacer(Modifier.width(8.dp))
                 }
             )

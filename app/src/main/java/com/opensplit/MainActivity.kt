@@ -145,8 +145,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         com.opensplit.service.AppVisibility.foreground = true
-        // Cheap when Splitup isn't connected: the worker returns at once.
-        com.opensplit.data.work.SplitupSyncWorker.now(this)
     }
 
     override fun onStop() {

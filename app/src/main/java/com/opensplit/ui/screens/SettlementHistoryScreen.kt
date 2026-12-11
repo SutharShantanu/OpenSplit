@@ -93,8 +93,7 @@ fun SettlementHistoryScreen(
     defaultCurrency: String = "INR",
     onNavigateBack: () -> Unit,
     onExportHistory: () -> Unit = {},
-    onUndoSettlement: ((Settlement) -> Unit)? = null,
-    canUndoSettlement: (Settlement) -> Boolean = { true }
+    onUndoSettlement: ((Settlement) -> Unit)? = null
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedDateRange by rememberSaveable { mutableStateOf("All") } // "All", "Last 30 days", "Last 90 days"
@@ -660,7 +659,7 @@ fun SettlementHistoryScreen(
             Box(Modifier.padding(innerPadding)) {
                 SettlementDetail(item, currentUid, resolvedUserMap, inPane = true,
                     onClose = { inspectSettlement = null },
-                    onUndo = if (onUndoSettlement != null && canUndoSettlement(item)) { { confirmUndo = item; inspectSettlement = null } } else null)
+                    onUndo = if (onUndoSettlement != null) { { confirmUndo = item; inspectSettlement = null } } else null)
             }
         })
 }
@@ -669,7 +668,7 @@ fun SettlementHistoryScreen(
     if (!twoPane) inspectSettlement?.let { item ->
         SettlementDetail(item, currentUid, resolvedUserMap, inPane = false,
             onClose = { inspectSettlement = null },
-            onUndo = if (onUndoSettlement != null && canUndoSettlement(item)) { { confirmUndo = item; inspectSettlement = null } } else null)
+            onUndo = if (onUndoSettlement != null) { { confirmUndo = item; inspectSettlement = null } } else null)
     }
 
     confirmUndo?.let { item ->

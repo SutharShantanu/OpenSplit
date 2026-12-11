@@ -189,8 +189,7 @@ fun MainDashboard(
             onNavigateToEditExpense = { g, e -> rootNavController.navigate("edit_expense/$g/$e") },
             onOpenLink = { kind, token ->
                 if (kind == "join") rootNavController.navigate("join/$token")
-            },
-            onOpenSplitupSync = { rootNavController.navigate("splitup_sync/$gId") }
+            }
         )
     }
     // Activity pane target: "e:<groupId>/<expenseId>" or "g:<groupId>".
