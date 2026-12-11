@@ -63,6 +63,10 @@ class OpenSplitApp : Application() {
                 ExistingPeriodicWorkPolicy.KEEP,
                 debtReminderRequest
             )
+
+            // Splitup sync was removed; drop the job older builds scheduled so WorkManager stops
+            // trying to start a class that no longer exists.
+            wm.cancelUniqueWork("splitup-sync")
         } catch (e: Exception) {
             // WorkManager initialization may fail in test environments without full background services
         }
